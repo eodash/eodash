@@ -6,6 +6,7 @@
     style="overflow: auto; --background-color: none"
     .items="items"
     @select="onSelect"
+    @eox:activity="onActivity"
   >
     <h4 slot="filterstitle" style="margin: 14px 8px">{{ filtersTitle }}</h4>
     <h4 slot="resultstitle" style="margin: 14px 8px">{{ resultsTitle }}</h4>
@@ -13,6 +14,7 @@
 </template>
 <script setup>
 import { useSTAcStore } from "@/store/stac";
+import { useSelectionActivity } from "./selectionActivity";
 import { isFirstLoad } from "@/utils/states";
 import { poi, datetime } from "@/store/states";
 import { computed, ref } from "vue";
@@ -133,9 +135,14 @@ const selectCompareIndicator = createSelect(
   store.loadSelectedCompareSTAC,
   store.resetSelectedCompareSTAC,
 );
+const { select: reportSelection, onActivity } = useSelectionActivity(
+  "indicator-change",
+  () => (props.enableCompare ? "compare" : "primary"),
+);
 /** @param {CustomEvent<import('@eodash/stac').STACLink>} evt */
 const onSelect = async (evt) => {
   const item = evt.detail;
+  reportSelection(evt, item);
   if (props.enableCompare) {
     selectCompareIndicator(item);
   } else {

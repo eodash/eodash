@@ -98,7 +98,7 @@ export const useInitProcess = ({
  * @param {import("vue").Ref<boolean>} autoExec
  * @param {import("vue").Ref<import("@eox/jsonform").EOxJSONForm | null>} jsonformEl
  * @param {import("vue").Ref<Record<string,any> | null>} jsonformSchema
- * @param {() => Promise<void>} startProcess
+ * @param {(event?: Event & { isUser?: boolean }) => Promise<void>} startProcess
  **/
 export function useAutoExec(
   autoExec,
@@ -106,7 +106,10 @@ export function useAutoExec(
   jsonformSchema,
   startProcess,
 ) {
-  const onJsonFormChange = useDebounceFn(() => startProcess(), 200);
+  const onJsonFormChange = useDebounceFn(
+    (/** @type {Event & { isUser?: boolean }} */ event) => startProcess(event),
+    200,
+  );
 
   watch(jsonformSchema, (updatedSchema) => {
     autoExec.value = updatedSchema?.options?.["execute"] || false;

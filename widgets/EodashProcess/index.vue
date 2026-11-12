@@ -49,6 +49,7 @@ import "@eox/chart";
 import "@eox/drawtools";
 import "@eox/jsonform";
 import { useSTAcStore } from "@/store/stac";
+import { useEodashActivity } from "@/composables/useActivity";
 import { storeToRefs } from "pinia";
 import { computed, ref, useTemplateRef, watch } from "vue";
 import ProcessList from "./ProcessList.vue";
@@ -83,6 +84,7 @@ const { enableCompare, vegaEmbedOptions } = defineProps({
   },
 });
 
+const emitActivity = useEodashActivity();
 const isProcessed = ref(false);
 
 /** @type {import("vue").Ref<Record<string,any>|null>} */
@@ -235,7 +237,8 @@ const downloadResults = () => {
   });
 };
 
-const startProcess = async () => {
+/** @param {(Event & { isUser?: boolean }) | undefined} [event] */
+const startProcess = async (event) => {
   const drawToolsProperties = getDrawToolsProperties(jsonformSchema.value);
 
   const anyDrawtoolPropertyEmpty = drawToolsProperties.some(
@@ -256,6 +259,20 @@ const startProcess = async () => {
   if (errors?.length) {
     console.warn("[eodash] Form validation failed", errors);
     return;
+  }
+
+  if (event?.type === "click" || event?.isUser === true) {
+    emitActivity(
+      "process-execute",
+      {
+        processId: currentSelectedStac.value?.id,
+        indicator: currentIndicator.value,
+        parameters: jsonformEl.value?.value,
+        source: event.type === "click" ? "execute-button" : "auto-execute",
+      },
+      event,
+      enableCompare ? "compare" : "primary",
+    );
   }
 
   processResults.value = [];

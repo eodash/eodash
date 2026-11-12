@@ -63,6 +63,7 @@
       .styleOverride="itemfilterStyleOverride"
       :externalFilter="externalFilterHandler"
       @select="onSelectItem"
+      @eox:activity="onActivity"
       @filter="onFilter"
       @mouseenter:result="onMouseEnterResult"
       @mouseleave:result="onMouseLeaveResult"
@@ -85,6 +86,7 @@ import {
 import { storeToRefs } from "pinia";
 
 import { useSTAcStore } from "@/store/stac";
+import { useSelectionActivity } from "../selectionActivity";
 import {
   createExternalFilter,
   createSubtitleProperty,
@@ -485,15 +487,23 @@ const onFilter = createOnFilterHandler({
     : null,
 });
 
-/**
- * @param {CustomEvent} evt
- */
-const onSelectItem = createOnSelectHandler(
+const { select: reportSelection, onActivity } = useSelectionActivity(
+  "item-change",
+  () => (props.enableCompare ? "compare" : "primary"),
+);
+const selectItem = createOnSelectHandler(
   store,
   props.enableCompare,
   mapElement,
   catalogEndpoint,
 );
+/** @param {CustomEvent<import('@eodash/stac').STACItem | null>} evt */
+const onSelectItem = (evt) => {
+  const currentItem = activeSelectedItem.value;
+  const selection = evt.detail?.id === currentItem?.id ? null : evt.detail;
+  reportSelection(evt, selection);
+  return selectItem(evt);
+};
 
 useRenderItemsFeatures(
   currentItems,

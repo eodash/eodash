@@ -3,7 +3,7 @@
     <button
       v-if="enableZoom && !isGlobe"
       class="primary small circle small-elevate"
-      @click="onMapZoomIn"
+      @click="zoomIn"
     >
       <i class="small">
         <svg viewBox="0 0 24 24"><path :d="mdiPlus"></path></svg>
@@ -13,7 +13,7 @@
     <button
       v-if="enableZoom && !isGlobe"
       class="primary small circle small-elevate"
-      @click="onMapZoomOut"
+      @click="zoomOut"
     >
       <i class="small">
         <svg viewBox="0 0 24 24"><path :d="mdiMinus"></path></svg>
@@ -23,7 +23,7 @@
     <button
       v-if="exportMap"
       class="primary small circle small-elevate"
-      @click="showMapState = !showMapState"
+      @click="toggleMapState"
     >
       <i class="small">
         <svg viewBox="0 0 24 24"><path :d="mdiMapPlus"></path></svg>
@@ -45,7 +45,7 @@
     <button
       v-if="compareIndicators && !isGlobe"
       class="primary small circle small-elevate"
-      @click="onCompareClick(compareIndicators)"
+      @click="openCompare"
     >
       <i class="small">
         <svg viewBox="0 0 24 24"><path :d="compareIcon"></path></svg>
@@ -69,7 +69,7 @@
     <button
       v-if="enableFeedback && eodash?.brand?.feedback"
       class="primary small circle small-elevate"
-      @click="showFeedback = !showFeedback"
+      @click="toggleFeedback"
     >
       <i class="small"
         ><svg viewBox="0 0 24 24">
@@ -119,7 +119,7 @@
     <button
       v-if="backToPOIs && (poi || comparePoi)"
       class="primary small circle small-elevate"
-      @click="loadPOiIndicator()"
+      @click="backToPois"
     >
       <i class="small">
         <svg viewBox="0 0 24 24">
@@ -165,6 +165,8 @@
 </template>
 <script setup>
 import { useTransparentPanel, useEodash } from "@/composables";
+import { useEodashActivity } from "@/composables/useActivity";
+import { runMapUserAction } from "./methods/use-map-activity";
 import { changeMapProjection } from "@/store/actions";
 import {
   activeTemplate,
@@ -172,6 +174,7 @@ import {
   comparePoi,
   isGlobe,
   mapEl,
+  mapCompareEl,
   mapPosition,
   poi,
 } from "@/store/states";
@@ -277,6 +280,77 @@ const popupHeight = computed(() => (smAndDown.value ? "90%" : "70%"));
 
 const showMapState = ref(false);
 const showFeedback = ref(false);
+const emitActivity = useEodashActivity();
+
+/** @param {Event} event */
+const zoomIn = (event) =>
+  runMapUserAction(mapEl.value?.map, event, onMapZoomIn);
+/** @param {Event} event */
+const zoomOut = (event) =>
+  runMapUserAction(mapEl.value?.map, event, onMapZoomOut);
+/** @param {Event} event */
+const backToPois = (event) => {
+  const previousPoi = poi.value;
+  const previousComparePoi = comparePoi.value;
+  loadPOiIndicator();
+  if (previousPoi) {
+    emitActivity(
+      "poi-change",
+      { poi: null, previousPoi, mapId: mapEl.value?.id },
+      event,
+      "primary",
+    );
+  }
+  if (previousComparePoi) {
+    emitActivity(
+      "poi-change",
+      {
+        poi: null,
+        previousPoi: previousComparePoi,
+        mapId: mapCompareEl.value?.id,
+      },
+      event,
+      "compare",
+    );
+  }
+};
+
+/** @param {string} id @param {Event} event */
+const opened = (id, event) => {
+  emitActivity(
+    "map-button-open",
+    { id, mapId: mapEl.value?.id },
+    event,
+    "primary",
+  );
+};
+/** @param {Event} event */
+const toggleMapState = (event) => {
+  showMapState.value = !showMapState.value;
+  if (showMapState.value) opened("export-map", event);
+};
+/** @param {Event} event */
+const toggleFeedback = (event) => {
+  showFeedback.value = !showFeedback.value;
+  if (showFeedback.value) opened("feedback", event);
+};
+/** @param {Event} event */
+const openCompare = (event) => {
+  const previousTemplate = activeTemplate.value;
+  onCompareClick(compareIndicators);
+  if (previousTemplate !== activeTemplate.value) {
+    emitActivity(
+      "template-change",
+      {
+        template: activeTemplate.value,
+        previousTemplate,
+      },
+      event,
+      "primary",
+    );
+  }
+  if (showCompareIndicators.value) opened("compare-indicators", event);
+};
 const isInCompareMode = computed(
   () =>
     activeTemplate.value ===

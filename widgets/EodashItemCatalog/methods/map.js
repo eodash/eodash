@@ -229,10 +229,9 @@ export function useRenderOnFeatureClick(
   mapElement,
   onSelectItem,
 ) {
-  /**
-   *
-   * @param {CustomEvent} evt
-   */
+  /** @type {unknown} */
+  let handledEvent;
+  /** @param {CustomEvent & { isUser?: boolean }} evt */
   const handler = (evt) => {
     if (evt.detail.originalEvent.type !== "click") {
       return;
@@ -247,7 +246,32 @@ export function useRenderOnFeatureClick(
     );
 
     if (item) {
-      onSelectItem(new CustomEvent("select", { detail: item }));
+      const sourceEvent = evt.detail.originalEvent;
+      onSelectItem(
+        Object.assign(new CustomEvent("select", { detail: item }), {
+          isUser: evt.isUser,
+          originalEvent: sourceEvent.originalEvent,
+        }),
+      );
+      if (evt.isUser === true) {
+        handledEvent = sourceEvent;
+        queueMicrotask(() => {
+          if (handledEvent === sourceEvent) handledEvent = undefined;
+        });
+      }
+    }
+  };
+  /** @param {Event} event */
+  const onActivity = (event) => {
+    const detail = /** @type {CustomEvent} */ (event).detail;
+    if (
+      handledEvent &&
+      event.target === mapElement.value &&
+      detail?.action === "select" &&
+      detail.originalEvent === handledEvent
+    ) {
+      event.stopPropagation();
+      handledEvent = undefined;
     }
   };
 
@@ -256,8 +280,13 @@ export function useRenderOnFeatureClick(
     (map, _, onCleanup) => {
       //@ts-expect-error todo
       map?.addEventListener("select", handler);
-      //@ts-expect-error todo
-      onCleanup(() => map?.removeEventListener("select", handler));
+      map?.addEventListener("eox:activity", onActivity);
+      onCleanup(() => {
+        handledEvent = undefined;
+        //@ts-expect-error todo
+        map?.removeEventListener("select", handler);
+        map?.removeEventListener("eox:activity", onActivity);
+      });
     },
     { immediate: true },
   );
