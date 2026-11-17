@@ -74,14 +74,7 @@
 </template>
 
 <script setup>
-import {
-  computed,
-  nextTick,
-  onUnmounted,
-  ref,
-  useTemplateRef,
-  watch,
-} from "vue";
+import { computed, onUnmounted, ref, useTemplateRef, watch } from "vue";
 import { storeToRefs } from "pinia";
 
 import { useSTAcStore } from "@/store/stac";
@@ -106,7 +99,7 @@ import {
 } from "./methods/handlers";
 import { mdiViewDashboard } from "@mdi/js";
 import EodashLayoutSwitcher from "^/EodashLayoutSwitcher.vue";
-import { indicator, mapCompareEl, mapEl, mapPosition } from "@/store/states";
+import { indicator, mapCompareEl, mapEl } from "@/store/states";
 import axios from "@/plugins/axios";
 import { layerTimeProperties } from "@/utils/states";
 import {
@@ -299,13 +292,8 @@ const mapElement = props.enableCompare ? mapCompareEl : mapEl;
 const catalogEndpoint = computed(
   () => props.stacEndpoint || store.stacEndpoint,
 );
-const {
-  isItemView,
-  latestLayer,
-  visibilityThreshold,
-  returnToOverview,
-  mosaicEndpoint,
-} = useMosaicState();
+const { isItemView, latestLayer, returnToOverview, mosaicEndpoint } =
+  useMosaicState();
 
 const isMosaicEnabled = computed(
   () => props.useMosaic && !!mosaicEndpoint.value,
@@ -425,13 +413,6 @@ watch(activeSelectedItem, (item) => {
       props.stacItemsStyle,
       props.stacItemsInteractionStyle,
     );
-    nextTick(() => {
-      const z = mapPosition.value[2] ?? 0;
-      const layer = mapEl.value?.getLayerById(
-        /** @type {string} */ (latestLayer.value?.properties?.id),
-      );
-      layer?.setVisible(z >= visibilityThreshold.value);
-    });
   }
 });
 

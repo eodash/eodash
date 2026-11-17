@@ -168,6 +168,30 @@ describe("explore globe - catalog", () => {
     await expect.poll(globeFootprintCount, { timeout: TIMEOUT }).toBe(count);
   });
 
+  test("moving the camera searches the area in view", async () => {
+    const searchBboxes = () =>
+      axiosMock.get.mock.calls
+        .map(([url]) => new URL(url))
+        .filter((url) => url.pathname.endsWith("/search"))
+        .map((url) => url.searchParams.get("bbox")?.split(",").map(Number));
+    const before = searchBboxes().length;
+    // Flown directly: a single wheel step in a new direction is ignored by
+    // OpenGlobus (point 17).
+    const target = mapEl.globe.planet.camera.getLonLat().clone();
+    target.lon += 20;
+    mapEl.globe.planet.flyLonLat(target);
+
+    await expect
+      .poll(
+        () => {
+          const [west, , east] = searchBboxes().slice(before).at(-1) ?? [];
+          return west < target.lon && target.lon < east;
+        },
+        { timeout: TIMEOUT },
+      )
+      .toBe(true);
+  });
+
   test("switching back to 2D tears the globe down and keeps the footprints", async () => {
     await leaveGlobe(ctx.container, mapEl);
 

@@ -11,7 +11,7 @@ import {
   useScheduleMosaicUpdate,
 } from "@/eodashSTAC/mosaic";
 import { useSTAcStore } from "@/store/stac";
-import { datetime, isGlobe, mapEl, mapPosition } from "@/store/states";
+import { datetime, mapEl, mapPosition } from "@/store/states";
 import { eodashCollections } from "@/store/stac";
 import { provideEodash } from "../../support/fixtures";
 import { analysisGroup } from "../../support/layers";
@@ -112,7 +112,6 @@ describe("mosaic", () => {
     state.isItemView.value = false;
     state.visibilityThreshold.value = 8;
     state.hasDataInView.value = true;
-    isGlobe.value = false;
     mapEl.value = fakeMap();
     mapPosition.value = [0, 0, 10];
     datetime.value = "2023-06-15T00:00:00.000Z";
@@ -270,19 +269,6 @@ describe("mosaic", () => {
 
       expect(state.hasDataInView.value).toBe(true);
       expect(axiosMock.get).not.toHaveBeenCalled();
-    });
-
-    test("on the globe, checks the extent the globe shows", async () => {
-      await seedEndpoint();
-      isGlobe.value = true;
-      mapEl.value = fakeMap({ lonLatExtent: [0, 0, 1, 1] });
-      axiosMock.get.mockResolvedValue({ data: [] });
-
-      await checkMosaicDataInView();
-
-      const url = new URL(axiosMock.get.mock.calls[0][0]);
-      expect(url.pathname).toBe("/collections/coll/bbox/0,0,1,1/assets");
-      expect(state.hasDataInView.value).toBe(false);
     });
 
     test("queries the bbox assets endpoint with the active mosaic query", async () => {
