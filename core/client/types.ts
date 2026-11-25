@@ -437,8 +437,11 @@ export interface EodashStore {
 
     registeredProjections: `EPSG${number}`[];
 
-    /** available projection to be rendered by the Map */
+    /** Projection code the selected collection declares */
     availableMapProjection: import("vue").Ref<string>;
+
+    /** The map view projection code; setting it keeps the user's pick across indicator changes */
+    mapProjection: import("vue").WritableComputedRef<string>;
   };
   actions: {
     /**
@@ -454,9 +457,14 @@ export interface EodashStore {
       code?: number | string | { name: string; def: string },
     ) => Promise<void>;
 
-    /** Change `eox-map` projection from an EPSG code or a registered projection code */
+    /** Sets the projection of both maps; no code means EPSG:3857 */
     changeMapProjection: (
-      code?: number | string | { name: string; def: string },
+      projection?: import("@eodash/stac").Projection,
+    ) => Promise<void>;
+
+    /** Switches to a projection the user picked and keeps it across indicator changes */
+    selectMapProjection: (
+      projection: import("@eodash/stac").Projection,
     ) => Promise<void>;
   };
 

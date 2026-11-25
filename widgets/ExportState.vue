@@ -62,7 +62,7 @@ import PopUp from "./PopUp.vue";
 import { copyToClipBoard } from "@/utils";
 import { ref } from "vue";
 import { getLayers as getLayerAction } from "@/store/actions";
-import { mapPosition, availableMapProjection, chartSpec } from "@/store/states";
+import { mapPosition, mapEl, chartSpec } from "@/store/states";
 import { layerControlFormValue } from "@/utils/states";
 import { flattenFormValues } from "@eodash/stac/helpers";
 import { updateVectorLayerStyle } from "@eox/layercontrol";
@@ -118,7 +118,7 @@ const copyBtns = [
 const getMapStepCode = () => {
   const [x, y, z] = mapPosition.value;
   const preTag = "### <!" + "--{ layers=";
-  const endTag = `zoom="${z}" center=[${[x, y]}] projection="${availableMapProjection.value}" animationOptions={duration:500}}-->
+  const endTag = `zoom="${z}" center=[${[x, y]}] projection="${mapEl.value?.projection ?? "EPSG:3857"}" animationOptions={duration:500}}-->
 #### Tour step title
 Text describing the current step of the tour and why it is interesting what the map shows currently
 `;
@@ -129,7 +129,7 @@ const getMapEntryCode = () => {
   const preTag =
     "## Map Example <!" +
     '--{as="eox-map" style="width: 100%; height: 500px;" layers=';
-  const endTag = `zoom="${z}" center=[${[x, y]}] projection="${availableMapProjection.value}" }-->`;
+  const endTag = `zoom="${z}" center=[${[x, y]}] projection="${mapEl.value?.projection ?? "EPSG:3857"}" }-->`;
   return `${preTag}'${JSON.stringify(removeUnneededProperties(props.getLayers(), layerControlFormValue.value))}' ${endTag}`;
 };
 

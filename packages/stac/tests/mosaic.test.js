@@ -150,15 +150,13 @@ describe("the mosaic layer of a collection", () => {
     expect(params.has("assets")).toBe(false);
   });
 
-  test("takes the matrix set and tile grid matching the preset's projection", async () => {
+  test("takes the matrix set and tile grid matching the view projection", async () => {
     const col = await reader({
-      collection: {
-        renders: { first: { ...RENDERS.first, projection: "EPSG:3035" } },
-      },
       reader: { rasterEndpoint: RASTER_ENDPOINT, tileMatrixSets: CUSTOM_TMS },
     });
 
-    const { layer } = (await col.buildMosaicLayer?.(null)) ?? {};
+    const { layer } = (await col.buildMosaicLayer?.(null, { viewProjection: "EPSG:3035" })) ??
+      {};
 
     expect(requestedTileJson().pathname).toBe(
       "/collections/coll/CustomTMS/tilejson.json",
@@ -167,6 +165,21 @@ describe("the mosaic layer of a collection", () => {
       projection: "EPSG:3035",
       tileGrid: { matrixIds: ["0"] },
     });
+  });
+
+  test("falls back to Web Mercator tiles when no matrix set matches the view projection", async () => {
+    const col = await reader({
+      reader: { rasterEndpoint: RASTER_ENDPOINT, tileMatrixSets: CUSTOM_TMS },
+    });
+
+    const { layer } =
+      (await col.buildMosaicLayer?.(null, { viewProjection: "EPSG:3413" })) ??
+      {};
+
+    expect(requestedTileJson().pathname).toBe(
+      "/collections/coll/WebMercatorQuad/tilejson.json",
+    );
+    expect(layer?.source).toMatchObject({ projection: "EPSG:3857" });
   });
 
   test.each([

@@ -64,6 +64,7 @@
         :enableGlobe="(indicator || compareIndicator || poi) ? btnsProps.enableGlobe : false"
         :enableFeedback="(indicator || compareIndicator || poi) ? btnsProps.enableFeedback : false"
         :searchParams="btnsProps.searchParams"
+        :projectionOptions="projectionOptions"
       />
     </div>
   </span>
@@ -90,6 +91,7 @@ import {
   poi,
   isGlobe,
   tooltipAdapter,
+  availableMapProjection,
 } from "@/store/states";
 import { storeToRefs } from "pinia";
 import {
@@ -117,6 +119,7 @@ import {
 import { inAndOut } from "ol/easing.js";
 import mustache from "mustache";
 import EodashMapBtns from "^/EodashMap/EodashMapBtns.vue";
+import { getProjectionCode } from "@eodash/stac/helpers";
 
 const props = defineProps({
   /**
@@ -231,6 +234,18 @@ const props = defineProps({
       searchParams: {},
     }),
   },
+  /**
+   * Projections the user can switch the map to, as a code, a proj4 definition, or
+   * `{ projection, icon }` to show an mdi icon on the button while it is active.
+   * The selected collection's own projection is added automatically.
+   * The user's choice is kept across indicator changes.
+   */
+  projections: {
+    type: /** @type {import("vue").PropType<(import("@eodash/stac").Projection | { projection: import("@eodash/stac").Projection; icon?: string })[]>} */ (
+      Array
+    ),
+    default: () => ["EPSG:3857"],
+  },
 });
 
 // Responsive positioning logic
@@ -277,6 +292,21 @@ const btnsProps = computed(() => ({
   geolocationOptions: props.btns.geolocationOptions ?? {},
   searchParams: props.btns.searchParams,
 }));
+
+// keyed by code, so the collection's own projection is listed once
+const projectionOptions = computed(() =>
+  Object.fromEntries(
+    [...props.projections, availableMapProjection.value]
+      .filter((entry) => !!entry)
+      .map((entry) => {
+        const option =
+          typeof entry === "object" && "projection" in entry
+            ? entry
+            : { projection: entry };
+        return [getProjectionCode(option.projection), option];
+      }),
+  ),
+);
 
 if (btnsProps.value.enableGlobe) {
   await import("@eox/map/src/plugins/globe");

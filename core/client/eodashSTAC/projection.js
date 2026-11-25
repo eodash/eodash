@@ -4,31 +4,21 @@
 import { changeMapProjection, registerProjection } from "@/store/actions";
 import log from "loglevel";
 import { getProjection, getProjectionCode } from "@eodash/stac/helpers";
-import { availableMapProjection } from "@/store/states";
+import { availableMapProjection, isGlobe, mapProjection } from "@/store/states";
 
 /**
  * Updates map projection from a collection's spatial metadata.
  * @param {import("@eodash/stac").STACCollection} [STAcCollection] - STAC collection
  */
 export const setMapProjFromCol = async (STAcCollection) => {
-  log.debug("Checking for available map projection in indicator");
   const projection = getProjection(STAcCollection);
-  if (projection) {
-    log.debug("Projection found", projection);
-    await registerProjection(projection);
-    const projectionCode = getProjectionCode(projection);
-    if (availableMapProjection.value !== projectionCode) {
-      log.debug(
-        "Changing map projection",
-        availableMapProjection.value,
-        projectionCode,
-      );
-      await changeMapProjection(projection);
-    }
-    availableMapProjection.value = /** @type {string} */ (projectionCode);
-  } else {
-    log.debug("Resetting projection to default EPSG:3857");
-    await changeMapProjection((availableMapProjection.value = ""));
+  await registerProjection(projection);
+  const previous = mapProjection.value;
+  availableMapProjection.value = getProjectionCode(projection) || "";
+  // a user's pick keeps mapProjection unchanged; the globe re-applies it on exit
+  if (!isGlobe.value && mapProjection.value !== previous) {
+    log.debug("Changing map projection", previous, mapProjection.value);
+    await changeMapProjection(mapProjection.value);
   }
 };
 

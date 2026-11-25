@@ -1,11 +1,16 @@
-import { assignLayers, getLayers, setActiveTemplate } from "@/store/actions";
+import {
+  assignLayers,
+  changeMapProjection,
+  getLayers,
+  setActiveTemplate,
+} from "@/store/actions";
 import { useSTAcStore } from "@/store/stac";
-import { activeTemplate, isGlobe, mapEl } from "@/store/states";
+import { activeTemplate, isGlobe, mapEl, mapProjection } from "@/store/states";
 import { easeOut } from "ol/easing.js";
 import { storeToRefs } from "pinia";
 import { ref } from "vue";
 
-export const switchGlobe = () => {
+export const switchGlobe = async () => {
   if (!mapEl.value) {
     return;
   }
@@ -25,10 +30,15 @@ export const switchGlobe = () => {
       });
     assignLayers(mapEl.value, layers);
   }
-  mapEl.value.projection = isGlobe.value ? "EPSG:3857" : "globe";
   if (isGlobe.value) {
+    await changeMapProjection(mapProjection.value);
     showAllPanels();
-  } else hideAllPanels();
+  } else {
+    // the globe runs on a Web Mercator map, so polar views leave through the center clamp
+    await changeMapProjection();
+    mapEl.value.projection = "globe";
+    hideAllPanels();
+  }
   isGlobe.value = !isGlobe.value;
 };
 

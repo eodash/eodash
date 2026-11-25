@@ -32,16 +32,10 @@
     </button>
     <ExportState v-if="exportMap" v-model="showMapState" />
 
-    <button
-      v-if="changeProjection && !!availableMapProjection"
-      class="primary small circle small-elevate"
-      @click="changeMapProjection(availableMapProjection)"
-    >
-      <i class="small">
-        <svg viewBox="0 0 24 24"><path :d="mdiEarthBox"></path></svg>
-      </i>
-      <div class="tooltip left">Change map projection</div>
-    </button>
+    <EodashProjectionSwitcher
+      v-if="changeProjection && !isGlobe"
+      :options="projectionOptions"
+    />
     <button
       v-if="compareIndicators && !isGlobe"
       class="primary small circle small-elevate"
@@ -165,10 +159,8 @@
 </template>
 <script setup>
 import { useTransparentPanel, useEodash } from "@/composables";
-import { changeMapProjection } from "@/store/actions";
 import {
   activeTemplate,
-  availableMapProjection,
   comparePoi,
   isGlobe,
   mapEl,
@@ -179,7 +171,6 @@ import { useMosaicState, normalizeGlobeZoom } from "@/eodashSTAC/mosaic";
 import {
   mdiCompare,
   mdiCompareRemove,
-  mdiEarthBox,
   mdiMapPlus,
   mdiMinus,
   mdiPlus,
@@ -189,6 +180,7 @@ import {
   mdiCrosshairsGps,
 } from "@mdi/js";
 import ExportState from "^/ExportState.vue";
+import EodashProjectionSwitcher from "^/EodashMap/EodashProjectionSwitcher.vue";
 import { computed, ref } from "vue";
 import PopUp from "^/PopUp.vue";
 import EodashItemFilter from "^/EodashItemFilter.vue";
@@ -221,6 +213,7 @@ const {
   enableGlobe,
   enableFeedback,
   enableGeolocation,
+  projectionOptions,
 } = defineProps({
   exportMap: {
     type: Boolean,
@@ -268,6 +261,10 @@ const {
   enableGeolocation: {
     type: Boolean,
     default: true,
+  },
+  projectionOptions: {
+    type: Object,
+    default: () => ({}),
   },
 });
 

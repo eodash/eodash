@@ -85,7 +85,10 @@ export async function renderMosaic(params) {
     );
     return;
   }
-  const { layer, projection } = await eodashCol.buildMosaicLayer(params);
+  const { layer, projection } = await eodashCol.buildMosaicLayer(params, {
+    // @ts-expect-error eox-map types this as ProjectionLike, it is a code here
+    viewProjection: mapEl.value?.OLprojection,
+  });
   if (!layer) {
     return;
   }

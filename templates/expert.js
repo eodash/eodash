@@ -1,5 +1,30 @@
-import { mdiViewDashboard } from "@mdi/js";
+import {
+  mdiEarthArrowDown,
+  mdiEarthArrowUp,
+  mdiLatitude,
+  mdiMapOutline,
+  mdiViewDashboard,
+} from "@mdi/js";
 import { includesProcess, shouldShowChartWidget } from "@/store/actions";
+
+const MAP_PROJECTIONS = [
+  { projection: "EPSG:3857", icon: mdiMapOutline },
+  { projection: "EPSG:4326", icon: mdiLatitude },
+  {
+    projection: {
+      name: "EPSG:5041",
+      def: "+proj=stere +lat_0=90 +lat_ts=90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84 +units=m +no_defs",
+    },
+    icon: mdiEarthArrowUp,
+  },
+  {
+    projection: {
+      name: "EPSG:5042",
+      def: "+proj=stere +lat_0=-90 +lat_ts=-90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84 +units=m +no_defs",
+    },
+    icon: mdiEarthArrowDown,
+  },
+];
 
 /** @type {import("@/types").Template} */
 export default {
@@ -47,6 +72,7 @@ export default {
         ],
         enableCompare: true,
         zoomToExtent: true,
+        projections: MAP_PROJECTIONS,
         btns: {
           enableZoom: true,
           enableExportMap: true,

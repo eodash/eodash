@@ -3,6 +3,7 @@ import {
   mapEl,
   mapCompareEl,
   registeredProjections,
+  mapProjection,
   activeTemplate,
   datetime,
   poi,
@@ -17,10 +18,13 @@ import {
   useSTAcStore,
 } from "@/store/stac";
 import { assignDataLayers } from "@/eodashSTAC/layers";
+import { renderMosaic, useMosaicState } from "@/eodashSTAC/mosaic";
 import { getProjectionCode } from "@eodash/stac/helpers";
 import registerProjectionDefinition from "@eox/map/src/helpers/register-projection";
 import registerProjectionFromCode from "@eox/map/src/helpers/register-projection-from-code";
 import { useEmitLayersUpdate } from "@/composables";
+import { setMapView } from "@/utils";
+import { transform } from "@eox/map";
 import log from "loglevel";
 
 /**
@@ -82,26 +86,62 @@ export const registerProjection = async (projection) => {
   registeredProjections.push(code);
 };
 /**
- * Changes `eox-map` projection to an EPSG projection.
+ * Sets the projection of both maps. No projection means EPSG:3857.
  *
- * @param {string | number | { name: string, def: string }} [projection]
+ * @param {import("@eodash/stac").Projection} [projection]
  */
 export const changeMapProjection = async (projection) => {
-  let code = getProjectionCode(projection);
+  const code = getProjectionCode(projection) || "EPSG:3857";
+  await registerProjection(projection);
+  for (const map of [mapEl.value, mapCompareEl.value]) {
+    // the poles have no Mercator position, so eox-map would carry a NaN center over
+    const [lon, lat] = map?.lonLatCenter ?? [];
+    if (!transform([lon, lat], "EPSG:4326", code).every(Number.isFinite)) {
+      setMapView(map, [lon, Math.max(-85, Math.min(85, lat))]);
+    }
+    map?.setAttribute("projection", code);
+  }
+};
 
-  if (!code) {
-    mapEl.value?.setAttribute("projection", "EPSG:3857");
-    mapCompareEl.value?.setAttribute("projection", "EPSG:3857");
-    return;
+/**
+ * Switches both maps to a projection the user picked and keeps it across indicator changes.
+ *
+ * @param {import("@eodash/stac").Projection} projection
+ */
+export const selectMapProjection = async (projection) => {
+  await changeMapProjection(projection);
+  mapProjection.value = getProjectionCode(projection);
+
+  const { selectedStac, selectedCompareStac, selectedItem, selectedCompareItem } =
+    useSTAcStore();
+  // a new projection means a new view, which drops the compare map's sync
+  if (mapCompareEl.value && selectedCompareStac) {
+    mapCompareEl.value.sync = "main";
   }
 
-  if (!registeredProjections.includes(code)) {
-    await registerProjection(projection);
-  }
-
-  code = mapEl.value?.getAttribute("projection") === code ? "EPSG:3857" : code;
-  mapEl.value?.setAttribute("projection", code);
-  mapCompareEl.value?.setAttribute("projection", code);
+  // layers are built for the view projection: extents, ids and tile matrix sets
+  const { latestLayer, isItemView, query } = useMosaicState();
+  const rebuildMain = () => {
+    if (latestLayer.value && !isItemView.value) return renderMosaic(query.value);
+    // null means the user cleared the item, so the map stays empty
+    if (selectedItem === null) return;
+    return assignDataLayers(mapEl.value, {
+      readers: eodashCollections,
+      stac: selectedStac,
+      timeOrItem: selectedItem ?? datetime.value,
+      event: "time:updated",
+    });
+  };
+  await Promise.all([
+    rebuildMain(),
+    selectedCompareStac &&
+      assignDataLayers(mapCompareEl.value, {
+        readers: eodashCompareCollections,
+        stac: selectedCompareStac,
+        timeOrItem: selectedCompareItem ?? datetime.value,
+        event: "compareTime:updated",
+      }),
+  ]);
 };
 
 /**
