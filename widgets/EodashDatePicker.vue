@@ -1,5 +1,5 @@
 <template>
-  <div ref="rootRef" class="datePicker">
+  <div v-show="!hideDatePicker" ref="rootRef" class="datePicker">
     <eox-timecontrol
       :key="revision"
       ref="timecontrolRef"
@@ -50,6 +50,10 @@
           .showDots="true"
           .showItems="showItems"
           .popup="toggleCalendar"
+          .showTime="showTime"
+          .timeFormat="timeFormat"
+          .itemTitleKey="itemTitleKey"
+          .propertyTransform="propertyTransform"
         ></eox-timecontrol-picker>
       </div>
     </eox-timecontrol>
@@ -57,7 +61,14 @@
 </template>
 <script setup>
 import "@eox/timecontrol";
-import { watch, ref, customRef, onUnmounted, useTemplateRef } from "vue";
+import {
+  computed,
+  watch,
+  ref,
+  customRef,
+  onUnmounted,
+  useTemplateRef,
+} from "vue";
 import { useSTAcStore } from "@/store/stac";
 import { datetime } from "@/store/states";
 import { mdiPageFirst, mdiPageLast } from "@mdi/js";
@@ -82,21 +93,63 @@ const onChildActivity = (event) => {
 };
 
 const props = defineProps({
+  /**
+   * Hide the step arrows next to the date input field.
+   */
   hideArrows: {
     type: Boolean,
     default: false,
   },
+  /**
+   * Hide the date input field.
+   */
   hideInputField: {
     type: Boolean,
     default: false,
   },
+  /**
+   * When true, keeps calendar closed until hovered or clicked (compact mode).
+   */
   toggleCalendar: {
     type: Boolean,
     default: false,
   },
+  /**
+   * Whether to show items list in the calendar popup.
+   */
   showItems: {
     type: Boolean,
     default: true,
+  },
+  /**
+   * Whether to show time in the calendar popup items.
+   */
+  showTime: {
+    type: Boolean,
+    default: true,
+  },
+  /**
+   * Format string used for time display.
+   */
+  timeFormat: {
+    type: String,
+    default: "YYYY-MM-DD HH:mm",
+  },
+  /**
+   * Property key on timeline items used as the primary title in popup cards.
+   */
+  itemTitleKey: {
+    type: String,
+    default: undefined,
+  },
+  /**
+   * Transformation function for popup card items.
+   */
+  propertyTransform: {
+    type: /** @type {import("vue").PropType<((item: import("@eox/timecontrol/types/types").TimeControlPopupItem) => import("@eox/timecontrol/types/types").TimeControlPopupItem | string | null | false) | null>} */ (
+      Function
+    ),
+    default: () => null,
   },
 });
 
@@ -179,10 +232,23 @@ watch(datetime, (iso) => {
 /** @type {import("vue").Ref<import("@/types").DatePickerControlValue[]>} */
 const controlValues = ref([]);
 
+const { selectedCompareStac, selectedStac } = storeToRefs(useSTAcStore());
+
+const hideDatePicker = computed(() => {
+  if (!selectedStac.value && !selectedCompareStac.value) return false;
+
+  // Static/process-only collections can have an extent but no dated items.
+  return (
+    new Set(
+      controlValues.value.flatMap((collection) =>
+        collection.timeControlValues.map(({ date }) => date),
+      ),
+    ).size <= 1
+  );
+});
+
 // eox only derives its items in `firstUpdated`, so a change needs a remount.
 const revision = ref(0);
-
-const { selectedCompareStac, selectedStac } = storeToRefs(useSTAcStore());
 
 watch(
   [selectedStac, selectedCompareStac],
@@ -194,14 +260,32 @@ watch(
       return;
     }
 
+    // Both maps keep their readers; shared collections need only one calendar entry.
+    const compareCollections = eodashCompareCollections.filter(
+      (compareReader) =>
+        !eodashCollections.some((primaryReader) =>
+          hasSameCollectionId(primaryReader, compareReader),
+        ),
+    );
     controlValues.value = [
       ...(await fetchCollectionsDates(eodashCollections)),
-      ...(await fetchCollectionsDates(eodashCompareCollections, " (compare)")),
+      ...(await fetchCollectionsDates(compareCollections, " (compare)")),
     ];
     revision.value++;
   },
   { immediate: true },
 );
+
+/**
+ * Compare collection IDs within the active catalog, not titles or self links.
+ *
+ * @param {import("@eodash/stac").Reader} primaryReader
+ * @param {import("@eodash/stac").Reader} compareReader
+ * @returns {boolean}
+ */
+function hasSameCollectionId(primaryReader, compareReader) {
+  return !!primaryReader.id && primaryReader.id === compareReader.id;
+}
 
 /**
  *
