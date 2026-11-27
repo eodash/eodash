@@ -1,4 +1,4 @@
-import { useEodashActivity } from "@/composables/useActivity";
+import { useEodashActivity, createTransientSuppressor } from "./useActivity";
 
 /**
  * Attribute selections at their UI entry point, not from subsequent store updates.
@@ -7,8 +7,16 @@ import { useEodashActivity } from "@/composables/useActivity";
  */
 export const useSelectionActivity = (action, context) => {
   const emitActivity = useEodashActivity();
-  /** @type {{ target: EventTarget | null, id: unknown, href: unknown } | null} */
-  let handled = null;
+  const suppressor = createTransientSuppressor(
+    (
+      event,
+      /** @type {{ target: EventTarget | null, id: unknown, href: unknown }} */ handled,
+    ) =>
+      event.target === handled.target &&
+      event.detail?.action === "select" &&
+      event.detail.payload?.id === handled.id &&
+      event.detail.payload?.href === handled.href,
+  );
 
   /**
    * @param {CustomEvent & { isUser?: boolean, originalEvent?: Event }} event
@@ -23,30 +31,15 @@ export const useSelectionActivity = (action, context) => {
       collection: selection?.collection ?? null,
     };
     emitActivity(action, payload, event.originalEvent ?? event, context());
-    const interaction = {
+    suppressor.mark({
       target: event.target,
       id: event.detail?.id,
       href: event.detail?.href,
-    };
-    handled = interaction;
-    queueMicrotask(() => {
-      if (handled === interaction) handled = null;
     });
   };
 
   /** @param {CustomEvent<{ action?: string, payload?: { id?: string, href?: string } | null }>} event */
-  const onActivity = (event) => {
-    if (
-      handled &&
-      event.target === handled.target &&
-      event.detail?.action === "select" &&
-      event.detail.payload?.id === handled.id &&
-      event.detail.payload?.href === handled.href
-    ) {
-      event.stopPropagation();
-      handled = null;
-    }
-  };
+  const onActivity = (event) => suppressor.intercept(event);
 
   return { select, onActivity };
 };

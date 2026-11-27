@@ -126,3 +126,39 @@ export function useEodashActivity() {
       dispatchEodashActivity(target, action, payload, originalEvent, context);
   };
 }
+
+/**
+ * Create a transient activity suppressor that intercepts and suppresses a matching
+ * bubbling child eox:activity event during the current microtask.
+ *
+ * @template T
+ * @param {(event: CustomEvent<{ element?: string; action?: string; payload?: any; originalEvent?: any }>, context: T) => boolean} match
+ * @returns {{ mark: (context: T) => void, intercept: (event: Event) => boolean }}
+ */
+export function createTransientSuppressor(match) {
+  /** @type {T | undefined} */
+  let activeContext;
+
+  /** @param {T} context */
+  const mark = (context) => {
+    activeContext = context;
+    queueMicrotask(() => {
+      if (activeContext === context) activeContext = undefined;
+    });
+  };
+
+  /** @param {Event} event */
+  const intercept = (event) => {
+    if (
+      activeContext !== undefined &&
+      match(/** @type {any} */ (event), activeContext)
+    ) {
+      event.stopPropagation();
+      activeContext = undefined;
+      return true;
+    }
+    return false;
+  };
+
+  return { mark, intercept };
+}

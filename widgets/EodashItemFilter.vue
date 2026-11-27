@@ -14,7 +14,7 @@
 </template>
 <script setup>
 import { useSTAcStore } from "@/store/stac";
-import { useSelectionActivity } from "./selectionActivity";
+import { useSelectionActivity } from "@/composables/useSelectionActivity";
 import { isFirstLoad } from "@/utils/states";
 import { poi, datetime } from "@/store/states";
 import { computed, ref } from "vue";

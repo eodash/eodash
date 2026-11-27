@@ -78,7 +78,7 @@ import log from "loglevel";
 import { useTransparentPanel } from "@/composables";
 import { storeToRefs } from "pinia";
 import { useEodashActivity } from "@/composables/useActivity";
-import { filterTimeControlActivity } from "./selectionActivity";
+import { filterTimeControlActivity } from "@/composables/useSelectionActivity";
 
 const emitActivity = useEodashActivity();
 

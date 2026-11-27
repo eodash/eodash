@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, watch } from "vue";
 import { tooltipAdapter } from "@/store/states";
 import { CATALOG_GROUP, assignGroupLayers } from "@/eodashSTAC/layers";
 import { assignLayers } from "@/store/actions";
+import { createTransientSuppressor } from "@/composables/useActivity";
 
 /**
  *
@@ -240,8 +241,12 @@ export function useRenderOnFeatureClick(
   mapElement,
   onSelectItem,
 ) {
-  /** @type {unknown} */
-  let handledEvent;
+  const mapSuppressor = createTransientSuppressor(
+    (event, sourceEvent) =>
+      event.target === mapElement.value &&
+      event.detail?.action === "select" &&
+      event.detail?.originalEvent === sourceEvent,
+  );
   /** @param {CustomEvent & { isUser?: boolean }} evt */
   const handler = (evt) => {
     if (evt.detail.originalEvent.type !== "click") {
@@ -265,26 +270,12 @@ export function useRenderOnFeatureClick(
         }),
       );
       if (evt.isUser === true) {
-        handledEvent = sourceEvent;
-        queueMicrotask(() => {
-          if (handledEvent === sourceEvent) handledEvent = undefined;
-        });
+        mapSuppressor.mark(sourceEvent);
       }
     }
   };
   /** @param {Event} event */
-  const onActivity = (event) => {
-    const detail = /** @type {CustomEvent} */ (event).detail;
-    if (
-      handledEvent &&
-      event.target === mapElement.value &&
-      detail?.action === "select" &&
-      detail.originalEvent === handledEvent
-    ) {
-      event.stopPropagation();
-      handledEvent = undefined;
-    }
-  };
+  const onActivity = (event) => mapSuppressor.intercept(event);
 
   watch(
     mapElement,
@@ -293,7 +284,6 @@ export function useRenderOnFeatureClick(
       map?.addEventListener("select", handler);
       map?.addEventListener("eox:activity", onActivity);
       onCleanup(() => {
-        handledEvent = undefined;
         //@ts-expect-error todo
         map?.removeEventListener("select", handler);
         map?.removeEventListener("eox:activity", onActivity);

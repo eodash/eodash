@@ -60,23 +60,21 @@ import {
 } from "@/store/states";
 import { getOverlayParent } from "@/utils";
 import { mdiArrowCollapse, mdiArrowExpand } from "@mdi/js";
-import { useEodashActivity } from "@/composables/useActivity";
+import {
+  useEodashActivity,
+  createTransientSuppressor,
+} from "@/composables/useActivity";
 
 const emitActivity = useEodashActivity();
-const handledChartClicks = new WeakSet();
-
-/** @param {CustomEvent<{element?: string; action?: string; payload?: object}>} event */
-const onChildActivity = (event) => {
-  if (
+const chartSuppressor = createTransientSuppressor(
+  (event, datum) =>
     event.detail.element === "eox-chart" &&
     event.detail.action === "click:item" &&
-    event.detail.payload &&
-    handledChartClicks.has(event.detail.payload)
-  ) {
-    event.stopPropagation();
-    handledChartClicks.delete(event.detail.payload);
-  }
-};
+    event.detail.payload === datum,
+);
+
+/** @param {CustomEvent<{element?: string; action?: string; payload?: object}>} event */
+const onChildActivity = (event) => chartSuppressor.intercept(event);
 
 /** @param {Parameters<typeof onChartClick>[0] & Event & {isUser?: boolean}} event */
 const onDateChartClick = async (event) => {
@@ -87,8 +85,7 @@ const onDateChartClick = async (event) => {
   const selectedDatetime = datetime.value;
   const context = enableCompare ? "compare" : "primary";
   if (event.isUser === true && selectedDatetime !== previousDatetime) {
-    handledChartClicks.add(event.detail);
-    queueMicrotask(() => handledChartClicks.delete(event.detail));
+    chartSuppressor.mark(event.detail);
   }
   await update;
   if (event.isUser === true && selectedDatetime !== previousDatetime) {

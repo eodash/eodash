@@ -1,8 +1,9 @@
 import { describe, expect, test, vi } from "vitest";
-import { useSelectionActivity } from "^/selectionActivity";
+import { useSelectionActivity } from "@/composables/useSelectionActivity";
 
 const emitActivity = vi.hoisted(() => vi.fn());
-vi.mock("@/composables/useActivity", () => ({
+vi.mock("@/composables/useActivity", async (importOriginal) => ({
+  .../** @type {object} */ (await importOriginal()),
   useEodashActivity: () => emitActivity,
 }));
 

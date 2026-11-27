@@ -86,7 +86,7 @@ import {
 import { storeToRefs } from "pinia";
 
 import { useSTAcStore } from "@/store/stac";
-import { useSelectionActivity } from "../selectionActivity";
+import { useSelectionActivity } from "@/composables/useSelectionActivity";
 import {
   createExternalFilter,
   createSubtitleProperty,

@@ -4,7 +4,7 @@ import Feature from "ol/Feature.js";
 import MapBrowserEvent from "ol/MapBrowserEvent.js";
 import { EOxMap } from "@eox/map";
 import { useRenderOnFeatureClick } from "^/EodashItemCatalog/methods/map";
-import { useSelectionActivity } from "^/selectionActivity";
+import { useSelectionActivity } from "@/composables/useSelectionActivity";
 import { mountComponent } from "../support/mount";
 
 describe("item selection through the map entry point", () => {

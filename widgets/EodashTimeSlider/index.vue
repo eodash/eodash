@@ -48,7 +48,7 @@ import { useSTAcStore } from "@/store/stac";
 import { createAnimationLayers } from "./methods";
 import { setDatetime } from "@/store/actions";
 import { useEodashActivity } from "@/composables/useActivity";
-import { filterTimeControlActivity } from "../selectionActivity";
+import { filterTimeControlActivity } from "@/composables/useSelectionActivity";
 
 const emitActivity = useEodashActivity();
 
