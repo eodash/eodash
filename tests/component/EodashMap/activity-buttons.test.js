@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { nextTick } from "vue";
 import EodashMapBtns from "^/EodashMap/EodashMapBtns.vue";
 import {
   mapEl,
@@ -66,7 +67,8 @@ describe("map toolbar opening activity", () => {
       rootSetup: () => provideEodashInstance(),
     });
     expect(emit).not.toHaveBeenCalled();
-    button("Compare mode").click();
+    button("Close comparison").click();
+    await nextTick();
     expect(activeTemplate.value).toBe("expert");
     expect(emit).toHaveBeenCalledExactlyOnceWith(
       "template-change",

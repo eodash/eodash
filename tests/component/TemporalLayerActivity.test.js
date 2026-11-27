@@ -207,12 +207,12 @@ describe("temporal widget activity", () => {
 
   test("time slider reports the closest item date, not the requested range boundary", async () => {
     seedDates();
-    await mountComponent(EodashTimeSlider);
+    await mountAsyncComponent(EodashTimeSlider);
     await expect
       .poll(() => document.querySelector("eox-timecontrol"))
       .toBeTruthy();
     const detail = {
-      date: [NEXT, NEXT],
+      date: [START, START],
       selectedItems: { layer: [{ originalDate: NEXT, itemId: "item" }] },
     };
     dispatch(element("eox-timecontrol"), "select", detail, true);
@@ -237,7 +237,7 @@ describe("temporal widget activity", () => {
     "time slider keeps isUser=%s selections functional without activity",
     async (isUser) => {
       seedDates();
-      await mountComponent(EodashTimeSlider);
+      await mountAsyncComponent(EodashTimeSlider);
       await expect
         .poll(() => document.querySelector("eox-timecontrol"))
         .toBeTruthy();
@@ -261,7 +261,9 @@ describe("temporal widget activity", () => {
     async (isUser) => {
       seedDates();
       mosaic.endpoint.value = "/mosaic";
-      await mountComponent(EodashTimeSlider, { props: { useMosaic: true } });
+      await mountAsyncComponent(EodashTimeSlider, {
+        props: { useMosaic: true },
+      });
       await expect
         .poll(() => document.querySelector("eox-timecontrol"))
         .toBeTruthy();
@@ -284,7 +286,7 @@ describe("temporal widget activity", () => {
   test("mosaic reports committed selection ranges once, not filters or viewport changes", async () => {
     seedDates();
     mosaic.endpoint.value = "/mosaic";
-    await mountComponent(EodashTimeSlider, {
+    await mountAsyncComponent(EodashTimeSlider, {
       props: { useMosaic: true, filters: [{ keys: ["cloud"], type: "range" }] },
     });
     await expect

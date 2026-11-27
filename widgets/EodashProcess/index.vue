@@ -95,6 +95,16 @@ const jsonformEl =
     useTemplateRef("jsonformEl")
   );
 
+/** @type {Event | null} */
+let lastUserChangeEvent = null;
+const onFormChange = (/** @type {Event & { isUser?: boolean }} */ e) => {
+  if (e.isUser === true) lastUserChangeEvent = e;
+};
+watch(jsonformEl, (el, prevEl) => {
+  if (prevEl) prevEl.removeEventListener("change", onFormChange);
+  if (el) el.addEventListener("change", onFormChange);
+});
+
 // Inject custom styles into the eox-jsonform shadow DOM to make eox-drawtools inline
 watch(jsonformEl, (el) => {
   if (el && el.shadowRoot) {
@@ -262,16 +272,19 @@ const startProcess = async (event) => {
     return;
   }
 
-  if (event?.type === "click" || event?.isUser === true) {
+  const triggerEvent = event?.type === "click" ? event : lastUserChangeEvent;
+  lastUserChangeEvent = null;
+  if (triggerEvent) {
     emitActivity(
       "process-execute",
       {
         processId: currentSelectedStac.value?.id,
         indicator: currentIndicator.value,
         parameters: jsonformEl.value?.value,
-        source: event.type === "click" ? "execute-button" : "auto-execute",
+        source:
+          triggerEvent.type === "click" ? "execute-button" : "auto-execute",
       },
-      event,
+      triggerEvent,
       enableCompare ? "compare" : "primary",
     );
   }
