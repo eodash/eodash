@@ -170,6 +170,22 @@ describe("temporal widget activity", () => {
     expect(activities).toHaveLength(2);
   });
 
+  test("date picker emits date-change on initial selection when datetime is unassigned", async () => {
+    datetime.value = "";
+    await mountComponent(EodashDatePicker);
+    const el = element("eox-timecontrol");
+    const detail = { date: [new Date(NEXT), new Date(NEXT)] };
+    dispatch(el, "select", detail, true);
+    await expect.poll(() => named.length).toBe(1);
+    expect(named[0]).toEqual({
+      source: "date-picker",
+      datetime: NEXT,
+      previousDatetime: null,
+      context: "primary",
+    });
+    expect(activities).toHaveLength(1);
+  });
+
   test.each([false, undefined])(
     "date picker store synchronization and isUser=%s selections emit no activity",
     async (isUser) => {

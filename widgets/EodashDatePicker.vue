@@ -78,19 +78,12 @@ import log from "loglevel";
 import { useTransparentPanel } from "@/composables";
 import { storeToRefs } from "pinia";
 import { useEodashActivity } from "@/composables/useActivity";
+import { filterTimeControlActivity } from "./selectionActivity";
 
 const emitActivity = useEodashActivity();
 
 /** @param {CustomEvent<{element?: string; action?: string}>} event */
-const onChildActivity = (event) => {
-  if (
-    event.detail.element?.startsWith("eox-timecontrol") &&
-    ["select", "select:date", "select:step", "select:calendar"].includes(
-      event.detail.action ?? "",
-    )
-  )
-    event.stopPropagation();
-};
+const onChildActivity = (event) => filterTimeControlActivity(event);
 
 const props = defineProps({
   /**
@@ -193,16 +186,16 @@ const utcDay = (date) =>
 /** @param {CustomEvent<{date: [Date, Date]}> & {isUser?: boolean}} e */
 const onSelect = async (e) => {
   const [selected] = e.detail.date;
-  if (!datetime.value) {
-    return;
-  }
+  if (!selected || isNaN(selected.getTime())) return;
   calendarDay = utcDay(selected);
 
-  if (selected.getTime() === new Date(datetime.value).getTime()) {
+  if (
+    datetime.value &&
+    selected.getTime() === new Date(datetime.value).getTime()
+  ) {
     return;
   }
-  if (isNaN(selected.getTime())) return;
-  const previousDatetime = datetime.value;
+  const previousDatetime = datetime.value || null;
   const selectedDatetime = selected.toISOString();
   currentDate.value = selected.getTime();
   await setDatetime(selectedDatetime);

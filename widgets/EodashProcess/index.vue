@@ -60,6 +60,8 @@ import { updateJobsStatus } from "./methods/async";
 import {
   compareIndicator,
   indicator,
+  poi,
+  comparePoi,
   mapCompareEl,
   mapEl,
   chartSpec,
@@ -291,6 +293,8 @@ const startProcess = async (event) => {
 
   processResults.value = [];
 
+  const previousPoi = enableCompare ? comparePoi.value : poi.value;
+
   await handleProcesses({
     jobs: currentJobs,
     selectedStac: currentSelectedStac,
@@ -304,6 +308,21 @@ const startProcess = async (event) => {
 
   isProcessed.value = true;
   if (isAsync.value) updateJobsStatus(currentJobs, currentIndicator.value);
+
+  const currentPoi = enableCompare ? comparePoi.value : poi.value;
+  if (triggerEvent && currentPoi && currentPoi !== previousPoi) {
+    emitActivity(
+      "poi-change",
+      {
+        poi: currentPoi,
+        previousPoi: previousPoi || null,
+        indicator: currentIndicator.value,
+        mapId: mapElement.value?.id,
+      },
+      triggerEvent,
+      enableCompare ? "compare" : "primary",
+    );
+  }
 };
 useAutoExec(autoExec, jsonformEl, jsonformSchema, startProcess);
 </script>

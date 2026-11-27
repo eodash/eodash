@@ -50,3 +50,27 @@ export const useSelectionActivity = (action, context) => {
 
   return { select, onActivity };
 };
+
+const TIMECONTROL_SELECTION_ACTIONS = [
+  "select",
+  "select:date",
+  "select:step",
+  "select:calendar",
+];
+
+/**
+ * Stop propagation of redundant child eox-timecontrol activity events
+ * that are translated into dashboard date/mosaic events.
+ * @param {CustomEvent<{ element?: string, action?: string }>} event
+ * @param {string[]} [extraActions]
+ */
+export function filterTimeControlActivity(event, extraActions = []) {
+  if (
+    event.detail?.element?.startsWith("eox-timecontrol") &&
+    [...TIMECONTROL_SELECTION_ACTIONS, ...extraActions].includes(
+      event.detail.action ?? "",
+    )
+  ) {
+    event.stopPropagation();
+  }
+}

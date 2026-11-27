@@ -48,24 +48,13 @@ import { useSTAcStore } from "@/store/stac";
 import { createAnimationLayers } from "./methods";
 import { setDatetime } from "@/store/actions";
 import { useEodashActivity } from "@/composables/useActivity";
+import { filterTimeControlActivity } from "../selectionActivity";
 
 const emitActivity = useEodashActivity();
 
 /** @param {CustomEvent<{element?: string; action?: string}>} event */
-const onChildActivity = (event) => {
-  if (
-    event.detail.element?.startsWith("eox-timecontrol") &&
-    [
-      "select",
-      "select:date",
-      "select:step",
-      "select:calendar",
-      "select:slider",
-      "select:timeline",
-    ].includes(event.detail.action ?? "")
-  )
-    event.stopPropagation();
-};
+const onChildActivity = (event) =>
+  filterTimeControlActivity(event, ["select:slider", "select:timeline"]);
 import {
   useInitMosaic,
   useScheduleMosaicUpdate,

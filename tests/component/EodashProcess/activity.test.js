@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import EodashProcess from "^/EodashProcess/index.vue";
+import { poi, comparePoi } from "@/store/states";
 import { mountComponent } from "../../support/mount";
 
 vi.mock("@eox/jsonform", () => ({}));
@@ -124,4 +125,33 @@ describe("process execution activity", () => {
     expect(activity).toHaveBeenCalledOnce();
     expect(activity.mock.calls[0][0].detail.source).toBe("auto-execute");
   });
+
+  test.each([false, true])(
+    "reports poi-change when user-initiated execution updates active POI (compare=%s)",
+    async (enableCompare) => {
+      poi.value = "";
+      comparePoi.value = "";
+      state.handle.mockImplementation(() => {
+        if (enableCompare) comparePoi.value = "poi-2";
+        else poi.value = "poi-1";
+        return Promise.resolve();
+      });
+      await mountComponent(EodashProcess, { props: { enableCompare } });
+      await expect.poll(() => executeButton()).toBeTruthy();
+      primeForm();
+      const root = /** @type {Element} */ (
+        document.querySelector(".eodash-process-container")
+      );
+      const poiActivity = vi.fn();
+      root.addEventListener("eodash:poi-change", poiActivity);
+      executeButton()?.click();
+      await expect.poll(() => state.handle.mock.calls.length).toBe(1);
+      expect(poiActivity).toHaveBeenCalledOnce();
+      expect(poiActivity.mock.calls[0][0].detail).toMatchObject({
+        poi: enableCompare ? "poi-2" : "poi-1",
+        previousPoi: null,
+        context: enableCompare ? "compare" : "primary",
+      });
+    },
+  );
 });

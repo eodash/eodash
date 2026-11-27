@@ -322,7 +322,7 @@ const backToPois = (event) => {
 };
 
 /** @param {string} id @param {Event} event */
-const opened = (id, event) => {
+const reportPanelOpened = (id, event) => {
   emitActivity(
     "map-button-open",
     { id, mapId: mapEl.value?.id },
@@ -333,12 +333,12 @@ const opened = (id, event) => {
 /** @param {Event} event */
 const toggleMapState = (event) => {
   showMapState.value = !showMapState.value;
-  if (showMapState.value) opened("export-map", event);
+  if (showMapState.value) reportPanelOpened("export-map", event);
 };
 /** @param {Event} event */
 const toggleFeedback = (event) => {
   showFeedback.value = !showFeedback.value;
-  if (showFeedback.value) opened("feedback", event);
+  if (showFeedback.value) reportPanelOpened("feedback", event);
 };
 /** @param {Event} event */
 const openCompare = (event) => {
@@ -355,7 +355,8 @@ const openCompare = (event) => {
       "primary",
     );
   }
-  if (showCompareIndicators.value) opened("compare-indicators", event);
+  if (showCompareIndicators.value)
+    reportPanelOpened("compare-indicators", event);
 };
 const isInCompareMode = computed(
   () =>
