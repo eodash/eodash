@@ -94,7 +94,18 @@ export default createEodash({
 })
 ```
 
-The theme accepts the full [Vuetify theme definition](https://vuetifyjs.com/en/features/theme/) plus one eodash-specific field, `collectionsPalette`: an array of colors assigned to collections shown together (for example, chart series and layer accents).
+### Dark Mode
+
+By default, eodash respects the user's operating system preference (`prefers-color-scheme: dark`) and provides an accessible theme toggle button in the dashboard toolbar/header that persists the user's choice in `localStorage`.
+
+You can also control the initial theme mode and dark palette via `brand.theme`:
+
+- `dark: true` — Force dark mode initially (until toggled by the user).
+- `dark: false` — Force light mode initially (until toggled by the user).
+- `dark: "auto"` / `"system"` (or omitted) — Follow `prefers-color-scheme: dark`.
+- `darkColors` — Optional color overrides applied when dark mode is active.
+
+The theme accepts the full [Vuetify theme definition](https://vuetifyjs.com/en/features/theme/) plus `darkColors` and `collectionsPalette`: an array of colors assigned to collections shown together (for example, chart series and layer accents).
 
 ```js
 theme: {

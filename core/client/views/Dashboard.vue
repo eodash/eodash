@@ -90,8 +90,10 @@ eo-dash {
   overflow: hidden;
   display: block;
 }
-/* set eox-elements colors css vars to match the theme */
-:root {
+/* set eox-elements colors css vars to match the active Vuetify theme */
+:root,
+eo-dash,
+.v-application {
   --eox-theme-light-primary: var(--v-theme-primary) !important;
   --eox-theme-light-on-primary: var(--v-theme-on-primary) !important;
   --eox-theme-light-secondary: var(--v-theme-secondary) !important;
@@ -105,5 +107,19 @@ eo-dash {
   --eox-theme-light-info: var(--v-theme-info) !important;
   --eox-theme-light-success: var(--v-theme-success) !important;
   --eox-theme-light-warning: var(--v-theme-warning) !important;
+
+  --eox-theme-dark-primary: var(--v-theme-primary) !important;
+  --eox-theme-dark-on-primary: var(--v-theme-on-primary) !important;
+  --eox-theme-dark-secondary: var(--v-theme-secondary) !important;
+  --eox-theme-dark-on-secondary: var(--v-theme-on-secondary) !important;
+  --eox-theme-dark-surface: var(--v-theme-surface) !important;
+  --eox-theme-dark-on-surface: var(--v-theme-on-surface) !important;
+  --eox-theme-dark-background: var(--v-theme-background) !important;
+  --eox-theme-dark-on-background: var(--v-theme-on-background) !important;
+  --eox-theme-dark-accent: var(--v-theme-accent) !important;
+  --eox-theme-dark-error: var(--v-theme-error) !important;
+  --eox-theme-dark-info: var(--v-theme-info) !important;
+  --eox-theme-dark-success: var(--v-theme-success) !important;
+  --eox-theme-dark-warning: var(--v-theme-warning) !important;
 }
 </style>

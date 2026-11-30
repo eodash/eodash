@@ -130,6 +130,9 @@ const copyError = () => {
 .text-warning-accent {
   color: #bf360c; /* Deep orange for high contrast on light bg */
 }
+:global(body.dark) .text-warning-accent {
+  color: #ffb74d;
+}
 .text-info-accent {
   color: rgb(var(--v-theme-info));
 }

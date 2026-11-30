@@ -286,7 +286,8 @@ function removeUnneededProperties(layers, formValues = {}) {
 </script>
 <style scoped>
 .code-block {
-  background-color: #ddd;
+  background-color: rgba(var(--v-theme-on-surface), 0.08);
+  color: rgb(var(--v-theme-on-surface));
   font-family: monospace;
   font-size: small;
   max-height: 200px;

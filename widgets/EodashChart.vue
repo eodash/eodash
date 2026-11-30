@@ -30,7 +30,7 @@
         .dataValues="toRaw(usedChartData)"
         :style="chartStyles"
         :class="{ 'fit-x-layout': isFitX }"
-        .opt="vegaEmbedOptions"
+        .opt="resolvedVegaOptions"
         @click:item="onChartClick"
       />
     </div>
@@ -57,7 +57,10 @@ import {
   areChartsSeparateLayout,
 } from "@/store/states";
 import { getOverlayParent } from "@/utils";
+import { useThemeMode } from "@/composables";
 import { mdiArrowCollapse, mdiArrowExpand } from "@mdi/js";
+
+const { isDark } = useThemeMode();
 
 const { enableCompare, vegaEmbedOptions } = defineProps({
   enableCompare: {
@@ -71,6 +74,32 @@ const { enableCompare, vegaEmbedOptions } = defineProps({
       return { actions: true };
     },
   },
+});
+
+const resolvedVegaOptions = computed(() => {
+  if (!isDark.value || vegaEmbedOptions?.theme) {
+    return vegaEmbedOptions;
+  }
+  const extraConfig =
+    vegaEmbedOptions &&
+    typeof vegaEmbedOptions.config === "object" &&
+    vegaEmbedOptions.config !== null
+      ? vegaEmbedOptions.config
+      : {};
+  return {
+    theme: /** @type {const} */ ("dark"),
+    ...vegaEmbedOptions,
+    config: {
+      background: "transparent",
+      ...extraConfig,
+    },
+  };
+});
+
+watch(isDark, () => {
+  if (usedChartData.value && renderedChartSpec.value) {
+    chartRenderKey.value = Math.random();
+  }
 });
 
 const usedChartData = computed(() => {
@@ -295,7 +324,8 @@ onMounted(() => {
               display: flex !important;
               flex-wrap: wrap;
               gap: 2px !important;
-              background: rgba(255, 255, 255, 0.85);
+              background: rgba(var(--v-theme-surface), 0.85);
+              color: rgb(var(--v-theme-on-surface));
               padding: 6px 12px !important;
               border-radius: 6px;
               box-shadow: 0 2px 5px rgba(0,0,0,0.15);
@@ -395,7 +425,10 @@ function toggleLayout() {
 .eodash-chart-wrapper.fit-x-maximized {
   padding: 16px 10%; /* Elegant breathing room on the sides */
   align-items: center; /* Center the document */
-  background: rgba(0, 0, 0, 0.03); /* Soft paper-like surrounding background */
+  background: rgba(
+    var(--v-theme-surface-variant),
+    0.2
+  ); /* Soft paper-like surrounding background */
   overflow-y: auto; /* Enable scrolling on the wrapper itself if needed */
 }
 
@@ -413,7 +446,8 @@ function toggleLayout() {
   width: 100%;
   max-width: 900px; /* Perfect max-width for an A4/portrait plot to stay sharp and readable */
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1); /* Elegant paper-like shadow */
-  background: white;
+  background: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-on-surface));
   border-radius: 8px;
 }
 
@@ -431,5 +465,9 @@ eox-chart.fit-x-layout {
   right: 46px;
   z-index: 2;
   cursor: pointer;
+  color: rgb(var(--v-theme-on-surface));
+}
+.chart-toggle svg {
+  fill: currentColor;
 }
 </style>

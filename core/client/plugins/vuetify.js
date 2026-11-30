@@ -32,6 +32,15 @@ const vuetify = createVuetify({
           secondary: "#5CBBF6",
         },
       },
+      dark: {
+        dark: true,
+        colors: {
+          primary: "#9ecaff",
+          secondary: "#9acee4",
+          surface: "#121316",
+          background: "#1a1c1e",
+        },
+      },
     },
   },
 });

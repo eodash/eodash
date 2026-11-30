@@ -27,6 +27,18 @@ import axios from "@/plugins/axios";
 import { storeToRefs } from "pinia";
 import { bboxToCenterZoom, sanitizeBbox } from "@eodash/stac/helpers";
 import { transform } from "ol/proj";
+import { initThemeMode } from "./theme";
+
+export {
+  useThemeMode,
+  initThemeMode,
+  setDarkMode,
+  resolveInitialDarkMode,
+  resolveThemeColors,
+  syncThemeToDOM,
+  colorToRgbTuple,
+  THEME_STORAGE_KEY,
+} from "./theme";
 /**
 /** @type {import('@/types').Eodash | null}*/
 
@@ -127,28 +139,34 @@ export const useCompareAbsoluteUrl = createUseAbsoluteUrl(currentCompareUrl);
  */
 export const useUpdateTheme = (themeName, themeDefinition = {}) => {
   const theme = useTheme();
+  const def = { ...themeDefinition };
 
   // extract collections palette from the theme
-  if (themeDefinition.collectionsPalette?.length) {
-    setCollectionsPalette(themeDefinition.collectionsPalette);
-    delete themeDefinition.collectionsPalette;
+  if (def.collectionsPalette?.length) {
+    setCollectionsPalette(def.collectionsPalette);
+    delete def.collectionsPalette;
   }
+  delete def.darkColors;
 
   /** @type {(keyof import("vuetify").ThemeDefinition)[]} */ (
-    Object.keys(themeDefinition)
+    Object.keys(def)
   ).forEach((key) => {
     if (key === "dark") {
-      theme.themes.value[themeName][key] = /** @type {boolean} */ (
-        themeDefinition[key]
-      );
+      if (typeof def[key] === "boolean") {
+        theme.themes.value[themeName][key] = def[key];
+      }
     } else {
       //@ts-expect-error to do
       theme.themes.value[themeName][key] = {
         ...theme.themes.value[themeName][key],
-        ...themeDefinition[key],
+        ...def[key],
       };
     }
   });
+
+  if (themeName === "dashboardTheme") {
+    initThemeMode(def, theme);
+  }
   return theme;
 };
 

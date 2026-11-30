@@ -400,7 +400,14 @@ export type Eodash = {
      * Dashboard theme as a custom [vuetifyJs
      * theme](https://vuetifyjs.com/en/features/theme/).
      */
-    theme?: import("vuetify").ThemeDefinition & {
+    theme?: Omit<import("vuetify").ThemeDefinition, "dark"> & {
+      /**
+       * Force light (`false`) or dark (`true`) mode, or `"auto"` / `"system"`
+       * to follow the OS `prefers-color-scheme` preference (default when omitted).
+       */
+      dark?: boolean | "auto" | "system";
+      /** Optional color overrides applied when dark mode is active. */
+      darkColors?: Record<string, string>;
       collectionsPalette?: string[];
     };
     /** eox-feedback configuration */
