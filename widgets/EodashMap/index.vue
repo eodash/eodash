@@ -9,6 +9,10 @@
         slot="first"
         ref="eoxMap"
         class="fill-height fill-width overflow-none"
+        :style="{
+          '--eodash-attribution-bottom': attributionBottomPx,
+          '--eodash-attribution-right': smAndDown ? '12px' : '8px',
+        }"
         .animationOptions="animationOptions"
         .center="initialCenter"
         .zoom="initialZoom"
@@ -332,6 +336,22 @@ onMounted(async () => {
   }
   // assign map Element state to eox map
   mapEl.value = eoxMap.value;
+  // Keep OpenLayers attribution clear of the mobile bottom tab bar
+  if (
+    eoxMap.value.shadowRoot &&
+    !eoxMap.value.shadowRoot.getElementById("eodash-attribution-pos")
+  ) {
+    const attrStyle = document.createElement("style");
+    attrStyle.id = "eodash-attribution-pos";
+    attrStyle.textContent = `
+      .ol-attribution {
+        position: fixed !important;
+        bottom: var(--eodash-attribution-bottom, 8px) !important;
+        right: var(--eodash-attribution-right, 8px) !important;
+      }
+    `;
+    eoxMap.value.shadowRoot.appendChild(attrStyle);
+  }
   // enable terrain
   mapEl.value.globeConfig.terrain = true;
   defaultBaseLayers.value = structuredClone(toRaw(props.baseLayers));
@@ -449,15 +469,20 @@ const { mainRect } = useLayout();
 const mainRectBottomPx = computed(() => `${mainRect.value.bottom}px`);
 const btnsBottomPx = computed(() =>
   smAndDown.value
+    ? `${mainRect.value.bottom + 112}px`
+    : `${mainRect.value.bottom + 8}px`,
+);
+const attributionBottomPx = computed(() =>
+  smAndDown.value
     ? `${mainRect.value.bottom + 72}px`
-    : `${mainRect.value.bottom + 12}px`,
+    : `${mainRect.value.bottom + 8}px`,
 );
 </script>
 
 <style scoped>
 .map-buttons-container {
   position: fixed;
-  right: 56px;
+  right: 48px;
   bottom: v-bind("btnsBottomPx");
   pointer-events: none;
   z-index: 2;
