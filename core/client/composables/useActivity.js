@@ -132,7 +132,7 @@ export function useEodashActivity() {
  * bubbling child eox:activity event during the current microtask.
  *
  * @template T
- * @param {(event: CustomEvent<{ element?: string; action?: string; payload?: any; originalEvent?: any }>, context: T) => boolean} match
+ * @param {(event: CustomEvent<{ element?: string; action?: string; payload?: unknown; originalEvent?: unknown }>, context: T) => boolean} match
  * @returns {{ mark: (context: T) => void, intercept: (event: Event) => boolean }}
  */
 export function createTransientSuppressor(match) {
@@ -151,7 +151,12 @@ export function createTransientSuppressor(match) {
   const intercept = (event) => {
     if (
       activeContext !== undefined &&
-      match(/** @type {any} */ (event), activeContext)
+      match(
+        /** @type {CustomEvent<{ element?: string; action?: string; payload?: unknown; originalEvent?: unknown }>} */ (
+          event
+        ),
+        activeContext,
+      )
     ) {
       event.stopPropagation();
       activeContext = undefined;

@@ -321,13 +321,18 @@ const backToPois = (event) => {
   }
 };
 
-/** @param {string} id @param {Event} event */
-const reportPanelOpened = (id, event) => {
+/**
+ * @param {string} id
+ * @param {Event} event
+ * @param {import("@/composables/activity").ActivityContext} [context]
+ */
+const reportPanelOpened = (id, event, context = "primary") => {
+  const mapElement = context === "compare" ? mapCompareEl.value : mapEl.value;
   emitActivity(
     "map-button-open",
-    { id, mapId: mapEl.value?.id },
+    { id, mapId: mapElement?.id },
     event,
-    "primary",
+    context,
   );
 };
 /** @param {Event} event */
@@ -356,7 +361,7 @@ const openCompare = (event) => {
     );
   }
   if (showCompareIndicators.value)
-    reportPanelOpened("compare-indicators", event);
+    reportPanelOpened("compare-indicators", event, "compare");
 };
 const isInCompareMode = computed(
   () =>

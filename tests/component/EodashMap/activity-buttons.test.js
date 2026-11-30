@@ -80,9 +80,9 @@ describe("map toolbar opening activity", () => {
     expect(emit).toHaveBeenCalledTimes(2);
     expect(emit.mock.calls[1]).toEqual([
       "map-button-open",
-      { id: "compare-indicators", mapId: "main" },
+      { id: "compare-indicators", mapId: "compare" },
       expect.any(MouseEvent),
-      "primary",
+      "compare",
     ]);
   });
 

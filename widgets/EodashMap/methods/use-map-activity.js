@@ -124,21 +124,20 @@ export function observeMapActivity(map, emit) {
   let viewKeys = map
     .getView()
     .on(["change:center", "change:resolution"], changed);
+  /** @type {import("ol/events").ListenerFunction} */
+  const onMapInput = (event) =>
+    input(
+      /** @type {import("ol/MapBrowserEvent").default} */ (
+        /** @type {unknown} */ (event)
+      ),
+    );
   const keys = [
-    listen(map, "pointerdrag", (event) =>
-      input(/** @type {import("ol/MapBrowserEvent").default} */ (event)),
-    ),
-    listen(map, "dblclick", (event) =>
-      input(/** @type {import("ol/MapBrowserEvent").default} */ (event)),
-    ),
+    listen(map, "pointerdrag", onMapInput),
+    listen(map, "dblclick", onMapInput),
     // OL dispatches wheel/keydown MapBrowserEvents, but omits those event names
     // from Map.on's declared union. The public event utility accepts them.
-    listen(map, "wheel", (event) =>
-      input(/** @type {import("ol/MapBrowserEvent").default} */ (event)),
-    ),
-    listen(map, "keydown", (event) =>
-      input(/** @type {import("ol/MapBrowserEvent").default} */ (event)),
-    ),
+    listen(map, "wheel", onMapInput),
+    listen(map, "keydown", onMapInput),
     map.on("moveend", committed),
     map.on("change:view", () => {
       clear();

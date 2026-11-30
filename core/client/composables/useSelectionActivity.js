@@ -8,14 +8,22 @@ import { useEodashActivity, createTransientSuppressor } from "./useActivity";
 export const useSelectionActivity = (action, context) => {
   const emitActivity = useEodashActivity();
   const suppressor = createTransientSuppressor(
-    (
-      event,
-      /** @type {{ target: EventTarget | null, id: unknown, href: unknown }} */ handled,
-    ) =>
-      event.target === handled.target &&
-      event.detail?.action === "select" &&
-      event.detail.payload?.id === handled.id &&
-      event.detail.payload?.href === handled.href,
+    /**
+     * @param {CustomEvent} event
+     * @param {{ target: EventTarget | null; id: unknown; href: unknown }} handled
+     */
+    (event, handled) => {
+      const payload =
+        /** @type {{ id?: unknown; href?: unknown } | undefined} */ (
+          event.detail?.payload
+        );
+      return (
+        event.target === handled.target &&
+        event.detail?.action === "select" &&
+        payload?.id === handled.id &&
+        payload?.href === handled.href
+      );
+    },
   );
 
   /**
