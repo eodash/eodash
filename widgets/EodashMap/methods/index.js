@@ -7,6 +7,7 @@ import {
 import axios from "@/plugins/axios";
 import log from "loglevel";
 import { useOnLayersUpdate } from "@/composables";
+import { useEodashActivity } from "@/composables/useActivity";
 import { isGlobe } from "@/store/states";
 
 export { useMapLoading } from "./use-map-loading";
@@ -18,6 +19,33 @@ export { useMapLoading } from "./use-map-loading";
  * @param {import("vue").Ref<(number | undefined)[]>} mapPosition
  */
 export const useHandleMapMoveEnd = (mapElement, mapPosition) => {
+  const emitActivity = useEodashActivity();
+
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} z
+   * @param {unknown} [originalEvent]
+   */
+  const updatePosition = (x, y, z, originalEvent) => {
+    const hadPosition = mapPosition.value.length === 3;
+    if (
+      hadPosition &&
+      mapPosition.value[0] === x &&
+      mapPosition.value[1] === y &&
+      mapPosition.value[2] === z
+    )
+      return;
+    mapPosition.value = [x, y, z];
+    if (hadPosition) {
+      emitActivity(
+        "map-view-change",
+        { x, y, z, mapId: mapElement.value?.id },
+        originalEvent,
+      );
+    }
+  };
+
   /** @type {import("ol/events").ListenerFunction} */
   const handleMoveEnd = (evt) => {
     const map = /** @type {import("ol").Map | undefined} */ (
@@ -29,9 +57,10 @@ export const useHandleMapMoveEnd = (mapElement, mapPosition) => {
       lonlat &&
       !Number.isNaN(lonlat[0]) &&
       !Number.isNaN(lonlat[1]) &&
+      z !== undefined &&
       !Number.isNaN(z)
     ) {
-      mapPosition.value = [lonlat[0], lonlat[1], z];
+      updatePosition(lonlat[0], lonlat[1], z, evt);
     }
   };
 
@@ -41,7 +70,7 @@ export const useHandleMapMoveEnd = (mapElement, mapPosition) => {
     if (!lonLat) return;
     const { lon, lat, height } = lonLat;
     if (![lon, lat, height].some(Number.isNaN)) {
-      mapPosition.value = [lon, lat, height];
+      updatePosition(lon, lat, height);
     }
   };
 

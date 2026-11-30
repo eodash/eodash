@@ -18,12 +18,7 @@ describe("selection activity", () => {
       await mountAsyncComponent(EodashItemFilter, { props: { enableCompare } });
       const element = document.querySelector("eox-itemfilter");
       if (!element) throw new Error("Missing itemfilter");
-      const semantic = vi.fn();
       const activity = vi.fn();
-      element.parentElement?.addEventListener(
-        "eodash:indicator-change",
-        semantic,
-      );
       element.parentElement?.addEventListener("eox:activity", activity);
       const selection = {
         id: "indicator-a",
@@ -41,13 +36,16 @@ describe("selection activity", () => {
           detail: { action: "select", payload: { ...selection } },
         }),
       );
-      expect(semantic).toHaveBeenCalledTimes(1);
-      expect(semantic.mock.calls[0][0].detail).toMatchObject({
-        id: "indicator-a",
-        context: enableCompare ? "compare" : "primary",
-      });
       expect(activity).toHaveBeenCalledTimes(1);
-      expect(activity.mock.calls[0][0].detail.originalEvent).toBe(event);
+      expect(activity.mock.calls[0][0].detail).toMatchObject({
+        element: "eo-dash",
+        action: "indicator-change",
+        payload: {
+          id: "indicator-a",
+          context: enableCompare ? "compare" : "primary",
+        },
+        originalEvent: event,
+      });
 
       element.dispatchEvent(
         new CustomEvent("eox:activity", {
@@ -61,7 +59,7 @@ describe("selection activity", () => {
           isUser: true,
         }),
       );
-      expect(semantic.mock.calls[1][0].detail.id).toBeNull();
+      expect(activity.mock.calls[2][0].detail.payload.id).toBeNull();
     },
   );
 
@@ -70,8 +68,8 @@ describe("selection activity", () => {
     async (isUser) => {
       await mountAsyncComponent(EodashItemFilter);
       const element = document.querySelector("eox-itemfilter");
-      const semantic = vi.fn();
-      element?.addEventListener("eodash:indicator-change", semantic);
+      const activity = vi.fn();
+      element?.parentElement?.addEventListener("eox:activity", activity);
       const event = /** @type {CustomEvent & { isUser?: boolean }} */ (
         new CustomEvent("select", { detail: { href: "programmatic" } })
       );
@@ -80,39 +78,41 @@ describe("selection activity", () => {
       expect(useSTAcStore().loadSelectedSTAC).toHaveBeenCalledWith(
         "programmatic",
       );
-      expect(semantic).not.toHaveBeenCalled();
+      expect(activity).not.toHaveBeenCalled();
     },
   );
 
   test("programmatic indicator loads do not claim UI activity", async () => {
     await mountAsyncComponent(EodashItemFilter);
-    const semantic = vi.fn();
+    const activity = vi.fn();
     const element = document.querySelector("eox-itemfilter");
-    element?.addEventListener("eodash:indicator-change", semantic);
+    element?.parentElement?.addEventListener("eox:activity", activity);
     await useSTAcStore().loadSelectedSTAC("programmatic");
-    expect(semantic).not.toHaveBeenCalled();
+    expect(activity).not.toHaveBeenCalled();
   });
 
   test("template clicks emit once with native event, but store assignments do not", async () => {
     await mountComponent(EodashLayoutSwitcher, { props: { target: "expert" } });
     const root = document.querySelector("#eodash-layout-switcher");
     const icon = root?.querySelector(".v-icon");
-    const semantic = vi.fn();
     const activity = vi.fn();
-    root?.addEventListener("eodash:template-change", semantic);
     root?.addEventListener("eox:activity", activity);
     const event = new MouseEvent("click", { bubbles: true });
     icon?.dispatchEvent(event);
     expect(activeTemplate.value).toBe("expert");
-    expect(semantic).toHaveBeenCalledTimes(1);
-    expect(semantic.mock.calls[0][0].detail).toMatchObject({
-      template: "expert",
-      previousTemplate: "lite",
+    expect(activity).toHaveBeenCalledTimes(1);
+    expect(activity.mock.calls[0][0].detail).toMatchObject({
+      element: "eo-dash",
+      action: "template-change",
+      payload: {
+        template: "expert",
+        previousTemplate: "lite",
+      },
+      originalEvent: event,
     });
-    expect(activity.mock.calls[0][0].detail.originalEvent).toBe(event);
     icon?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(semantic).toHaveBeenCalledTimes(1);
+    expect(activity).toHaveBeenCalledTimes(1);
     activeTemplate.value = "compare";
-    expect(semantic).toHaveBeenCalledTimes(1);
+    expect(activity).toHaveBeenCalledTimes(1);
   });
 });

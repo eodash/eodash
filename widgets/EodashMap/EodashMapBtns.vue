@@ -3,7 +3,7 @@
     <button
       v-if="enableZoom && !isGlobe"
       class="primary small circle small-elevate"
-      @click="zoomIn"
+      @click="onMapZoomIn"
     >
       <i class="small">
         <svg viewBox="0 0 24 24"><path :d="mdiPlus"></path></svg>
@@ -13,7 +13,7 @@
     <button
       v-if="enableZoom && !isGlobe"
       class="primary small circle small-elevate"
-      @click="zoomOut"
+      @click="onMapZoomOut"
     >
       <i class="small">
         <svg viewBox="0 0 24 24"><path :d="mdiMinus"></path></svg>
@@ -168,7 +168,6 @@
 <script setup>
 import { useTransparentPanel, useEodash } from "@/composables";
 import { useEodashActivity } from "@/composables/useActivity";
-import { runMapUserAction } from "./methods/use-map-activity";
 import { changeMapProjection } from "@/store/actions";
 import {
   activeTemplate,
@@ -288,12 +287,6 @@ const showMapState = ref(false);
 const showFeedback = ref(false);
 const emitActivity = useEodashActivity();
 
-/** @param {Event} event */
-const zoomIn = (event) =>
-  runMapUserAction(mapEl.value?.map, event, onMapZoomIn);
-/** @param {Event} event */
-const zoomOut = (event) =>
-  runMapUserAction(mapEl.value?.map, event, onMapZoomOut);
 /** @param {Event} event */
 const backToPois = (event) => {
   const previousPoi = poi.value;

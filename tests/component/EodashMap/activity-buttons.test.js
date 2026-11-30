@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { nextTick } from "vue";
+import { defineComponent, h, nextTick, ref } from "vue";
 import EodashMapBtns from "^/EodashMap/EodashMapBtns.vue";
+import { useHandleMapMoveEnd } from "^/EodashMap/methods";
 import {
   mapEl,
   mapCompareEl,
@@ -12,6 +13,7 @@ import {
 import { provideEodashInstance } from "@/composables";
 import {
   mountAsyncComponent,
+  mountComponent,
   mockEodash,
   stubCustomElement,
 } from "../../support/mount";
@@ -136,4 +138,51 @@ describe("map toolbar opening activity", () => {
       expect(emit).toHaveBeenCalledTimes(2);
     },
   );
+
+  test("emits map-view-change on subsequent moveend after initial seed", async () => {
+    /** @type {((evt: unknown) => void) | undefined} */
+    let moveEndListener;
+    const mapElement = ref(
+      /** @type {any} */ ({
+        id: "main",
+        lonLatCenter: [10, 45],
+        map: {
+          on: (
+            /** @type {string} */ type,
+            /** @type {(evt: unknown) => void} */ cb,
+          ) => {
+            if (type === "moveend") moveEndListener = cb;
+          },
+          un: vi.fn(),
+          getView: () => ({ getZoom: () => 5 }),
+        },
+      }),
+    );
+    const position = ref(/** @type {(number | undefined)[]} */ ([]));
+    const Host = defineComponent({
+      setup() {
+        useHandleMapMoveEnd(mapElement, position);
+        return () => h("div");
+      },
+    });
+    await mountComponent(Host);
+    // Initial seed populates position without emitting activity
+    expect(position.value).toEqual([10, 45, 5]);
+    expect(emit).not.toHaveBeenCalled();
+
+    // Subsequent moveend with same coordinates does not emit
+    moveEndListener?.({ map: mapElement.value.map });
+    expect(emit).not.toHaveBeenCalled();
+
+    // Subsequent moveend with new coordinates emits map-view-change
+    mapElement.value.lonLatCenter = [12, 48];
+    const evt = { map: mapElement.value.map };
+    moveEndListener?.(evt);
+    expect(position.value).toEqual([12, 48, 5]);
+    expect(emit).toHaveBeenCalledExactlyOnceWith(
+      "map-view-change",
+      { x: 12, y: 48, z: 5, mapId: "main" },
+      evt,
+    );
+  });
 });

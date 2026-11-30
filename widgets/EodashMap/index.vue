@@ -117,7 +117,6 @@ import {
 import { inAndOut } from "ol/easing.js";
 import mustache from "mustache";
 import EodashMapBtns from "^/EodashMap/EodashMapBtns.vue";
-import { useMapActivity } from "./methods/use-map-activity";
 
 const props = defineProps({
   /**
@@ -366,8 +365,6 @@ watch(selectedCompareStac, (compare) => {
 });
 
 useHandleMapMoveEnd(eoxMap, mapPosition);
-useMapActivity(eoxMap, "primary");
-useMapActivity(compareMap, "compare");
 
 onMounted(async () => {
   if (!eoxMap.value) {

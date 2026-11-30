@@ -64,9 +64,7 @@ describe("item catalog selection activity", () => {
       const filter = document.querySelector("eox-itemfilter");
       if (!filter) throw new Error("Missing itemfilter");
       const root = filter.parentElement;
-      const semantic = vi.fn();
       const activity = vi.fn();
-      root?.addEventListener("eodash:item-change", semantic);
       root?.addEventListener("eox:activity", activity);
       const event = Object.assign(
         new CustomEvent("select", {
@@ -76,15 +74,19 @@ describe("item catalog selection activity", () => {
       );
       filter.dispatchEvent(event);
       expect(selectItem).toHaveBeenCalledWith(event);
-      expect(semantic).toHaveBeenCalledTimes(1);
-      expect(semantic.mock.calls[0][0].detail).toEqual({
-        id: "new",
-        href: null,
-        title: null,
-        collection: "collection-a",
-        context: enableCompare ? "compare" : "primary",
+      expect(activity).toHaveBeenCalledTimes(1);
+      expect(activity.mock.calls[0][0].detail).toEqual({
+        element: "eo-dash",
+        action: "item-change",
+        payload: {
+          id: "new",
+          href: null,
+          title: null,
+          collection: "collection-a",
+          context: enableCompare ? "compare" : "primary",
+        },
+        originalEvent: event,
       });
-      expect(activity.mock.calls[0][0].detail.originalEvent).toBe(event);
       filter.dispatchEvent(
         new CustomEvent("eox:activity", {
           bubbles: true,
@@ -101,7 +103,7 @@ describe("item catalog selection activity", () => {
           { isUser: true },
         ),
       );
-      expect(semantic.mock.calls[1][0].detail.id).toBeNull();
+      expect(activity.mock.calls[1][0].detail.payload.id).toBeNull();
     },
   );
 });

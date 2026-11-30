@@ -28,9 +28,7 @@ describe("item selection through the map entry point", () => {
     });
     await mountComponent(Component);
     const owner = document.querySelector(".item-map-owner");
-    const named = vi.fn();
     const translated = vi.fn();
-    owner?.addEventListener("eodash:item-change", named);
     owner?.addEventListener("eox:activity", translated);
     const nativeEvent = new PointerEvent("click", { bubbles: true });
     const originalEvent = new MapBrowserEvent(
@@ -56,7 +54,7 @@ describe("item selection through the map entry point", () => {
         { isUser: true },
       ),
     );
-    expect(named).toHaveBeenCalledOnce();
+    expect(translated).toHaveBeenCalledOnce();
     expect(translated.mock.calls[0][0].detail.originalEvent).toBe(nativeEvent);
     emitActivity("filter", originalEvent);
     emitActivity("select", new Event("unrelated"));
@@ -74,7 +72,7 @@ describe("item selection through the map entry point", () => {
         { isUser: false },
       ),
     );
-    expect(named).toHaveBeenCalledOnce();
+    expect(translated).toHaveBeenCalledOnce();
     emitActivity("select", originalEvent);
     expect(activity).toHaveBeenCalledTimes(4);
     mapElement.dispatchEvent(
@@ -82,7 +80,7 @@ describe("item selection through the map entry point", () => {
         detail: { originalEvent, feature },
       }),
     );
-    expect(named).toHaveBeenCalledOnce();
+    expect(translated).toHaveBeenCalledOnce();
     emitActivity("select", originalEvent);
     expect(activity).toHaveBeenCalledTimes(5);
   });

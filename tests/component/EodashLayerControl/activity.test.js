@@ -22,16 +22,11 @@ stubCustomElement("eox-jsonform");
 
 const START = "2024-01-01T00:00:00.000Z";
 const NEXT = "2024-02-01T00:00:00.000Z";
-/** @type {Record<string, unknown>[]} */
+/** @type {Record<string, any>[]} */
 let activities;
-/** @type {Record<string, unknown>[]} */
-let named;
 /** @param {Event} event */
 const capture = (event) =>
   activities.push(/** @type {CustomEvent} */ (event).detail);
-/** @param {Event} event */
-const captureNamed = (event) =>
-  named.push(/** @type {CustomEvent} */ (event).detail);
 
 /** @param {string} selector */
 function element(selector) {
@@ -59,16 +54,13 @@ const childActivity = (el, source, action, payload = {}) =>
 
 beforeEach(() => {
   activities = [];
-  named = [];
   mapEl.value = null;
   mapCompareEl.value = null;
   vi.clearAllMocks();
   document.addEventListener("eox:activity", capture);
-  document.addEventListener("eodash:layer-config-change", captureNamed);
 });
 afterEach(() => {
   document.removeEventListener("eox:activity", capture);
-  document.removeEventListener("eodash:layer-config-change", captureNamed);
 });
 
 describe("EodashLayerControl activity", () => {
@@ -107,30 +99,35 @@ describe("EodashLayerControl activity", () => {
           : layerControlFormValue
         ).value,
       ).toEqual(config);
-      expect(named[0]).toEqual({
-        source: "layer-control",
-        field: "config",
-        layerId: "layer",
-        layerTitle: "Layer",
-        config,
-        context: map === "second" ? "compare" : "primary",
+      expect(activities[0]).toMatchObject({
+        element: "eo-dash",
+        action: "layer-config-change",
+        payload: {
+          source: "layer-control",
+          field: "config",
+          layerId: "layer",
+          layerTitle: "Layer",
+          config,
+          context: map === "second" ? "compare" : "primary",
+        },
       });
-      config.color = "blue";
-      expect(named[0].config).toEqual({ bands: [1, 2], color: "red" });
       await expect
         .poll(() => vi.mocked(updateLayerUrl).mock.calls.length)
         .toBe(1);
       dispatch(el, "datetime:updated", { layer, datetime: START }, true);
       dispatch(el, "datetime:updated", { layer, datetime: NEXT }, true);
       childActivity(el, "eox-layercontrol", "datetime:updated");
-      await expect.poll(() => named.length).toBe(2);
-      expect(named[1]).toMatchObject({
-        field: "datetime",
-        datetime: NEXT,
-        layerId: "layer",
-        context: map === "second" ? "compare" : "primary",
+      await expect.poll(() => activities.length).toBe(2);
+      expect(activities[1]).toMatchObject({
+        element: "eo-dash",
+        action: "layer-config-change",
+        payload: {
+          field: "datetime",
+          datetime: NEXT,
+          layerId: "layer",
+          context: map === "second" ? "compare" : "primary",
+        },
       });
-      expect(activities).toHaveLength(2);
       childActivity(el, "eox-layercontrol", "layerchange");
       expect(activities).toHaveLength(3);
       childActivity(el, "eox-layercontrol", "change");
@@ -151,17 +148,16 @@ describe("EodashLayerControl activity", () => {
         { layer, jsonformValue: { color: "green" } },
         false,
       );
-      expect(named).toHaveLength(2);
+      expect(activities).toHaveLength(5);
       dispatch(el, "datetime:updated", { layer, datetime: START }, false);
       await new Promise((resolve) => setTimeout(resolve, 30));
-      expect(named).toHaveLength(2);
+      expect(activities).toHaveLength(5);
       dispatch(el, "layerConfig:change", {
         layer,
         jsonformValue: { color: "yellow" },
       });
       dispatch(el, "datetime:updated", { layer, datetime: NEXT });
       await new Promise((resolve) => setTimeout(resolve, 30));
-      expect(named).toHaveLength(2);
       expect(activities).toHaveLength(5);
     },
   );

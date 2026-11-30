@@ -1,83 +1,9 @@
 import { getCurrentInstance } from "vue";
 
 /** @typedef {import("./activity").ActivityContext} ActivityContext */
-/** @typedef {import("./activity").ActivityValue} ActivityValue */
-
-const sensitiveKey =
-  /password|passwd|secret|token|authorization|cookie|credential|api[-_]?key|username/i;
 
 /**
- * Snapshot telemetry without retaining reactive state, credentials, or runtime objects.
- * Unsupported values and excessive nesting are omitted; URLs never retain query data.
- * @param {unknown} value
- * @param {WeakSet<object>} [seen]
- * @param {number} [depth]
- * @returns {ActivityValue | undefined}
- */
-export function snapshotActivityPayload(
-  value,
-  seen = new WeakSet(),
-  depth = 0,
-) {
-  if (value === null || typeof value === "boolean") return value;
-  if (typeof value === "number")
-    return Number.isFinite(value) ? value : undefined;
-  if (typeof value === "string") {
-    if (
-      /^(?:[a-z][a-z\d+.-]*:\/\/|\/|\.{1,2}\/|[?#])/i.test(value) ||
-      /^[^\s]*[?#]/.test(value)
-    ) {
-      try {
-        const url = new URL(value, window.location.href);
-        url.username = "";
-        url.password = "";
-        url.search = "";
-        url.hash = "";
-        return url.href.slice(0, 2048);
-      } catch {
-        return "[invalid URL]";
-      }
-    }
-    return value.slice(0, 2048);
-  }
-  if (typeof value !== "object" || depth > 8 || seen.has(value))
-    return undefined;
-  if (value instanceof Date)
-    return Number.isNaN(value.getTime()) ? undefined : value.toISOString();
-  seen.add(value);
-  try {
-    if (Array.isArray(value)) {
-      return value
-        .slice(0, 200)
-        .map(
-          (entry) => snapshotActivityPayload(entry, seen, depth + 1) ?? null,
-        );
-    }
-    if (
-      Object.getPrototypeOf(value) !== Object.prototype &&
-      Object.getPrototypeOf(value) !== null
-    )
-      return undefined;
-    /** @type {{ [key: string]: ActivityValue }} */
-    const result = {};
-    for (const [key, entry] of Object.entries(value).slice(0, 200)) {
-      if (sensitiveKey.test(key)) continue;
-      const snapshot = snapshotActivityPayload(entry, seen, depth + 1);
-      if (snapshot !== undefined)
-        Object.defineProperty(result, key, {
-          value: snapshot,
-          enumerable: true,
-        });
-    }
-    return result;
-  } finally {
-    seen.delete(value);
-  }
-}
-
-/**
- * Dispatch application semantics and one standardized activity envelope.
- * Functional EOxElements events are not changed by this dispatcher.
+ * Dispatch a standardized activity envelope for dashboard user interactions.
  * @param {EventTarget} target
  * @param {string} action
  * @param {Record<string, unknown>} payload
@@ -91,21 +17,14 @@ export function dispatchEodashActivity(
   originalEvent,
   context = "primary",
 ) {
-  const snapshot = snapshotActivityPayload({ ...payload, context });
-  const detail =
-    snapshot && typeof snapshot === "object" ? snapshot : { context };
-  // The eodash:<action> event carries the committed dashboard interaction.
-  target.dispatchEvent(
-    new CustomEvent(`eodash:${action}`, {
-      detail,
-      bubbles: true,
-      composed: true,
-    }),
-  );
-  // eox:activity exposes the same interaction in the shared activity stream.
   target.dispatchEvent(
     new CustomEvent("eox:activity", {
-      detail: { element: "eo-dash", action, payload: detail, originalEvent },
+      detail: {
+        element: "eo-dash",
+        action,
+        payload: { ...payload, context },
+        originalEvent,
+      },
       bubbles: true,
       composed: true,
     }),

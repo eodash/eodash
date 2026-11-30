@@ -24,16 +24,11 @@ stubCustomElement(
 
 const START = "2024-01-01T00:00:00.000Z";
 const NEXT = "2024-02-01T00:00:00.000Z";
-/** @type {Record<string, unknown>[]} */
+/** @type {Record<string, any>[]} */
 let activities;
-/** @type {Record<string, unknown>[]} */
-let named;
 /** @param {Event} event */
 const capture = (event) =>
   activities.push(/** @type {CustomEvent} */ (event).detail);
-/** @param {Event} event */
-const captureNamed = (event) =>
-  named.push(/** @type {CustomEvent} */ (event).detail);
 
 /** @param {string} selector */
 function element(selector) {
@@ -72,16 +67,13 @@ function seedDates() {
 
 beforeEach(() => {
   activities = [];
-  named = [];
   datetime.value = START;
   eodashCollections.splice(0);
   vi.clearAllMocks();
   document.addEventListener("eox:activity", capture);
-  document.addEventListener("eodash:date-change", captureNamed);
 });
 afterEach(() => {
   document.removeEventListener("eox:activity", capture);
-  document.removeEventListener("eodash:date-change", captureNamed);
 });
 
 describe("EodashDatePicker activity", () => {
@@ -93,15 +85,18 @@ describe("EodashDatePicker activity", () => {
     const detail = { date: [new Date(NEXT), new Date(NEXT)] };
     dispatch(el, "select", detail, true);
     childActivity(el, "eox-timecontrol", "select:calendar", detail);
-    await expect.poll(() => named.length).toBe(1);
+    await expect.poll(() => activities.length).toBe(1);
     expect(functional.mock.calls[0][0].detail).toBe(detail);
-    expect(named[0]).toEqual({
-      source: "date-picker",
-      datetime: NEXT,
-      previousDatetime: START,
-      context: "primary",
+    expect(activities[0]).toMatchObject({
+      element: "eo-dash",
+      action: "date-change",
+      payload: {
+        source: "date-picker",
+        datetime: NEXT,
+        previousDatetime: START,
+        context: "primary",
+      },
     });
-    expect(activities).toHaveLength(1);
     childActivity(el, "eox-timecontrol", "update:view");
     expect(activities).toHaveLength(2);
   });
@@ -112,14 +107,17 @@ describe("EodashDatePicker activity", () => {
     const el = element("eox-timecontrol");
     const detail = { date: [new Date(NEXT), new Date(NEXT)] };
     dispatch(el, "select", detail, true);
-    await expect.poll(() => named.length).toBe(1);
-    expect(named[0]).toEqual({
-      source: "date-picker",
-      datetime: NEXT,
-      previousDatetime: null,
-      context: "primary",
+    await expect.poll(() => activities.length).toBe(1);
+    expect(activities[0]).toMatchObject({
+      element: "eo-dash",
+      action: "date-change",
+      payload: {
+        source: "date-picker",
+        datetime: NEXT,
+        previousDatetime: null,
+        context: "primary",
+      },
     });
-    expect(activities).toHaveLength(1);
   });
 
   test.each([false, undefined])(
@@ -135,7 +133,6 @@ describe("EodashDatePicker activity", () => {
         isUser,
       );
       await expect.poll(() => datetime.value).toBe(START);
-      expect(named).toEqual([]);
       expect(activities).toEqual([]);
     },
   );
@@ -148,12 +145,18 @@ describe("EodashDatePicker activity", () => {
     element("#eodash-date-newest").dispatchEvent(
       new MouseEvent("click", { bubbles: true }),
     );
-    await expect.poll(() => named.length).toBe(1);
-    expect(named[0]).toMatchObject({ datetime: NEXT, selection: "newest" });
+    await expect.poll(() => activities.length).toBe(1);
+    expect(activities[0].payload).toMatchObject({
+      datetime: NEXT,
+      selection: "newest",
+    });
     element("#eodash-date-oldest").dispatchEvent(
       new MouseEvent("click", { bubbles: true }),
     );
-    await expect.poll(() => named.length).toBe(2);
-    expect(named[1]).toMatchObject({ datetime: START, selection: "oldest" });
+    await expect.poll(() => activities.length).toBe(2);
+    expect(activities[1].payload).toMatchObject({
+      datetime: START,
+      selection: "oldest",
+    });
   });
 });

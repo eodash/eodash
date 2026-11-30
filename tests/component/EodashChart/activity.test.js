@@ -13,16 +13,11 @@ vi.mock("@eox/chart", () => ({}));
 
 const START = "2024-01-01T00:00:00.000Z";
 const NEXT = "2024-02-01T00:00:00.000Z";
-/** @type {Record<string, unknown>[]} */
+/** @type {Record<string, any>[]} */
 let activities;
-/** @type {Record<string, unknown>[]} */
-let named;
 /** @param {Event} event */
 const capture = (event) =>
   activities.push(/** @type {CustomEvent} */ (event).detail);
-/** @param {Event} event */
-const captureNamed = (event) =>
-  named.push(/** @type {CustomEvent} */ (event).detail);
 
 /** @param {string} selector */
 function element(selector) {
@@ -50,7 +45,6 @@ const childActivity = (el, source, action, payload = {}) =>
 
 beforeEach(() => {
   activities = [];
-  named = [];
   datetime.value = START;
   chartData.value = null;
   chartSpec.value = null;
@@ -58,11 +52,9 @@ beforeEach(() => {
   compareChartSpec.value = null;
   vi.clearAllMocks();
   document.addEventListener("eox:activity", capture);
-  document.addEventListener("eodash:date-change", captureNamed);
 });
 afterEach(() => {
   document.removeEventListener("eox:activity", capture);
-  document.removeEventListener("eodash:date-change", captureNamed);
 });
 
 describe("EodashChart activity", () => {
@@ -78,14 +70,13 @@ describe("EodashChart activity", () => {
     const detail = { item: { datum: { date: NEXT } } };
     dispatch(el, "click:item", detail, true);
     childActivity(el, "eox-chart", "click:item", detail);
-    await expect.poll(() => named.length).toBe(1);
-    expect(activities).toHaveLength(1);
+    await expect.poll(() => activities.length).toBe(1);
     // A later click on the same Vega datum does not change the date. Its native
     // activity must remain visible rather than being suppressed indefinitely.
     dispatch(el, "click:item", detail, true);
     childActivity(el, "eox-chart", "click:item", detail);
-    expect(named).toHaveLength(1);
     expect(activities).toHaveLength(2);
+    expect(activities[1].element).toBe("eox-chart");
   });
 
   test.each([false, true])(
@@ -105,14 +96,17 @@ describe("EodashChart activity", () => {
       const detail = { item: { datum: { date: NEXT } } };
       dispatch(el, "click:item", detail, true);
       childActivity(el, "eox-chart", "click:item", detail);
-      await expect.poll(() => named.length).toBe(1);
-      expect(named[0]).toEqual({
-        source: "chart",
-        datetime: NEXT,
-        previousDatetime: START,
-        context: enableCompare ? "compare" : "primary",
+      await expect.poll(() => activities.length).toBe(1);
+      expect(activities[0]).toMatchObject({
+        element: "eo-dash",
+        action: "date-change",
+        payload: {
+          source: "chart",
+          datetime: NEXT,
+          previousDatetime: START,
+          context: enableCompare ? "compare" : "primary",
+        },
       });
-      expect(activities).toHaveLength(1);
       const nonTemporal = { item: { datum: { value: 3 } } };
       dispatch(el, "click:item", nonTemporal, true);
       childActivity(el, "eox-chart", "click:item", nonTemporal);
@@ -123,7 +117,6 @@ describe("EodashChart activity", () => {
       await expect.poll(() => datetime.value).toBe(START);
       dispatch(el, "click:item", { item: { datum: { date: NEXT } } });
       await expect.poll(() => datetime.value).toBe(NEXT);
-      expect(named).toHaveLength(1);
       expect(activities).toHaveLength(3);
     },
   );

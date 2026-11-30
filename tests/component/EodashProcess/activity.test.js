@@ -35,7 +35,7 @@ function primeForm() {
   const form = /** @type {ReturnType<typeof primeForm>} */ (
     document.querySelector("eox-jsonform")
   );
-  form.value = { count: 4, password: "redacted-test-value" };
+  form.value = { count: 4 };
   form.editor = {
     validate: () => (state.invalid ? [{ message: "invalid" }] : []),
   };
@@ -61,29 +61,25 @@ describe("process execution activity", () => {
     async (enableCompare) => {
       await mountComponent(EodashProcess, { props: { enableCompare } });
       await expect.poll(() => executeButton()).toBeTruthy();
-      const form = primeForm();
+      primeForm();
       const root = /** @type {Element} */ (
         document.querySelector(".eodash-process-container")
       );
-      const named = vi.fn();
       const activity = vi.fn();
-      root.addEventListener("eodash:process-execute", named);
       root.addEventListener("eox:activity", activity);
       expect(activity).not.toHaveBeenCalled();
       executeButton()?.click();
       await expect.poll(() => state.handle.mock.calls.length).toBe(1);
-      expect(named).toHaveBeenCalledOnce();
       expect(activity).toHaveBeenCalledOnce();
-      expect(named.mock.calls[0][0].detail).toMatchObject({
-        parameters: { count: 4 },
-        context: enableCompare ? "compare" : "primary",
-        source: "execute-button",
+      expect(activity.mock.calls[0][0].detail).toMatchObject({
+        element: "eo-dash",
+        action: "process-execute",
+        payload: {
+          parameters: { count: 4 },
+          context: enableCompare ? "compare" : "primary",
+          source: "execute-button",
+        },
       });
-      expect(named.mock.calls[0][0].detail.parameters).not.toHaveProperty(
-        "password",
-      );
-      form.value.count = 10;
-      expect(named.mock.calls[0][0].detail.parameters.count).toBe(4);
     },
   );
 
@@ -113,7 +109,7 @@ describe("process execution activity", () => {
       document.querySelector(".eodash-process-container")
     );
     const activity = vi.fn();
-    root.addEventListener("eodash:process-execute", activity);
+    root.addEventListener("eox:activity", activity);
     // Allow the existing asynchronous form subscription to attach.
     await new Promise((resolve) => setTimeout(resolve, 250));
     form.dispatchEvent(new CustomEvent("change"));
@@ -123,7 +119,11 @@ describe("process execution activity", () => {
     form.dispatchEvent(change);
     await expect.poll(() => state.handle.mock.calls.length).toBe(2);
     expect(activity).toHaveBeenCalledOnce();
-    expect(activity.mock.calls[0][0].detail.source).toBe("auto-execute");
+    expect(activity.mock.calls[0][0].detail).toMatchObject({
+      element: "eo-dash",
+      action: "process-execute",
+      payload: { source: "auto-execute" },
+    });
   });
 
   test.each([false, true])(
@@ -142,15 +142,22 @@ describe("process execution activity", () => {
       const root = /** @type {Element} */ (
         document.querySelector(".eodash-process-container")
       );
-      const poiActivity = vi.fn();
-      root.addEventListener("eodash:poi-change", poiActivity);
+      const activity = vi.fn();
+      root.addEventListener("eox:activity", activity);
       executeButton()?.click();
       await expect.poll(() => state.handle.mock.calls.length).toBe(1);
-      expect(poiActivity).toHaveBeenCalledOnce();
-      expect(poiActivity.mock.calls[0][0].detail).toMatchObject({
-        poi: enableCompare ? "poi-2" : "poi-1",
-        previousPoi: null,
-        context: enableCompare ? "compare" : "primary",
+      const poiCall = activity.mock.calls.find(
+        ([e]) => e.detail.action === "poi-change",
+      );
+      expect(poiCall).toBeTruthy();
+      expect(poiCall?.[0].detail).toMatchObject({
+        element: "eo-dash",
+        action: "poi-change",
+        payload: {
+          poi: enableCompare ? "poi-2" : "poi-1",
+          previousPoi: null,
+          context: enableCompare ? "compare" : "primary",
+        },
       });
     },
   );

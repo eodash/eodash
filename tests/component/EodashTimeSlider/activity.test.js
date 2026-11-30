@@ -38,16 +38,11 @@ stubCustomElement(
 
 const START = "2024-01-01T00:00:00.000Z";
 const NEXT = "2024-02-01T00:00:00.000Z";
-/** @type {Record<string, unknown>[]} */
+/** @type {Record<string, any>[]} */
 let activities;
-/** @type {Record<string, unknown>[]} */
-let named;
 /** @param {Event} event */
 const capture = (event) =>
   activities.push(/** @type {CustomEvent} */ (event).detail);
-/** @param {Event} event */
-const captureNamed = (event) =>
-  named.push(/** @type {CustomEvent} */ (event).detail);
 
 /** @param {string} selector */
 function element(selector) {
@@ -86,19 +81,14 @@ function seedDates() {
 
 beforeEach(() => {
   activities = [];
-  named = [];
   datetime.value = START;
   eodashCollections.splice(0);
   mosaic.endpoint.value = null;
   vi.clearAllMocks();
   document.addEventListener("eox:activity", capture);
-  document.addEventListener("eodash:date-change", captureNamed);
-  document.addEventListener("eodash:mosaic-range-change", captureNamed);
 });
 afterEach(() => {
   document.removeEventListener("eox:activity", capture);
-  document.removeEventListener("eodash:date-change", captureNamed);
-  document.removeEventListener("eodash:mosaic-range-change", captureNamed);
 });
 
 describe("EodashTimeSlider activity", () => {
@@ -119,14 +109,17 @@ describe("EodashTimeSlider activity", () => {
       "select:timeline",
       detail,
     );
-    await expect.poll(() => named.length).toBe(1);
-    expect(named[0]).toMatchObject({
-      datetime: NEXT,
-      source: "time-slider",
-      itemId: "item",
-      context: "primary",
+    await expect.poll(() => activities.length).toBe(1);
+    expect(activities[0]).toMatchObject({
+      element: "eo-dash",
+      action: "date-change",
+      payload: {
+        datetime: NEXT,
+        source: "time-slider",
+        itemId: "item",
+        context: "primary",
+      },
     });
-    expect(activities).toHaveLength(1);
     expect(setDatetime).toHaveBeenCalledWith(NEXT);
   });
 
@@ -148,7 +141,6 @@ describe("EodashTimeSlider activity", () => {
         isUser,
       );
       await expect.poll(() => datetime.value).toBe(NEXT);
-      expect(named).toEqual([]);
       expect(activities).toEqual([]);
     },
   );
@@ -175,7 +167,6 @@ describe("EodashTimeSlider activity", () => {
         [START, NEXT],
         {},
       );
-      expect(named).toEqual([]);
       expect(activities).toEqual([]);
     },
   );
@@ -191,17 +182,21 @@ describe("EodashTimeSlider activity", () => {
       .toBeTruthy();
     const el = element("eox-timecontrol");
     dispatch(el, "update:view", { date: [START, NEXT] });
-    expect(named).toEqual([]);
+    expect(activities).toEqual([]);
     dispatch(el, "select", { date: [START, NEXT], selectedItems: {} }, true);
     dispatch(el, "select", { date: [START, NEXT], selectedItems: {} }, true);
     dispatch(element("eox-itemfilter"), "filter", {
       filters: { cloud: [0, 10] },
     });
-    expect(named).toHaveLength(1);
-    expect(named[0]).toMatchObject({
-      source: "time-slider",
-      range: [START, NEXT],
-      context: "primary",
+    expect(activities).toHaveLength(1);
+    expect(activities[0]).toMatchObject({
+      element: "eo-dash",
+      action: "mosaic-range-change",
+      payload: {
+        source: "time-slider",
+        range: [START, NEXT],
+        context: "primary",
+      },
     });
     expect(setDatetime).not.toHaveBeenCalled();
     expect(mosaic.schedule).toHaveBeenLastCalledWith("/mosaic", [START, NEXT], {
