@@ -171,6 +171,7 @@ watch(
   .dashboard-eox-layout {
     --eox-layout-columns: repeat(3, minmax(0, clamp(90px, 7.2%, 114px)))
       repeat(6, minmax(0, 1fr)) repeat(3, minmax(0, clamp(90px, 7.2%, 114px)));
+    --eox-layout-rows: auto repeat(11, minmax(0, 1fr));
   }
 }
 
@@ -178,6 +179,7 @@ watch(
   .dashboard-eox-layout {
     --eox-layout-columns: repeat(2, minmax(0, clamp(140px, 8.5%, 182px)))
       repeat(8, minmax(0, 1fr)) repeat(2, minmax(0, clamp(140px, 8.5%, 182px)));
+    --eox-layout-rows: auto repeat(11, minmax(0, 1fr));
   }
 }
 
