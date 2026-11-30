@@ -482,7 +482,7 @@ const attributionBottomPx = computed(() =>
 <style scoped>
 .map-buttons-container {
   position: fixed;
-  right: 40px;
+  right: 46px;
   bottom: v-bind("btnsBottomPx");
   pointer-events: none;
   z-index: 2;
