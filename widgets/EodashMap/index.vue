@@ -450,14 +450,14 @@ const mainRectBottomPx = computed(() => `${mainRect.value.bottom}px`);
 const btnsBottomPx = computed(() =>
   smAndDown.value
     ? `${mainRect.value.bottom + 72}px`
-    : `${mainRect.value.bottom + 52}px`,
+    : `${mainRect.value.bottom + 12}px`,
 );
 </script>
 
 <style scoped>
 .map-buttons-container {
   position: fixed;
-  right: 16px;
+  right: 56px;
   bottom: v-bind("btnsBottomPx");
   pointer-events: none;
   z-index: 2;
