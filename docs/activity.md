@@ -39,6 +39,7 @@ Every dashboard interaction emits an `eox:activity` envelope with `element: "eo-
 | `date-change` | A user commits a date or date range, including chart-driven selection. |
 | `item-change` | A user chooses a catalog item. |
 | `process-execute` | A validated process starts in response to a click or an explicitly user-attributed auto-execution change. Includes `processId`, `indicator`, `parameters`, and `source`. |
+| `process-download` | A user clicks a button to download process results (`download-button` or `job-list`). |
 | `layer-config-change` | A user edits layer configuration or layer datetime. |
 | `mosaic-range-change` | A user commits the start/end range used for a mosaic. |
 | `map-view-change` | Map view updates on `moveend` (2D or 3D globe). Includes geographic center `x`/`y`, zoom or height `z`, and `mapId`. |

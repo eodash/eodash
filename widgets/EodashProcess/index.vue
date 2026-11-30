@@ -232,11 +232,22 @@ useInitProcess({
   isPolling,
 });
 
-const downloadResults = () => {
-  processResults.value.forEach((result) => {
-    if (!result) {
-      return;
-    }
+/** @param {Event} [event] */
+const downloadResults = (event) => {
+  const results = processResults.value.filter(Boolean);
+  if (results.length) {
+    emitActivity(
+      "process-download",
+      {
+        indicator: currentIndicator.value,
+        source: "download-button",
+        fileCount: results.length,
+      },
+      event,
+      enableCompare ? "compare" : "primary",
+    );
+  }
+  results.forEach((result) => {
     let fileName = "";
     if (typeof result === "string") {
       fileName = result.includes("/")

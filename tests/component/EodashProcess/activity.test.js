@@ -161,4 +161,37 @@ describe("process execution activity", () => {
       });
     },
   );
+
+  test("reports process-download when clicking Download results button", async () => {
+    state.handle.mockImplementation(({ processResults }) => {
+      processResults.value = ["https://example.com/result.tif?token=secret"];
+      return Promise.resolve();
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    await mountComponent(EodashProcess);
+    await expect.poll(() => executeButton()).toBeTruthy();
+    primeForm();
+    executeButton()?.click();
+    await expect.poll(() => state.handle.mock.calls.length).toBe(1);
+    const downloadBtn = Array.from(document.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "Download",
+    );
+    expect(downloadBtn).toBeTruthy();
+    const root = /** @type {Element} */ (
+      document.querySelector(".eodash-process-container")
+    );
+    const activity = vi.fn();
+    root.addEventListener("eox:activity", activity);
+    downloadBtn?.click();
+    expect(activity).toHaveBeenCalledOnce();
+    expect(activity.mock.calls[0][0].detail).toMatchObject({
+      element: "eo-dash",
+      action: "process-download",
+      payload: {
+        source: "download-button",
+        fileCount: 1,
+        context: "primary",
+      },
+    });
+  });
 });

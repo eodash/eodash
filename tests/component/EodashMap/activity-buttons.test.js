@@ -88,6 +88,51 @@ describe("map toolbar opening activity", () => {
     ]);
   });
 
+  test("reports template-change when selecting a compare indicator switches to compare template", async () => {
+    activeTemplate.value = "expert";
+    const ItemFilterStub = defineComponent({
+      emits: ["select"],
+      setup(_, { emit: emitStub }) {
+        return () =>
+          h(
+            "button",
+            {
+              class: "stub-compare-select",
+              onClick: (e) => emitStub("select", e),
+            },
+            "Pick Compare",
+          );
+      },
+    });
+    const PopUpStub = defineComponent({
+      props: { modelValue: Boolean },
+      setup(_, { slots }) {
+        return () => h("div", slots.default?.());
+      },
+    });
+    await mountAsyncComponent(EodashMapBtns, {
+      stubs: {
+        ExportState: true,
+        PopUp: PopUpStub,
+        EodashItemFilter: ItemFilterStub,
+      },
+      rootSetup: () => provideEodashInstance(),
+    });
+    const pickBtn = /** @type {HTMLButtonElement | null} */ (
+      document.querySelector(".stub-compare-select")
+    );
+    expect(pickBtn).toBeTruthy();
+    pickBtn?.click();
+    await nextTick();
+    expect(activeTemplate.value).toBe("compare");
+    expect(emit).toHaveBeenCalledExactlyOnceWith(
+      "template-change",
+      { template: "compare", previousTemplate: "expert" },
+      expect.anything(),
+      "compare",
+    );
+  });
+
   test("reports back-to-POIs separately for populated primary and compare contexts", async () => {
     poi.value = "primary-poi";
     comparePoi.value = "compare-poi";

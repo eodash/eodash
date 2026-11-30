@@ -140,7 +140,7 @@
       <EodashItemFilter
         v-bind="itemFilterConfig"
         :enableCompare="true"
-        @select="onSelectCompareIndicator(compareIndicators)"
+        @select="handleSelectCompareIndicator"
       />
     </PopUp>
     <v-alert
@@ -337,6 +337,22 @@ const toggleMapState = (event) => {
 const toggleFeedback = (event) => {
   showFeedback.value = !showFeedback.value;
   if (showFeedback.value) reportPanelOpened("feedback", event);
+};
+/** @param {Event} [event] */
+const handleSelectCompareIndicator = (event) => {
+  const previousTemplate = activeTemplate.value;
+  onSelectCompareIndicator(compareIndicators);
+  if (previousTemplate !== activeTemplate.value) {
+    emitActivity(
+      "template-change",
+      {
+        template: activeTemplate.value,
+        previousTemplate,
+      },
+      event,
+      "compare",
+    );
+  }
 };
 /** @param {Event} event */
 const openCompare = (event) => {
