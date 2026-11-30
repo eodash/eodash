@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { h } from "vue";
 import PopUp from "^/PopUp.vue";
 import { mountAsyncComponent, mountComponent } from "../support/mount";
@@ -40,5 +40,32 @@ describe("PopUp", () => {
     await expect
       .poll(() => document.querySelector(".injected-widget"))
       .toBeTruthy();
+  });
+
+  test("renders a close button by default and closes the dialog on click", async () => {
+    const onUpdate = vi.fn();
+    const { screen } = await mountComponent(PopUp, {
+      props: { modelValue: true, "onUpdate:modelValue": onUpdate },
+      slots: { default: () => h("div", { class: "slot-content" }, "Closable") },
+    });
+
+    const closeBtn = screen.getByRole("button", { name: "Close" });
+    await expect.element(closeBtn).toBeVisible();
+
+    await closeBtn.click();
+
+    expect(onUpdate).toHaveBeenCalledWith(false);
+  });
+
+  test("hides the close button when closable is false", async () => {
+    const { screen } = await mountComponent(PopUp, {
+      props: { modelValue: true, closable: false },
+      slots: {
+        default: () => h("div", { class: "slot-content" }, "Non-closable"),
+      },
+    });
+
+    await expect.element(screen.getByText("Non-closable")).toBeVisible();
+    expect(document.querySelector('button[aria-label="Close"]')).toBeNull();
   });
 });

@@ -91,4 +91,26 @@ describe("EodashTools", () => {
 
     await expect.element(screen.getByText("Datasets")).toBeVisible();
   });
+
+  test("opens the indicator popup at ~90% desktop dimensions", async () => {
+    const { screen } = await mountComponent(EodashTools);
+
+    await screen.getByText("Select indicator").click();
+    await expect.element(screen.getByText("choose item")).toBeVisible();
+
+    await expect
+      .poll(() => {
+        const overlayContent = document.querySelector(
+          "body > .v-overlay-container .v-overlay--active .v-overlay__content",
+        );
+        return overlayContent?.getBoundingClientRect().width ?? 0;
+      })
+      .toBeCloseTo(window.innerWidth * 0.9, -1);
+
+    const overlayContent = document.querySelector(
+      "body > .v-overlay-container .v-overlay--active .v-overlay__content",
+    );
+    const rect = overlayContent.getBoundingClientRect();
+    expect(rect.height).toBeCloseTo(window.innerHeight * 0.9, -1);
+  });
 });

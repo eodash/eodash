@@ -8,21 +8,38 @@
       scroll-strategy="block"
       close-on-back
     >
-      <v-sheet>
-        <component
-          :is="definedWidget.component"
-          v-if="widget"
-          :key="definedWidget.id"
-          v-bind="definedWidget.props"
-        />
-        <span v-if="$slots.default">
-          <slot />
-        </span>
+      <v-sheet
+        rounded="lg"
+        elevation="8"
+        class="popup-sheet d-flex flex-column position-relative overflow-hidden fill-height"
+      >
+        <v-btn
+          v-if="closable"
+          icon
+          size="small"
+          variant="tonal"
+          class="popup-close-btn"
+          aria-label="Close"
+          @click="dialog = false"
+        >
+          <v-icon :icon="[mdiClose]" />
+        </v-btn>
+        <div class="popup-body flex-grow-1 overflow-y-auto">
+          <component
+            :is="definedWidget.component"
+            v-if="widget"
+            :key="definedWidget.id"
+            v-bind="definedWidget.props"
+          />
+          <slot v-if="$slots.default" />
+        </div>
       </v-sheet>
     </v-dialog>
   </span>
 </template>
 <script setup>
+import { computed } from "vue";
+import { mdiClose } from "@mdi/js";
 import { useDefineWidgets } from "@/composables/DefineWidgets";
 
 const dialog = defineModel({ type: Boolean, required: true, default: false });
@@ -49,14 +66,37 @@ const props = defineProps({
     type: String,
     default: "500px",
   },
+  closable: {
+    type: Boolean,
+    default: true,
+  },
 });
 
-const config = {
+const config = computed(() => ({
   maxWidth: props.maxWidth,
   maxHeight: props.maxHeight,
   width: props.width,
   height: props.height,
-};
+}));
 
 const [definedWidget] = useDefineWidgets([props?.widget]);
 </script>
+<style scoped>
+.popup-sheet {
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+.popup-close-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 10;
+  background-color: rgba(var(--v-theme-surface), 0.85);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+.popup-body {
+  min-height: 0;
+}
+</style>
