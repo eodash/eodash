@@ -38,29 +38,16 @@
       ref="cursor-coords"
     />
     <span v-if="enableScaleLine" id="scale-line" ref="scale-line" />
-    <div
-      class="map-buttons-container"
-      :style="`margin: ${btnsPosition.gap}px 0 ${btnsPosition.gap}px 0; top: ${btnsTop}px;`"
-    >
+    <div class="map-buttons-container" :class="{ 'is-mobile': smAndDown }">
       <!-- prettier-ignore -->
       <EodashMapBtns
-        :style="{
-          gridColumn: (indicator || compareIndicator || poi) && !isGlobe ? responsiveX : '12',
-          gridRow: responsiveY,
-        }"
         :exportMap="(indicator || compareIndicator || poi) ? btnsProps.exportMap : false"
-        :changeProjection="(indicator || compareIndicator || poi) ? btnsProps.changeProjection : false
-        "
-        :compareIndicators="(indicator || compareIndicator || poi) ? btnsProps.compareIndicators : false
-        "
-        :backToPOIs="(indicator || compareIndicator || poi) ? btnsProps.backToPOIs : false
-        "
-        :enableSearch="(indicator || compareIndicator || poi) ? btnsProps.enableSearch : false
-        "
-        :enableZoom="(indicator || compareIndicator || poi) ? btnsProps.enableZoom : false
-        "
-        :enableGeolocation="(indicator || compareIndicator || poi) ? btnsProps.enableGeolocation : false
-        "
+        :changeProjection="(indicator || compareIndicator || poi) ? btnsProps.changeProjection : false"
+        :compareIndicators="(indicator || compareIndicator || poi) ? btnsProps.compareIndicators : false"
+        :backToPOIs="(indicator || compareIndicator || poi) ? btnsProps.backToPOIs : false"
+        :enableSearch="(indicator || compareIndicator || poi) ? btnsProps.enableSearch : false"
+        :enableZoom="(indicator || compareIndicator || poi) ? btnsProps.enableZoom : false"
+        :enableGeolocation="(indicator || compareIndicator || poi) ? btnsProps.enableGeolocation : false"
         :enableGlobe="(indicator || compareIndicator || poi) ? btnsProps.enableGlobe : false"
         :enableFeedback="(indicator || compareIndicator || poi) ? btnsProps.enableFeedback : false"
         :searchParams="btnsProps.searchParams"
@@ -88,7 +75,6 @@ import {
   indicator,
   compareIndicator,
   poi,
-  isGlobe,
   tooltipAdapter,
 } from "@/store/states";
 import { storeToRefs } from "pinia";
@@ -234,35 +220,8 @@ const props = defineProps({
 });
 
 // Responsive positioning logic
-const { width } = useDisplay();
+const { smAndDown } = useDisplay();
 
-/**
- * Parse responsive string values (e.g., "1/5/10") into values for different screen sizes
- * Breakpoints: [0, 960, 1920] based on properties passed to eox-layout in DashboardLayout.vue
- * @param {string | number} value
- * @returns {number}
- */
-const parseResponsiveValue = (value) => {
-  if (typeof value === "number") {
-    return value;
-  }
-  if (typeof value === "string") {
-    const parts = value.split("/");
-    const currentWidth = width.value;
-
-    if (currentWidth < 960) {
-      return parseInt(parts[0]) || 1;
-    } else if (currentWidth < 1920) {
-      return parseInt(parts[1] || parts[0]) || 1;
-    } else {
-      return parseInt(parts[2] || parts[1] || parts[0]) || 1;
-    }
-  }
-  return 1;
-};
-
-const responsiveX = computed(() => parseResponsiveValue(props.btnsPosition.x));
-const responsiveY = computed(() => parseResponsiveValue(props.btnsPosition.y));
 const btnsProps = computed(() => ({
   exportMap: props.btns.enableExportMap ?? true,
   changeProjection: props.btns.enableChangeProjection ?? true,
@@ -487,28 +446,55 @@ const tooltipPropertyTransform = (map) => {
   };
 };
 const { mainRect } = useLayout();
-const btnsTop = ref(0);
-onMounted(() => {
-  const eoDash = document.querySelector("eo-dash");
-  btnsTop.value =
-    (mainRect.value.top || eoDash?.getBoundingClientRect().top) ?? 0;
-});
+const mainRectBottomPx = computed(() => `${mainRect.value.bottom}px`);
+const btnsBottomPx = computed(() =>
+  smAndDown.value
+    ? `${mainRect.value.bottom + 72}px`
+    : `${mainRect.value.bottom + 52}px`,
+);
 </script>
 
 <style scoped>
 .map-buttons-container {
   position: fixed;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  grid-template-rows: repeat(12, 1fr);
+  right: 16px;
+  bottom: v-bind("btnsBottomPx");
   pointer-events: none;
-  z-index: 1;
+  z-index: 2;
+}
+
+.map-buttons-container.is-mobile {
+  right: 12px;
 }
 
 .map-buttons-container > * {
   pointer-events: auto;
+}
+
+#cursor-coordinates {
+  position: fixed;
+  bottom: calc(v-bind("mainRectBottomPx") + 8px);
+  left: 8px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+#scale-line {
+  position: fixed;
+  bottom: calc(v-bind("mainRectBottomPx") + 38px);
+  left: 8px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+@media (max-width: 959px) {
+  #cursor-coordinates {
+    display: none;
+  }
+
+  #scale-line {
+    bottom: calc(v-bind("mainRectBottomPx") + 72px);
+    left: 12px;
+  }
 }
 </style>

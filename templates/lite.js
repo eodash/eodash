@@ -55,7 +55,7 @@ export default {
       id: "tools-light",
       type: "internal",
       title: "Tools",
-      layout: { x: 0, y: 0, w: "3/3/2", h: 2 },
+      layout: { x: 0, y: 0, w: "3/3/2", h: "auto" },
       widget: {
         name: "EodashTools",
         properties: {
@@ -82,7 +82,7 @@ export default {
               id: "layercontrol-light",
               type: "internal",
               title: "Layers",
-              layout: { x: 0, y: 1, w: "3/3/2", h: 10 },
+              layout: { x: 0, y: 1, w: "3/3/2", h: 11 },
               widget: {
                 name: "EodashLayerControl",
                 properties: {
@@ -113,7 +113,7 @@ export default {
               id: "stacinfo-light",
               type: "internal",
               title: "Information",
-              layout: { x: "9/9/10", y: 0, w: "3/3/2", h: 12 },
+              layout: { x: "9/9/10", y: 0, w: "3/3/2", h: 7 },
               widget: {
                 name: "EodashStacInfo",
                 properties: {

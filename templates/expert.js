@@ -62,11 +62,6 @@ export default {
           //   bounds: "-84.26514,41.58998,-77.54150,46.14246"
           // },
         },
-        btnsPosition: {
-          x: "12/9/10",
-          y: 1,
-          gap: 16,
-        },
       },
     },
   },
@@ -75,7 +70,7 @@ export default {
       id: "Tools",
       type: "internal",
       title: "Tools",
-      layout: { x: 0, y: 0, w: "3/3/2", h: 2 },
+      layout: { x: 0, y: 0, w: "3/3/2", h: "auto" },
       widget: {
         name: "EodashTools",
         properties: {
@@ -94,7 +89,7 @@ export default {
       id: "Layercontrol",
       type: "internal",
       title: "Layers",
-      layout: { x: 0, y: 1, w: "3/3/2", h: 10 },
+      layout: { x: 0, y: 1, w: "3/3/2", h: 11 },
       widget: {
         name: "EodashLayerControl",
         properties: {
@@ -110,7 +105,7 @@ export default {
           ? {
               id: "Information",
               title: "Information",
-              layout: { x: "9/9/10", y: 0, w: "3/3/2", h: 6 },
+              layout: { x: "9/9/10", y: 0, w: "3/3/2", h: 5 },
               type: "internal",
               widget: {
                 name: "EodashStacInfo",
@@ -143,7 +138,7 @@ export default {
           id: "Processes",
           type: "internal",
           title: "Processes",
-          layout: { x: "9/9/10", y: 6, w: "3/3/2", h: 6 },
+          layout: { x: "9/9/10", y: 5, w: "3/3/2", h: 4 },
           widget: {
             name: "EodashProcess",
           },

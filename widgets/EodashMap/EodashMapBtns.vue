@@ -103,7 +103,7 @@
         small
         button
         list-direction="left"
-        results-direction="down"
+        results-direction="up"
         tooltip="Search"
         tooltip-direction="left"
       ></eox-geosearch>
@@ -361,6 +361,7 @@ const showMosaicHint = computed(
 .feedback-container {
   position: absolute;
   right: 70px;
+  bottom: 0;
   pointer-events: auto;
   z-index: 20;
   border-radius: 8px;
