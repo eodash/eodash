@@ -40,7 +40,7 @@ import PopUp from "^/PopUp.vue";
 import EodashItemFilter from "^/EodashItemFilter.vue";
 import EodashLayoutSwitcher from "^/EodashLayoutSwitcher.vue";
 import { mdiPlusCircleOutline, mdiViewDashboard } from "@mdi/js";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useTransparentPanel } from "@/composables";
 import { useDisplay } from "vuetify";
 import { useSTAcStore } from "@/store/stac";
@@ -113,6 +113,15 @@ onMounted(() => {
     dialog.value = true;
   }
 });
+
+watch(
+  () => store.selectedStac,
+  (next) => {
+    if (next && dialog.value) {
+      dialog.value = false;
+    }
+  },
+);
 </script>
 <style lang="scss" scoped>
 .v-btn--size-default {
