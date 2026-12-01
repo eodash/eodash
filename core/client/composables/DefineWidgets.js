@@ -12,6 +12,7 @@ import {
  *   props: Record<string, unknown>;
  *   title: string;
  *   id: string | number | symbol;
+ *   widgetName?: string;
  *   layout: { x: number | string; y: number | string; h: number | string; w: number | string };
  * }} DefinedWidget
  */
@@ -129,6 +130,10 @@ const getWidgetDefinition = (config) => {
 
   switch (config.type) {
     case "internal":
+      importedWidget.widgetName =
+        /** @type {import("@/types").InternalComponentWidget} * */ (
+          config
+        )?.widget.name;
       importedWidget.component = defineAsyncComponent({
         loader: () => {
           const widgetName =

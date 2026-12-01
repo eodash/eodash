@@ -1,135 +1,148 @@
 <template>
-  <div ref="rootRef" class="map-buttons d-flex flex-column align-end">
-    <button
-      v-if="enableZoom && !isGlobe"
-      class="primary small circle small-elevate"
-      @click="onMapZoomIn"
-    >
-      <i class="small">
-        <svg viewBox="0 0 24 24"><path :d="mdiPlus"></path></svg>
-      </i>
-      <div class="tooltip left">Zoom in</div>
-    </button>
-    <button
-      v-if="enableZoom && !isGlobe"
-      class="primary small circle small-elevate"
-      @click="onMapZoomOut"
-    >
-      <i class="small">
-        <svg viewBox="0 0 24 24"><path :d="mdiMinus"></path></svg>
-      </i>
-      <div class="tooltip left">Zoom out</div>
-    </button>
-    <button
-      v-if="exportMap"
-      class="primary small circle small-elevate"
-      @click="showMapState = !showMapState"
-    >
-      <i class="small">
-        <svg viewBox="0 0 24 24"><path :d="mdiMapPlus"></path></svg>
-      </i>
-      <div class="tooltip left">Extract storytelling configuration</div>
-    </button>
-    <ExportState v-if="exportMap" v-model="showMapState" />
-
-    <button
-      v-if="changeProjection && !!availableMapProjection"
-      class="primary small circle small-elevate"
-      @click="changeMapProjection(availableMapProjection)"
-    >
-      <i class="small">
-        <svg viewBox="0 0 24 24"><path :d="mdiEarthBox"></path></svg>
-      </i>
-      <div class="tooltip left">Change map projection</div>
-    </button>
-    <button
-      v-if="(compareIndicators || isInCompareMode) && !isGlobe"
-      class="primary small circle small-elevate"
-      @click="onCompareClick(compareIndicators)"
-    >
-      <i class="small">
-        <svg viewBox="0 0 24 24"><path :d="compareIcon"></path></svg>
-      </i>
-      <div class="tooltip left">
-        {{ isInCompareMode ? "Close comparison" : "Compare mode" }}
-      </div>
-    </button>
-    <button
-      v-if="enableGlobe && !isInCompareMode"
-      class="primary small circle small-elevate"
-      @click="switchGlobe"
-    >
-      <i class="small"
-        ><svg viewBox="0 0 24 24">
-          <path :d="mdiEarth" />
-        </svg>
-      </i>
-      <div class="tooltip left">
-        {{ isGlobe ? "switch to 2D" : "switch to 3D" }}
-      </div>
-    </button>
-    <button
-      v-if="enableFeedback && eodash?.brand?.feedback"
-      class="primary small circle small-elevate"
-      @click="showFeedback = !showFeedback"
-    >
-      <i class="small"
-        ><svg viewBox="0 0 24 24">
-          <path :d="mdiMessageQuestion" />
-        </svg>
-      </i>
-      <div class="tooltip left">Provide Feedback</div>
-    </button>
+  <div ref="rootRef" class="map-buttons-wrapper">
     <div
-      v-if="showFeedback && enableFeedback && eodash?.brand?.feedback"
-      class="feedback-container small-elevate"
+      class="map-buttons d-flex align-end"
+      :class="
+        smAndDown ? 'flex-column' : 'flex-row flex-wrap-reverse justify-end'
+      "
     >
-      <eox-feedback
-        :endpoint="eodash?.brand?.feedback?.endpoint"
-        .schema="eodash?.brand?.feedback?.schema"
-        @close="showFeedback = false"
-      ></eox-feedback>
+      <button
+        v-if="enableZoom && !isGlobe"
+        class="primary small circle small-elevate"
+        @click="onMapZoomIn"
+      >
+        <i class="small">
+          <svg viewBox="0 0 24 24"><path :d="mdiPlus"></path></svg>
+        </i>
+        <div class="tooltip" :class="{ left: smAndDown }">Zoom in</div>
+      </button>
+      <button
+        v-if="enableZoom && !isGlobe"
+        class="primary small circle small-elevate"
+        @click="onMapZoomOut"
+      >
+        <i class="small">
+          <svg viewBox="0 0 24 24"><path :d="mdiMinus"></path></svg>
+        </i>
+        <div class="tooltip" :class="{ left: smAndDown }">Zoom out</div>
+      </button>
+      <button
+        v-if="exportMap"
+        class="primary small circle small-elevate"
+        @click="showMapState = !showMapState"
+      >
+        <i class="small">
+          <svg viewBox="0 0 24 24"><path :d="mdiMapPlus"></path></svg>
+        </i>
+        <div class="tooltip" :class="{ left: smAndDown }">
+          Extract storytelling configuration
+        </div>
+      </button>
+
+      <button
+        v-if="changeProjection && !!availableMapProjection"
+        class="primary small circle small-elevate"
+        @click="changeMapProjection(availableMapProjection)"
+      >
+        <i class="small">
+          <svg viewBox="0 0 24 24"><path :d="mdiEarthBox"></path></svg>
+        </i>
+        <div class="tooltip" :class="{ left: smAndDown }">
+          Change map projection
+        </div>
+      </button>
+      <button
+        v-if="(compareIndicators || isInCompareMode) && !isGlobe"
+        class="primary small circle small-elevate"
+        @click="onCompareClick(compareIndicators)"
+      >
+        <i class="small">
+          <svg viewBox="0 0 24 24"><path :d="compareIcon"></path></svg>
+        </i>
+        <div class="tooltip" :class="{ left: smAndDown }">
+          {{ isInCompareMode ? "Close comparison" : "Compare mode" }}
+        </div>
+      </button>
+      <button
+        v-if="enableGlobe && !isInCompareMode"
+        class="primary small circle small-elevate"
+        @click="switchGlobe"
+      >
+        <i class="small"
+          ><svg viewBox="0 0 24 24">
+            <path :d="mdiEarth" />
+          </svg>
+        </i>
+        <div class="tooltip" :class="{ left: smAndDown }">
+          {{ isGlobe ? "switch to 2D" : "switch to 3D" }}
+        </div>
+      </button>
+      <button
+        v-if="enableFeedback && eodash?.brand?.feedback"
+        class="primary small circle small-elevate"
+        @click="showFeedback = !showFeedback"
+      >
+        <i class="small"
+          ><svg viewBox="0 0 24 24">
+            <path :d="mdiMessageQuestion" />
+          </svg>
+        </i>
+        <div class="tooltip" :class="{ left: smAndDown }">Provide Feedback</div>
+      </button>
+      <div
+        v-if="showFeedback && enableFeedback && eodash?.brand?.feedback"
+        class="feedback-container small-elevate"
+      >
+        <eox-feedback
+          :endpoint="eodash?.brand?.feedback?.endpoint"
+          .schema="eodash?.brand?.feedback?.schema"
+          @close="showFeedback = false"
+        ></eox-feedback>
+      </div>
+      <button
+        v-if="mapEl && !isGlobe && enableSearch"
+        class="primary small circle small-elevate"
+      >
+        <eox-geosearch
+          :for="mapEl"
+          :endpoint="opencageUrl"
+          :params="searchParams"
+          class="geosearch-detached"
+          label="Search"
+          small
+          button
+          list-direction="left"
+          results-direction="up"
+          tooltip="Search"
+          :tooltip-direction="smAndDown ? 'left' : 'top'"
+        ></eox-geosearch>
+      </button>
+      <button
+        v-if="enableGeolocation"
+        class="primary small circle small-elevate"
+        @click="onGeolocationClick"
+      >
+        <i class="small">
+          <svg viewBox="0 0 24 24"><path :d="mdiCrosshairsGps"></path></svg>
+        </i>
+        <div class="tooltip" :class="{ left: smAndDown }">
+          Show your location
+        </div>
+      </button>
+      <button
+        v-if="backToPOIs && (poi || comparePoi)"
+        class="primary small circle small-elevate"
+        @click="loadPOiIndicator()"
+      >
+        <i class="small">
+          <svg viewBox="0 0 24 24">
+            <path :d="mdiStarFourPointsCircleOutline"></path>
+          </svg>
+        </i>
+        <div class="tooltip" :class="{ left: smAndDown }">Back to POIs</div>
+      </button>
     </div>
-    <button
-      v-if="mapEl && !isGlobe && enableSearch"
-      class="primary small circle small-elevate"
-    >
-      <eox-geosearch
-        :for="mapEl"
-        :endpoint="opencageUrl"
-        :params="searchParams"
-        class="geosearch-detached"
-        label="Search"
-        small
-        button
-        list-direction="left"
-        results-direction="down"
-        tooltip="Search"
-        tooltip-direction="left"
-      ></eox-geosearch>
-    </button>
-    <button
-      v-if="enableGeolocation"
-      class="primary small circle small-elevate"
-      @click="onGeolocationClick"
-    >
-      <i class="small">
-        <svg viewBox="0 0 24 24"><path :d="mdiCrosshairsGps"></path></svg>
-      </i>
-      <div class="tooltip left">Show your location</div>
-    </button>
-    <button
-      v-if="backToPOIs && (poi || comparePoi)"
-      class="primary small circle small-elevate"
-      @click="loadPOiIndicator()"
-    >
-      <i class="small">
-        <svg viewBox="0 0 24 24">
-          <path :d="mdiStarFourPointsCircleOutline"></path>
-        </svg>
-      </i>
-      <div class="tooltip left">Back to POIs</div>
-    </button>
+    <ExportState v-if="exportMap" v-model="showMapState" />
     <PopUp
       v-model="showCompareIndicators"
       :maxWidth="popupWidth"
@@ -348,19 +361,22 @@ const showMosaicHint = computed(
 <style scoped>
 @import url("@eox/ui/style.css");
 /* Make sure panel does pass click event through */
+.map-buttons-wrapper,
 .map-buttons {
   pointer-events: none !important;
+  gap: 6px;
 }
 
 .map-buttons button {
   pointer-events: auto !important;
-  margin-bottom: 5px;
+  margin: 0;
   background-color: var(--primary);
 }
 
 .feedback-container {
   position: absolute;
   right: 70px;
+  bottom: 0;
   pointer-events: auto;
   z-index: 20;
   border-radius: 8px;

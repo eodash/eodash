@@ -2,7 +2,7 @@
   <HeaderComponent v-if="!eodash?.brand.noLayout" />
   <EodashOverlay />
   <Suspense>
-    <TemplateComponent :style="{ height: templateHeight }" />
+    <DashboardLayout :style="{ height: templateHeight }" />
     <template #fallback>
       <div class="loading-container">
         <Loading />
@@ -16,8 +16,7 @@
 import { useEodashRuntime } from "@/composables/DefineEodash";
 import { useURLSearchParametersSync, useUpdateTheme } from "@/composables";
 import { useSTAcStore } from "@/store/stac";
-import { computed, defineAsyncComponent } from "vue";
-import { useDisplay } from "vuetify";
+import { defineAsyncComponent } from "vue";
 import { loadFont } from "@/utils";
 import Loading from "@/components/Loading.vue";
 import EodashOverlay from "@/components/EodashOverlay.vue";
@@ -57,12 +56,8 @@ init(
 );
 await loadSTAC();
 
-const { smAndDown } = useDisplay();
-
-const TemplateComponent = computed(() =>
-  smAndDown.value
-    ? defineAsyncComponent(() => import(`@/components/MobileLayout.vue`))
-    : defineAsyncComponent(() => import(`@/components/DashboardLayout.vue`)),
+const DashboardLayout = defineAsyncComponent(
+  () => import(`@/components/DashboardLayout.vue`),
 );
 
 const HeaderComponent = defineAsyncComponent(
