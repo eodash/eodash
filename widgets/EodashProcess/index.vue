@@ -100,10 +100,11 @@ const jsonformEl =
 /** @type {Event | null} */
 let lastUserChangeEvent = null;
 const onFormChange = (/** @type {Event & { isUser?: boolean }} */ e) => {
-  if (e.isUser === true) lastUserChangeEvent = e;
+  if (autoExec.value && e.isUser === true) lastUserChangeEvent = e;
 };
 watch(jsonformEl, (el, prevEl) => {
   if (prevEl) prevEl.removeEventListener("change", onFormChange);
+  lastUserChangeEvent = null;
   if (el) el.addEventListener("change", onFormChange);
 });
 
@@ -263,6 +264,9 @@ const downloadResults = (event) => {
 
 /** @param {(Event & { isUser?: boolean }) | undefined} [event] */
 const startProcess = async (event) => {
+  const triggerEvent = event?.type === "click" ? event : lastUserChangeEvent;
+  lastUserChangeEvent = null;
+
   const drawToolsProperties = getDrawToolsProperties(jsonformSchema.value);
 
   const anyDrawtoolPropertyEmpty = drawToolsProperties.some(
@@ -285,8 +289,6 @@ const startProcess = async (event) => {
     return;
   }
 
-  const triggerEvent = event?.type === "click" ? event : lastUserChangeEvent;
-  lastUserChangeEvent = null;
   if (triggerEvent) {
     emitActivity(
       "process-execute",

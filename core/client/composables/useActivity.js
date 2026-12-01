@@ -1,6 +1,6 @@
 import { getCurrentInstance } from "vue";
 
-/** @typedef {import("./activity").ActivityContext} ActivityContext */
+/** @typedef {"primary" | "compare"} ActivityContext */
 
 /**
  * Dispatch a standardized activity envelope for dashboard user interactions.

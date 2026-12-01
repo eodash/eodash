@@ -42,7 +42,7 @@ Every dashboard interaction emits an `eox:activity` envelope with `element: "eo-
 | `process-download` | A user clicks a button to download process results (`download-button` or `job-list`). |
 | `layer-config-change` | A user edits layer configuration or layer datetime. |
 | `mosaic-range-change` | A user commits the start/end range used for a mosaic. |
-| `map-view-change` | Map view updates on `moveend` (2D or 3D globe). Includes geographic center `x`/`y`, zoom or height `z`, and `mapId`. |
+| `map-view-change` | Map view updates on `moveend` (2D or 3D globe), including both user pan/zoom interactions and programmatic transitions (fly-tos, extent zooms, and 2D/3D switches). Includes geographic center `x`/`y`, zoom or height `z`, and `mapId`. |
 | `map-button-open` | A user opens a supported map toolbar panel. Includes a stable button `id` and `mapId`. |
 
 EOxElements retain ownership of their native `eox:activity` events (such as STAC information link clicks). Where eodash translates a child interaction into a dashboard-level `eo-dash` action, it suppresses the corresponding child `eox:activity` event at the widget boundary to avoid duplicate telemetry.

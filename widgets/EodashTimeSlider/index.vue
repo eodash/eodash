@@ -143,6 +143,10 @@ useInitMosaic(
   mosaicIndicators,
 );
 
+/** @param {Date | string} value */
+const toIso = (value) =>
+  value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+
 /**
  * Handles the selection event from the time control component.
  * It finds the closest item to the "from" selected date
@@ -152,9 +156,11 @@ useInitMosaic(
  */
 const onSelect = async (e) => {
   const { selectedItems, date } = e.detail;
-  const previousRange = [...selectedRange.value];
+  const previousRange = selectedRange.value.map(toIso);
+  /** @type {[string, string]} */
+  const normalizedRange = [toIso(date[0]), toIso(date[1])];
   // Update the selected range with the new dates
-  selectedRange.value = date;
+  selectedRange.value = normalizedRange;
 
   // if mosaic is enabled, we don't need to find the closest item,
   // we just update the mosaic layer with the new time range and filters
@@ -166,13 +172,14 @@ const onSelect = async (e) => {
     );
     if (
       e.isUser === true &&
-      date.some((value, i) => value !== previousRange[i])
+      (normalizedRange.length !== previousRange.length ||
+        normalizedRange.some((value, i) => value !== previousRange[i]))
     ) {
       emitActivity(
         "mosaic-range-change",
         {
           source: "time-slider",
-          range: [...date],
+          range: [...normalizedRange],
           previousRange,
           filters: currentFilters.value,
           collectionId: selectedStac.value?.id,

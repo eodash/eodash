@@ -317,7 +317,7 @@ const backToPois = (event) => {
 /**
  * @param {string} id
  * @param {Event} event
- * @param {import("@/composables/activity").ActivityContext} [context]
+ * @param {import("@/composables/useActivity").ActivityContext} [context]
  */
 const reportPanelOpened = (id, event, context = "primary") => {
   const mapElement = context === "compare" ? mapCompareEl.value : mapEl.value;

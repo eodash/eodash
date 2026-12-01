@@ -159,7 +159,7 @@ describe("EodashTimeSlider activity", () => {
       dispatch(
         element("eox-timecontrol"),
         "select",
-        { date: [START, NEXT], selectedItems: {} },
+        { date: [new Date(START), new Date(NEXT)], selectedItems: {} },
         isUser,
       );
       expect(mosaic.schedule).toHaveBeenCalledWith(
@@ -183,8 +183,18 @@ describe("EodashTimeSlider activity", () => {
     const el = element("eox-timecontrol");
     dispatch(el, "update:view", { date: [START, NEXT] });
     expect(activities).toEqual([]);
-    dispatch(el, "select", { date: [START, NEXT], selectedItems: {} }, true);
-    dispatch(el, "select", { date: [START, NEXT], selectedItems: {} }, true);
+    dispatch(
+      el,
+      "select",
+      { date: [new Date(START), new Date(NEXT)], selectedItems: {} },
+      true,
+    );
+    dispatch(
+      el,
+      "select",
+      { date: [new Date(START), new Date(NEXT)], selectedItems: {} },
+      true,
+    );
     dispatch(element("eox-itemfilter"), "filter", {
       filters: { cloud: [0, 10] },
     });
