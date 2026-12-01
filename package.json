@@ -96,7 +96,7 @@
     "@eox/itemfilter": "^1.18.0",
     "@eox/jsonform": "^1.14.2",
     "@eox/layercontrol": "https://pkg.pr.new/EOX-A/EOxElements/@eox/layercontrol@509110c",
-    "@eox/layout": "^1.2.0",
+    "@eox/layout": "^1.3.0",
     "@eox/map": "^2.10.0",
     "@eox/stacinfo": "^1.2.1",
     "@eox/timecontrol": "^2.10.1",
