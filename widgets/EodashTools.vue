@@ -12,11 +12,14 @@
         @click="dialog = !dialog"
       >
       </v-btn>
-      <EodashLayoutSwitcher
-        v-if="props.showLayoutSwitcher"
-        :target="layoutTarget"
-        :icon="layoutIcon"
-      />
+      <div class="d-flex align-center ga-1">
+        <ThemeToggle v-if="props.showThemeToggle" />
+        <EodashLayoutSwitcher
+          v-if="props.showLayoutSwitcher"
+          :target="layoutTarget"
+          :icon="layoutIcon"
+        />
+      </div>
     </div>
     <PopUp
       v-model="dialog"
@@ -39,6 +42,7 @@
 import PopUp from "^/PopUp.vue";
 import EodashItemFilter from "^/EodashItemFilter.vue";
 import EodashLayoutSwitcher from "^/EodashLayoutSwitcher.vue";
+import ThemeToggle from "@/components/ThemeToggle.vue";
 import { mdiPlusCircleOutline, mdiViewDashboard } from "@mdi/js";
 import { computed, ref } from "vue";
 import { useTransparentPanel } from "@/composables";
@@ -56,6 +60,10 @@ const props = defineProps({
     default: true,
   },
   showLayoutSwitcher: {
+    type: Boolean,
+    default: true,
+  },
+  showThemeToggle: {
     type: Boolean,
     default: true,
   },
