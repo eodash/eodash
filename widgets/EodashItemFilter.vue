@@ -16,7 +16,7 @@
 import { useSTAcStore } from "@/store/stac";
 import { useSelectionActivity } from "@/composables/useSelectionActivity";
 import { isFirstLoad } from "@/utils/states";
-import { poi, datetime } from "@/store/states";
+import { poi } from "@/store/states";
 import { computed, ref } from "vue";
 
 if (!customElements.get("eox-itemfilter")) {
@@ -97,9 +97,8 @@ const props = defineProps({
  *
  * @param  {Function} loader Function to load the item
  * @param {Function} reset Function to reset the selection
- * @param {boolean} [clearDatetime] a main pick opens on its own latest date; a compare pick keeps the current one
  */
-const createSelect = (loader, reset, clearDatetime = false) => {
+const createSelect = (loader, reset) => {
   /**
    * @param {import("@eodash/stac").STACLink | import("@eodash/stac").STACCollection} item
    */
@@ -110,27 +109,18 @@ const createSelect = (loader, reset, clearDatetime = false) => {
         isFirstLoad.value = false;
       }
       const href = /** @type {string} */ (store.isApi ? item.id : item.href);
-      const previousDatetime = datetime.value;
-      if (clearDatetime) {
-        datetime.value = "";
-      }
       emit("select", item);
-      await loader(href)?.catch(() => {
-        datetime.value = previousDatetime;
-      });
+      // Fetch failures are surfaced by the Axios interceptor.
+      await loader(href)?.catch(() => undefined);
     } else {
       reset();
     }
   };
 };
-const selectIndicator = createSelect(
-  store.loadSelectedSTAC,
-  () => {
-    store.selectedStac = null;
-    poi.value = "";
-  },
-  true,
-);
+const selectIndicator = createSelect(store.loadSelectedSTAC, () => {
+  store.selectedStac = null;
+  poi.value = "";
+});
 const selectCompareIndicator = createSelect(
   store.loadSelectedCompareSTAC,
   store.resetSelectedCompareSTAC,
