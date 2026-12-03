@@ -21,20 +21,14 @@ import { processCharts, processLayers, processSTAC } from "./outputs";
 import { handleLayersCustomEndpoints } from "./custom-endpoints/layers";
 import { handleChartCustomEndpoints } from "./custom-endpoints/chart";
 import { useSTAcStore } from "@/store/stac";
-import { LAYER_ID_SEPARATOR, toAbsolute } from "@eodash/stac/helpers";
+import { LAYER_ID_SEPARATOR } from "@eodash/stac/helpers";
 import axios from "@/plugins/axios";
 import { useGetSubCodeId } from "@/composables";
 import { getLayers, getCompareLayers, setDatetime } from "@/store/actions";
 import { prefillProcessDates } from "./date-defaults";
-import {
-  activeCompareProcessFormValue,
-  activeProcessFormValue,
-  baselineCompareProcessDefaults,
-  baselineProcessDefaults,
-  restoredCompareProcessState,
-  restoredProcessState,
-} from "@/utils/states";
+import { processFormState } from "@/utils/states";
 import { extractSchemaDefaults } from "@/utils/process-state-helpers";
+import { applyFormOverrides } from "./form-overrides";
 
 /** @type {WeakMap<object, symbol>} */
 const initializationRequests = new WeakMap();
@@ -80,32 +74,6 @@ export async function initProcess({
   }
   if (!isCurrent()) return;
 
-  // If a POI collection doesn't carry a jsonform of its own, check if the parent indicator declares one
-  if (!updatedJsonform && isPoiAlive) {
-    const parentIndicatorId = enableCompare
-      ? compareIndicator.value
-      : indicator.value;
-    const store = useSTAcStore();
-    const parentLink = store.stac?.find(
-      (l) => useGetSubCodeId(l) === parentIndicatorId,
-    );
-    if (parentLink?.href) {
-      const parentUrl = toAbsolute(parentLink.href, store.stacEndpoint ?? "");
-      const parentStac = await axios
-        .get(parentUrl)
-        .then((resp) => resp.data)
-        .catch(() => null);
-      if (!isCurrent()) return;
-      if (parentStac?.["eodash:jsonform"]) {
-        updatedJsonform = await axios
-          .get(parentStac["eodash:jsonform"])
-          .then((resp) => resp.data)
-          .catch(() => null);
-        if (!isCurrent()) return;
-      }
-    }
-  }
-
   if (!updatedJsonform && isPoiAlive) {
     jsonformSchema.value = null;
     return;
@@ -136,54 +104,25 @@ export async function initProcess({
     targetStac,
     datetime.value,
   );
-  const targetBaseline = enableCompare
-    ? baselineCompareProcessDefaults
-    : baselineProcessDefaults;
-  const targetActive = enableCompare
-    ? activeCompareProcessFormValue
-    : activeProcessFormValue;
-  const targetRestored = enableCompare
-    ? restoredCompareProcessState
-    : restoredProcessState;
-
+  const { baseline, active, restored } = enableCompare
+    ? processFormState.compare
+    : processFormState.main;
   const isSameCollection =
     initializedCollections.get(jsonformSchema) === targetStac;
 
-  if (!isSameCollection || !targetBaseline.value) {
-    targetBaseline.value = extractSchemaDefaults(nextSchema);
+  if (!isSameCollection || !baseline.value) {
+    baseline.value = extractSchemaDefaults(nextSchema);
   }
 
-  // Apply active edits (if same collection remounting) or restored URL overrides onto a cloned schema
+  // Prefer edits on a rebuild of this collection; otherwise use the URL seed.
   const schemaWithOverrides = JSON.parse(JSON.stringify(nextSchema));
-  const overridesToApply =
-    isSameCollection &&
-    targetActive.value &&
-    Object.keys(targetActive.value).length > 0
-      ? targetActive.value
-      : targetRestored.value;
-
-  if (
-    overridesToApply &&
-    typeof overridesToApply === "object" &&
-    schemaWithOverrides.properties &&
-    typeof schemaWithOverrides.properties === "object"
-  ) {
-    /** @type {Record<string, any>} */
-    const appliedOverrides = {};
-    for (const [key, val] of Object.entries(overridesToApply)) {
-      if (key in schemaWithOverrides.properties) {
-        schemaWithOverrides.properties[key].default = JSON.parse(
-          JSON.stringify(val),
-        );
-        appliedOverrides[key] = JSON.parse(JSON.stringify(val));
-      }
-    }
-    if (!isSameCollection && Object.keys(appliedOverrides).length > 0) {
-      targetActive.value = {
-        ...(targetBaseline.value ?? {}),
-        ...appliedOverrides,
-      };
-    }
+  const overrides =
+    isSameCollection && active.value && Object.keys(active.value).length
+      ? active.value
+      : restored.value;
+  const applied = applyFormOverrides(schemaWithOverrides, overrides);
+  if (!isSameCollection && Object.keys(applied).length) {
+    active.value = { ...baseline.value, ...applied };
   }
 
   const selectionStripped = getDrawToolsProperties(schemaWithOverrides).some(

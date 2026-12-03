@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useEventBus } from "@vueuse/core";
+import TileLayer from "ol/layer/Tile";
 import EodashLayerControl from "^/EodashLayerControl.vue";
 import { mapCompareEl, mapEl } from "@/store/states";
 import { eodashCollections, eodashCompareCollections } from "@/store/stac";
@@ -309,14 +310,13 @@ describe("EodashLayerControl", () => {
       mapEl.value = /** @type {any} */ (mapStub());
       await mountControl({ initialState: withStac });
 
+      const layerId = "coll;:;item;:;asset;:;EPSG:3857";
       emitConfigChange({
-        layer: mockOlLayer({ id: "coll;:;item;:;asset;:;EPSG:3857" }),
+        layer: new TileLayer({ properties: { id: layerId } }),
         jsonformValue: { flood: 30 },
       });
 
-      expect(layerControlFormValue.value).toEqual({
-        "coll;:;item;:;asset;:;EPSG:3857": { flood: 30 },
-      });
+      expect(layerControlFormValue.value[layerId]).toEqual({ flood: 30 });
       expect(layerControlFormValueCompare.value).toEqual({});
     });
 
@@ -327,13 +327,14 @@ describe("EodashLayerControl", () => {
         initialState: { stac: { selectedCompareStac: { id: "cmp" } } },
       });
 
+      const layerId = "cmp;:;item;:;asset;:;EPSG:3857";
       emitConfigChange({
-        layer: mockOlLayer({ id: "cmp;:;item;:;asset;:;EPSG:3857" }),
+        layer: new TileLayer({ properties: { id: layerId } }),
         jsonformValue: { flood: 30 },
       });
 
-      expect(layerControlFormValueCompare.value).toEqual({
-        "cmp;:;item;:;asset;:;EPSG:3857": { flood: 30 },
+      expect(layerControlFormValueCompare.value[layerId]).toEqual({
+        flood: 30,
       });
       expect(layerControlFormValue.value).toEqual({});
     });
@@ -354,20 +355,14 @@ describe("EodashLayerControl", () => {
             : withStac,
         });
 
-        const firstId = "coll;:;item;:;first;:;EPSG:3857";
-        const secondId = "coll;:;item;:;second;:;EPSG:3857";
-        emitConfigChange({
-          layer: mockOlLayer({ id: firstId }),
-          jsonformValue: { flood: 10 },
-        });
-        emitConfigChange({
-          layer: mockOlLayer({ id: secondId }),
-          jsonformValue: { flood: 20 },
-        });
-        emitConfigChange({
-          layer: mockOlLayer({ id: firstId }),
-          jsonformValue: { flood: 30 },
-        });
+        const collectionId = isCompare ? "cmp" : "coll";
+        const firstId = `${collectionId};:;item;:;first;:;EPSG:3857`;
+        const secondId = `${collectionId};:;item;:;second;:;EPSG:3857`;
+        const firstLayer = new TileLayer({ properties: { id: firstId } });
+        const secondLayer = new TileLayer({ properties: { id: secondId } });
+        emitConfigChange({ layer: firstLayer, jsonformValue: { flood: 10 } });
+        emitConfigChange({ layer: secondLayer, jsonformValue: { flood: 20 } });
+        emitConfigChange({ layer: firstLayer, jsonformValue: { flood: 30 } });
 
         const target = isCompare
           ? layerControlFormValueCompare

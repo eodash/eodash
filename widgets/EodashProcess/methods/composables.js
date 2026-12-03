@@ -109,15 +109,27 @@ export const useInitProcess = ({
  * @param {import("vue").Ref<boolean>} autoExec
  * @param {import("vue").Ref<import("@eox/jsonform").EOxJSONForm | null>} jsonformEl
  * @param {import("vue").Ref<Record<string,any> | null>} jsonformSchema
- * @param {() => Promise<void>} startProcess
+ * @param {() => Promise<unknown>} startProcess
+ * @param {() => boolean} [canAutoExecute] Additional execution policy for the form.
  **/
 export function useAutoExec(
   autoExec,
   jsonformEl,
   jsonformSchema,
   startProcess,
+  canAutoExecute = () => true,
 ) {
-  const onJsonFormChange = useDebounceFn(() => startProcess(), 200);
+  const run = useDebounceFn((/** @type {EventTarget} */ el) => {
+    if (el === jsonformEl.value && autoExec.value && canAutoExecute()) {
+      return startProcess();
+    }
+  }, 200);
+  const schedule = (/** @type {EventTarget | null} */ el) => {
+    if (el === jsonformEl.value && el && canAutoExecute()) run(el);
+  };
+  const onJsonFormChange = (/** @type {Event} */ event) => {
+    schedule(event.currentTarget);
+  };
 
   watch(jsonformSchema, (updatedSchema) => {
     autoExec.value = updatedSchema?.options?.["execute"] || false;
@@ -136,14 +148,8 @@ export function useAutoExec(
         // remove listener before adding to avoid duplicates in case of element change
         el.removeEventListener("change", onJsonFormChange);
         el.addEventListener("change", onJsonFormChange);
-        if (el.editor?.ready) {
-          onJsonFormChange();
-        } else {
-          await nextTick();
-          if (el.editor?.ready) {
-            onJsonFormChange();
-          }
-        }
+        if (!el.editor?.ready) await nextTick();
+        if (el.editor?.ready) schedule(el);
       }
     },
     { immediate: true },

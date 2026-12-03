@@ -15,6 +15,8 @@ import {
   baselineLayerConfigDefaults,
   defaultBaseLayers,
   hasRestoredView,
+  layerControlFormValue,
+  layerControlFormValueCompare,
   layerTimeProperties,
   restoredCompareLayersState,
   restoredLayersState,
@@ -22,6 +24,7 @@ import {
 } from "@/utils/states";
 import {
   applyRestoredLayerProperties,
+  countCollectionLayers,
   findRestoredLayerEntry,
   getFlatLayers,
   resolveDefaultLayerDatetime,
@@ -73,8 +76,20 @@ const GROUPS = {
  * @param {import("@eox/map").EoxLayer[]} layers - New layers for the group
  * @param {import("@/types").LayersEventBusKeys} [event] - Event name to emit after assignment
  */
-export const assignGroupLayers = (map, id, layers, event) =>
-  assignLayers(map, patchGroupLayers(map?.layers ?? [], id, layers), event);
+export const assignGroupLayers = (map, id, layers, event) => {
+  const patched = patchGroupLayers(map?.layers ?? [], id, layers);
+  const group = patched.find((layer) => layer.properties?.id === id);
+  if (group?.type === "Group") {
+    const currentGroup = map?.getLayerById?.(id);
+    const restored =
+      map?.id === "compare"
+        ? restoredCompareLayersState.value
+        : restoredLayersState.value;
+    group.visible =
+      currentGroup?.getVisible?.() ?? restored?.[id]?.visible ?? true;
+  }
+  return assignLayers(map, patched, event);
+};
 
 /**
  * Builds and assigns all base, data, and overlay layers for a selected indicator.
@@ -234,31 +249,22 @@ async function applyRestoredPropertiesForMap(map, layers, readers = []) {
   const baselineConfig = isCompare
     ? baselineCompareLayerConfigDefaults.value
     : baselineLayerConfigDefaults.value;
+  const formValues = isCompare
+    ? layerControlFormValueCompare.value
+    : layerControlFormValue.value;
 
   /** @type {import("@eodash/stac").Projection[]} */
   const extraProjections = [];
 
   if (restored && readers.length) {
     const flatBefore = getFlatLayers(layers);
-    /** @type {Map<string, number>} */
-    const collectionCounts = new Map();
-    for (const l of flatBefore) {
-      const id = l?.properties?.id;
-      const prefix = getLayerCollectionPrefix(id);
-      if (
-        prefix &&
-        id?.includes(";:;") &&
-        !["baselayer", "overlay"].includes(l?.properties?.group)
-      ) {
-        collectionCounts.set(prefix, (collectionCounts.get(prefix) ?? 0) + 1);
-      }
-    }
+    const collectionCounts = countCollectionLayers(flatBefore);
 
     /** @type {Set<string>} */
     const updatedCollections = new Set();
     for (const layer of flatBefore) {
-      const id = layer?.properties?.id;
-      if (!id) continue;
+      if (!layer.properties?.id || layer.type === "Group") continue;
+      const id = layer.properties.id;
       const override = findRestoredLayerEntry(id, restored, collectionCounts);
       if (!override?.datetime || layer.properties?.layerDatetime?.sliceMap) {
         continue;
@@ -274,7 +280,6 @@ async function applyRestoredPropertiesForMap(map, layers, readers = []) {
 
       updatedCollections.add(prefix);
       if (defaultDt !== undefined) {
-        layer.properties = layer.properties || {};
         layer.properties.defaultDatetime = defaultDt;
       }
 
@@ -288,10 +293,10 @@ async function applyRestoredPropertiesForMap(map, layers, readers = []) {
         // Transfer defaultDatetime onto the replaced layers of this collection
         for (const nextLayer of getFlatLayers(rebuilt)) {
           if (
-            getLayerCollectionPrefix(nextLayer?.properties?.id) === prefix &&
+            nextLayer.properties &&
+            getLayerCollectionPrefix(nextLayer.properties.id) === prefix &&
             defaultDt !== undefined
           ) {
-            nextLayer.properties = nextLayer.properties || {};
             nextLayer.properties.defaultDatetime = defaultDt;
             nextLayer.properties.layerControlExpand = true;
             nextLayer.properties.layerControlToolsExpand = true;
@@ -302,7 +307,7 @@ async function applyRestoredPropertiesForMap(map, layers, readers = []) {
     }
   }
 
-  applyRestoredLayerProperties(layers, restored, baselineConfig);
+  applyRestoredLayerProperties(layers, restored, baselineConfig, formValues);
   return extraProjections;
 }
 
@@ -403,7 +408,8 @@ function patchGroupLayers(currentLayers, id, newLayers) {
 function layerGroup(id, layers) {
   return {
     type: "Group",
-    properties: { id, ...GROUPS[id]?.properties },
+    visible: true,
+    properties: { id, defaultVisible: true, ...GROUPS[id]?.properties },
     layers,
   };
 }

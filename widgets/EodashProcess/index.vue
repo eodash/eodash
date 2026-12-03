@@ -21,7 +21,7 @@
         (processResults.length && isProcessed && !isAsync) ||
         hasCustomProcessState
       "
-      class="eodash-process-actions d-flex justify-space-between align-center"
+      class="eodash-process-actions"
     >
       <div>
         <v-btn
@@ -34,22 +34,20 @@
           @click="resetProcessCustomization"
         />
       </div>
-      <div>
+      <div class="eodash-process-run-actions">
         <v-btn
           v-if="showExecBtn"
           :loading="loading"
-          style="margin-right: 8px"
           :append-icon="[mdiCogPlayOutline]"
           density="comfortable"
           size="small"
-          @click="startProcess"
+          @click="confirmAndStartProcess"
         >
           Execute
         </v-btn>
         <v-btn
           v-if="processResults.length && isProcessed && !isAsync"
           color="primary"
-          style="margin-right: 8px"
           :append-icon="[mdiDownloadCircleOutline]"
           size="small"
           density="comfortable"
@@ -67,7 +65,14 @@ import "@eox/drawtools";
 import "@eox/jsonform";
 import { useSTAcStore } from "@/store/stac";
 import { storeToRefs } from "pinia";
-import { computed, onUnmounted, ref, useTemplateRef, watch } from "vue";
+import {
+  computed,
+  onUnmounted,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from "vue";
 import ProcessList from "./ProcessList.vue";
 import EodashChart from "../EodashChart.vue";
 import { handleProcesses } from "./methods/handling";
@@ -83,18 +88,8 @@ import {
   areChartsSeparateLayout,
 } from "@/store/states";
 import { download, getDrawToolsProperties } from "./methods/utils";
-import {
-  compareJobs,
-  jobs,
-  activeProcessFormValue,
-  activeCompareProcessFormValue,
-  baselineProcessDefaults,
-  baselineCompareProcessDefaults,
-} from "./states";
-import {
-  restoredCompareProcessState,
-  restoredProcessState,
-} from "@/utils/states";
+import { compareJobs, jobs } from "./states";
+import { processFormState } from "@/utils/states";
 import {
   diffFormValues,
   extractSchemaDefaults,
@@ -120,6 +115,22 @@ const { enableCompare, vegaEmbedOptions } = defineProps({
   },
 });
 
+const { restored, active, baseline } = enableCompare
+  ? processFormState.compare
+  : processFormState.main;
+
+// A restored form can emit several synthetic changes (including from spatial
+// fields). Do not arm its auto-execution until the user explicitly runs it.
+const confirmedRestore = shallowRef(
+  /** @type {typeof restored.value} */ (null),
+);
+const needsConfirmation = computed(
+  () =>
+    restored.value &&
+    Object.keys(restored.value).length > 0 &&
+    confirmedRestore.value !== restored.value,
+);
+
 const isProcessed = ref(false);
 
 /** @type {import("vue").Ref<Record<string,any>|null>} */
@@ -140,38 +151,21 @@ watch(jsonformEl, (el) => {
     activeFormListenerCleanup = null;
   }
   if (el) {
-    const targetBaseline = enableCompare
-      ? baselineCompareProcessDefaults
-      : baselineProcessDefaults;
-    const targetActive = enableCompare
-      ? activeCompareProcessFormValue
-      : activeProcessFormValue;
-    const targetRestored = enableCompare
-      ? restoredCompareProcessState
-      : restoredProcessState;
-    const form = /** @type {{ value?: Record<string, any> } | null} */ (el);
-
-    if (!targetBaseline.value && jsonformSchema.value) {
-      targetBaseline.value = extractSchemaDefaults(jsonformSchema.value);
+    if (!baseline.value && jsonformSchema.value) {
+      baseline.value = extractSchemaDefaults(jsonformSchema.value);
     }
 
     const onFormChange = () => {
-      const current = form?.value || {};
-      const sanitized = sanitizeFormValue(current);
+      const sanitized = sanitizeFormValue(el.value || {});
       if (sanitized && typeof sanitized === "object") {
-        // Fill in any non-spatial baseline defaults not yet present in form.value
+        // Fill in any non-spatial baseline defaults not present in the schema.
         if (
-          !targetBaseline.value ||
-          Object.keys(targetBaseline.value).length === 0
+          (!baseline.value || Object.keys(baseline.value).length === 0) &&
+          (!restored.value || Object.keys(restored.value).length === 0)
         ) {
-          if (
-            !targetRestored.value ||
-            Object.keys(targetRestored.value).length === 0
-          ) {
-            targetBaseline.value = { ...sanitized };
-          }
+          baseline.value = { ...sanitized };
         }
-        targetActive.value = { ...sanitized };
+        active.value = { ...sanitized };
       }
     };
 
@@ -277,7 +271,10 @@ const isPolling = ref(false);
 const processResults = ref([]);
 
 const showExecBtn = computed(
-  () => !autoExec.value && !!jsonformSchema.value && !!jsonformEl.value,
+  () =>
+    (!autoExec.value || needsConfirmation.value) &&
+    !!jsonformSchema.value &&
+    !!jsonformEl.value,
 );
 const { selectedStac, selectedCompareStac } = storeToRefs(useSTAcStore());
 const currentSelectedStac = enableCompare ? selectedCompareStac : selectedStac;
@@ -340,12 +337,13 @@ const startProcess = async () => {
     isProcessed.value = false;
     const usedChartSpec = enableCompare ? compareChartSpec : chartSpec;
     usedChartSpec.value = null;
-    return;
+    return false;
   }
-  const errors = jsonformEl.value?.editor.validate();
-  if (errors?.length) {
+  const errors = jsonformEl.value?.editor?.validate();
+  if (!errors) return false;
+  if (errors.length) {
     console.warn("[eodash] Form validation failed", errors);
-    return;
+    return false;
   }
 
   processResults.value = [];
@@ -363,50 +361,42 @@ const startProcess = async () => {
 
   isProcessed.value = true;
   if (isAsync.value) updateJobsStatus(currentJobs, currentIndicator.value);
+  return true;
 };
 
-const hasCustomProcessState = computed(() => {
-  const targetRestored = enableCompare
-    ? restoredCompareProcessState.value
-    : restoredProcessState.value;
-  if (targetRestored && Object.keys(targetRestored).length) return true;
-
-  const targetActive = enableCompare
-    ? activeCompareProcessFormValue.value
-    : activeProcessFormValue.value;
-  const targetBaseline = enableCompare
-    ? baselineCompareProcessDefaults.value
-    : baselineProcessDefaults.value;
-
-  if (targetActive && Object.keys(targetActive).length) {
-    const delta = diffFormValues(targetActive, targetBaseline || {});
-    return Object.keys(delta).length > 0;
+const confirmAndStartProcess = async () => {
+  const requestedRestore = restored.value;
+  const started = await startProcess();
+  if (started && restored.value === requestedRestore) {
+    confirmedRestore.value = requestedRestore;
   }
-  return false;
-});
+};
+
+const hasCustomProcessState = computed(
+  () =>
+    (restored.value && Object.keys(restored.value).length > 0) ||
+    Object.keys(diffFormValues(active.value, baseline.value)).length > 0,
+);
 
 const resetProcessCustomization = () => {
-  const targetRestored = enableCompare
-    ? restoredCompareProcessState
-    : restoredProcessState;
-  const targetActive = enableCompare
-    ? activeCompareProcessFormValue
-    : activeProcessFormValue;
-  const targetBaseline = enableCompare
-    ? baselineCompareProcessDefaults
-    : baselineProcessDefaults;
+  restored.value = null;
+  active.value = null;
+  confirmedRestore.value = null;
 
-  targetRestored.value = null;
-  targetActive.value = null;
-
-  if (jsonformEl.value?.editor && targetBaseline.value) {
+  if (jsonformEl.value?.editor && baseline.value) {
     jsonformEl.value.editor.setValue(
-      JSON.parse(JSON.stringify(targetBaseline.value)),
+      JSON.parse(JSON.stringify(baseline.value)),
     );
   }
 };
 
-useAutoExec(autoExec, jsonformEl, jsonformSchema, startProcess);
+useAutoExec(
+  autoExec,
+  jsonformEl,
+  jsonformSchema,
+  startProcess,
+  () => !needsConfirmation.value,
+);
 
 onUnmounted(() => {
   if (activeFormListenerCleanup) {
@@ -456,10 +446,19 @@ eox-jsonform {
 }
 
 .eodash-process-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   text-align: right;
   padding: 4px 12px;
   flex-shrink: 0;
   border-top: 1px solid rgba(0, 0, 0, 0.1);
   background: inherit;
+}
+
+.eodash-process-run-actions {
+  display: flex;
+  gap: 8px;
+  margin-right: 8px;
 }
 </style>

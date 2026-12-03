@@ -21,14 +21,10 @@ import log from "loglevel";
 import { eodashKey, eoxLayersKey } from "@/utils/keys";
 import { useEventBus, useMutationObserver } from "@vueuse/core";
 import {
-  activeCompareProcessFormValue,
   activeCompareSelectionOwner,
   activeMainSelectionOwner,
-  activeProcessFormValue,
   baselineCompareLayerConfigDefaults,
-  baselineCompareProcessDefaults,
   baselineLayerConfigDefaults,
-  baselineProcessDefaults,
   clearSideCustomizations,
   hasRestoredView,
   isFirstLoad,
@@ -36,10 +32,9 @@ import {
   layerControlFormValueCompare,
   layerStateChangeTrigger,
   layerStateChangeTriggerCompare,
+  processFormState,
   restoredCompareLayersState,
-  restoredCompareProcessState,
   restoredLayersState,
-  restoredProcessState,
 } from "@/utils/states";
 import { setCollectionsPalette } from "@/utils";
 import { resolvePoiCollectionUrl } from "@/eodashSTAC/poi";
@@ -218,10 +213,12 @@ export const useURLSearchParametersSync = () => {
       restoredCompareLayersState.value = searchParams.has("comparelayers")
         ? decodeParam(searchParams.get("comparelayers"))
         : null;
-      restoredProcessState.value = searchParams.has("process")
+      processFormState.main.restored.value = searchParams.has("process")
         ? decodeParam(searchParams.get("process"))
         : null;
-      restoredCompareProcessState.value = searchParams.has("compareprocess")
+      processFormState.compare.restored.value = searchParams.has(
+        "compareprocess",
+      )
         ? decodeParam(searchParams.get("compareprocess"))
         : null;
 
@@ -358,8 +355,8 @@ export const useURLSearchParametersSync = () => {
         selectedItem,
         layerStateChangeTrigger,
         layerStateChangeTriggerCompare,
-        activeProcessFormValue,
-        activeCompareProcessFormValue,
+        processFormState.main.active,
+        processFormState.compare.active,
       ],
       ([
         updatedIndicator,
@@ -506,9 +503,9 @@ export const useURLSearchParametersSync = () => {
               updatedProcessForm !== null
                 ? diffFormValues(
                     updatedProcessForm,
-                    baselineProcessDefaults.value || {},
+                    processFormState.main.baseline.value,
                   )
-                : restoredProcessState.value;
+                : processFormState.main.restored.value;
             syncEncodedParam("process", mainProcessDelta);
           } else {
             syncEncodedParam("process", null, false);
@@ -519,9 +516,9 @@ export const useURLSearchParametersSync = () => {
               updatedCompareProcessForm !== null
                 ? diffFormValues(
                     updatedCompareProcessForm,
-                    baselineCompareProcessDefaults.value || {},
+                    processFormState.compare.baseline.value,
                   )
-                : restoredCompareProcessState.value;
+                : processFormState.compare.restored.value;
             syncEncodedParam("compareprocess", compareProcessDelta);
           } else {
             syncEncodedParam("compareprocess", null, false);

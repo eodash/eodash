@@ -53,6 +53,10 @@ export function computeMapLayersDelta(
     if (currentVisible !== undefined && currentVisible !== defaultVisible) {
       layerEntry.visible = currentVisible;
     }
+    if (layerDef.type === "Group") {
+      if (layerEntry.visible !== undefined) delta[shortKey] = layerEntry;
+      continue;
+    }
 
     // 2. Opacity: compare with recorded defaultOpacity or resolved default
     const opacity = olLayer?.getOpacity?.() ?? layerDef.opacity;
@@ -83,10 +87,14 @@ export function computeMapLayersDelta(
     const rawConfig = layerFormValues[id] || layerFormValues[shortKey];
     const baseConfig = baselineDefaults[id] || baselineDefaults[shortKey] || {};
 
-    if (rawConfig && Object.keys(rawConfig).length > 0) {
+    const schema = layerDef.properties?.layerConfig?.schema;
+    if (
+      schema?.options?.persist_state !== false &&
+      rawConfig &&
+      Object.keys(rawConfig).length > 0
+    ) {
       // Exclude template-derived properties defined on the schema (e.g. rescale from vminmax)
-      const schemaProps =
-        layerDef.properties?.layerConfig?.schema?.properties || {};
+      const schemaProps = schema?.properties ?? {};
       const configVal = { ...rawConfig };
       const cleanBase = { ...baseConfig };
       for (const [key, propDef] of Object.entries(schemaProps)) {

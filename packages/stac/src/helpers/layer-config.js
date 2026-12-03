@@ -238,6 +238,40 @@ function restorePersistedSchema(schema, state, type) {
 }
 
 /**
+ * Seeds one built layer's editor and source without changing the reader cache.
+ * @param {import("@eox/map").EoxLayer} layer
+ * @param {Record<string, unknown>} values
+ * @returns {boolean} Whether the layer accepted the values
+ */
+export function restoreLayerConfigValue(layer, values) {
+  /** @type {(import("../types").EodashLayerConfig & {style?: import("../types").EodashStyleJson}) | undefined} */
+  const layerConfig = layer.properties?.layerConfig;
+  if (!layerConfig || layerConfig.schema?.options?.persist_state === false) {
+    return false;
+  }
+  const { schema, type } = layerConfig;
+  const state = { [type]: values };
+  layerConfig.schema = restorePersistedSchema(schema, state, type);
+  applyRasterFormValue(state, layer);
+
+  const style = "style" in layer ? layer.style : undefined;
+  if (style && typeof style === "object" && "variables" in style) {
+    style.variables = applyStyleVariables(state, style.variables, schema) ?? {};
+  }
+  if (layerConfig.style?.variables) {
+    layerConfig.style = {
+      ...layerConfig.style,
+      variables: applyStyleVariables(
+        state,
+        layerConfig.style.variables,
+        schema,
+      ),
+    };
+  }
+  return true;
+}
+
+/**
  * Evaluates template properties defined on a schema (using mustache) against current form values.
  *
  * @param {Record<string, any>} schema
@@ -279,7 +313,9 @@ function evaluateTemplateProperties(schema, values) {
  */
 function applyStyleVariables(state, variables, schema) {
   const cached = getCachedConfig(state, "style");
-  if (!cached || !variables) return variables;
+  if (!cached || !variables || schema?.options?.persist_state === false) {
+    return variables;
+  }
   const rawValues = schema
     ? evaluateTemplateProperties(schema, cached)
     : cached;
@@ -304,6 +340,10 @@ function applyRasterFormValue(state, layer) {
 
   const type = layerConfig.type;
   if (type !== "style" && type !== "tileUrl") return;
+  const cached =
+    layerConfig.schema?.options?.persist_state === false
+      ? undefined
+      : getCachedConfig(state, type);
 
   const source = layer.source;
   if (!source) return;
@@ -316,10 +356,7 @@ function applyRasterFormValue(state, layer) {
       typeof source.url === "string" &&
       !source.url.startsWith("data:")
     ) {
-      const rawValue = getCachedConfig(state, type);
-      const value = rawValue
-        ? evaluateTemplateProperties(schema, rawValue)
-        : rawValue;
+      const value = cached && evaluateTemplateProperties(schema, cached);
       /** @type {Record<string, any>} */
       const queryParamsToInject = {};
 
@@ -340,11 +377,10 @@ function applyRasterFormValue(state, layer) {
 
   // 2. Original raster tileUrl logic
   if (type === "tileUrl") {
-    const rawValue = getCachedConfig(state, "tileUrl");
-    if (!rawValue || !Object.keys(rawValue).length) return;
+    if (!cached || !Object.keys(cached).length) return;
     const value = layerConfig.schema
-      ? evaluateTemplateProperties(layerConfig.schema, rawValue)
-      : rawValue;
+      ? evaluateTemplateProperties(layerConfig.schema, cached)
+      : cached;
     if (source.params) {
       Object.assign(source.params, flattenFormValues(value));
       return;

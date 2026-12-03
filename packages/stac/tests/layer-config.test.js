@@ -34,6 +34,30 @@ describe("layer-config helpers", () => {
   });
 });
 
+test("does not apply values cached for a previous item to an opt-out form", () => {
+  const { extractLayerConfig, applyRasterFormValue, persistLayerConfig } =
+    createLayerConfigHelpers();
+  const properties = { gain: { type: "number", default: 1 } };
+  const configurable = extractLayerConfig({}, { jsonform: { properties } });
+  persistLayerConfig(configurable.layerConfig, { gain: 2 });
+
+  const { layerConfig } = extractLayerConfig(
+    {},
+    {
+      jsonform: { properties, options: { persist_state: false } },
+    },
+  );
+  const layer = {
+    type: "Tile",
+    source: { url: "https://tiles.example/{z}/{x}/{y}?gain=1" },
+    properties: { layerConfig },
+  };
+  applyRasterFormValue(layer);
+
+  expect(layerConfig?.schema.properties.gain.default).toBe(1);
+  expect(layer.source.url).toContain("?gain=1");
+});
+
 describe("the open branch of a persisted raster form", () => {
   const branch = (
     /** @type {string} */ title,

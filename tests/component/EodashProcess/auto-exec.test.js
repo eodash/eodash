@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import EodashProcess from "^/EodashProcess/index.vue";
+import { processFormState } from "@/utils/states";
 import { mountComponent } from "../../support/mount";
 
 // useAutoExec/useInitProcess stay real (they own the option -> button/auto-run
@@ -111,6 +112,43 @@ describe("EodashProcess auto-exec option", () => {
       { interval: 400, timeout: 5000 },
     );
   });
+
+  test.each([false, true])(
+    "waits for explicit execution after URL restoration (compare=%s)",
+    async (enableCompare) => {
+      const state = enableCompare
+        ? processFormState.compare
+        : processFormState.main;
+      state.restored.value = { aoi: ["feature"] };
+      spies.state.schema = SCHEMA_AUTO;
+      try {
+        await mountComponent(EodashProcess, { props: { enableCompare } });
+        await expect.poll(() => execButton()).toBeTruthy();
+        primeForm();
+
+        // The form emits changes both while starting and when a spatial field
+        // finishes loading its restored value. Neither should start a process.
+        jsonformEl()?.dispatchEvent(new Event("change"));
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        jsonformEl()?.dispatchEvent(new Event("change"));
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(spies.handleProcesses).not.toHaveBeenCalled();
+
+        execButton()?.click();
+        await expect.poll(() => execButton()).toBeFalsy();
+        expect(spies.handleProcesses).toHaveBeenCalledTimes(1);
+
+        jsonformEl()?.dispatchEvent(new Event("change"));
+        await expect
+          .poll(() => spies.handleProcesses.mock.calls.length)
+          .toBe(2);
+      } finally {
+        state.restored.value = null;
+        state.active.value = null;
+        state.baseline.value = null;
+      }
+    },
+  );
 
   test("does not run startProcess when a string drawtools property is empty", async () => {
     spies.state.schema = {
