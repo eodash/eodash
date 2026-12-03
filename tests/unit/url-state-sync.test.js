@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { createApp, nextTick } from "vue";
 import { createPinia } from "pinia";
 import { useURLSearchParametersSync } from "@/composables";
-import { compareIndicator, comparePoi } from "@/store/states";
+import { compareIndicator, comparePoi, datetime } from "@/store/states";
 
 /** @type {import("vue").App | undefined} */
 let app;
@@ -33,6 +33,20 @@ afterEach(() => {
   compareIndicator.value = "";
   comparePoi.value = "";
   history.replaceState(null, "", originalUrl);
+});
+
+test("removes datetime from the URL when the stored date is cleared", async () => {
+  datetime.value = "2020-01-01T00:00:00.000Z";
+  await nextTick();
+  expect(new URLSearchParams(window.location.search).get("datetime")).toBe(
+    "2020-01-01",
+  );
+
+  datetime.value = "";
+  await nextTick();
+  expect(new URLSearchParams(window.location.search).has("datetime")).toBe(
+    false,
+  );
 });
 
 describe("compare state URL serialization", () => {

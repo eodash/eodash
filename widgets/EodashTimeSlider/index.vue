@@ -11,6 +11,7 @@
     .animate="animate"
     .initDate="initDate"
     @select="onSelect"
+    @eox:activity="onChildActivity"
   >
     <div class="d-flex g-10 align-center">
       <eox-timecontrol-date class="flex-grow-1"></eox-timecontrol-date>
@@ -46,6 +47,14 @@ import { storeToRefs } from "pinia";
 import { useSTAcStore } from "@/store/stac";
 import { createAnimationLayers } from "./methods";
 import { setDatetime } from "@/store/actions";
+import { useEodashActivity } from "@/composables/useActivity";
+import { filterTimeControlActivity } from "@/composables/useSelectionActivity";
+
+const emitActivity = useEodashActivity();
+
+/** @param {CustomEvent<{element?: string; action?: string}>} event */
+const onChildActivity = (event) =>
+  filterTimeControlActivity(event, ["select:slider", "select:timeline"]);
 import {
   useInitMosaic,
   useScheduleMosaicUpdate,
@@ -134,17 +143,24 @@ useInitMosaic(
   mosaicIndicators,
 );
 
+/** @param {Date | string} value */
+const toIso = (value) =>
+  value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+
 /**
  * Handles the selection event from the time control component.
  * It finds the closest item to the "from" selected date
  * and updates the global datetime state with that item's original date.
  *
- * @param {CustomEvent<import("./types").TimelineSelectionEventDetail>} e
+ * @param {CustomEvent<import("./types").TimelineSelectionEventDetail> & {isUser?: boolean}} e
  */
 const onSelect = async (e) => {
   const { selectedItems, date } = e.detail;
+  const previousRange = selectedRange.value.map(toIso);
+  /** @type {[string, string]} */
+  const normalizedRange = [toIso(date[0]), toIso(date[1])];
   // Update the selected range with the new dates
-  selectedRange.value = date;
+  selectedRange.value = normalizedRange;
 
   // if mosaic is enabled, we don't need to find the closest item,
   // we just update the mosaic layer with the new time range and filters
@@ -154,6 +170,23 @@ const onSelect = async (e) => {
       selectedRange.value,
       currentFilters.value,
     );
+    if (
+      e.isUser === true &&
+      (normalizedRange.length !== previousRange.length ||
+        normalizedRange.some((value, i) => value !== previousRange[i]))
+    ) {
+      emitActivity(
+        "mosaic-range-change",
+        {
+          source: "time-slider",
+          range: [...normalizedRange],
+          previousRange,
+          filters: currentFilters.value,
+          collectionId: selectedStac.value?.id,
+        },
+        e,
+      );
+    }
     return;
   }
 
@@ -175,7 +208,22 @@ const onSelect = async (e) => {
   if (!closestItem) {
     return;
   }
-  await setDatetime(closestItem.originalDate);
+  const previousDatetime = datetime.value;
+  const selectedDatetime = closestItem.originalDate;
+  await setDatetime(selectedDatetime);
+  if (e.isUser === true && selectedDatetime !== previousDatetime) {
+    emitActivity(
+      "date-change",
+      {
+        source: "time-slider",
+        datetime: selectedDatetime,
+        previousDatetime,
+        collectionId: selectedStac.value?.id,
+        itemId: closestItem.itemId,
+      },
+      e,
+    );
+  }
 };
 
 /**

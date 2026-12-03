@@ -1,27 +1,28 @@
 <template>
   <div id="eodash-layout-switcher" ref="rootRef">
     <v-tooltip v-if="!mobile" :text="`Switch to ${target} mode`">
-      <template #activator="{ props }">
+      <template #activator="{ props: activatorProps }">
         <v-icon
-          v-bind="props"
+          v-bind="activatorProps"
           :icon="[icon]"
-          @click="activeTemplate = target"
+          @click="switchTemplate"
         ></v-icon>
       </template>
     </v-tooltip>
-    <v-icon v-else :icon="[icon]" @click="activeTemplate = target"></v-icon>
+    <v-icon v-else :icon="[icon]" @click="switchTemplate"></v-icon>
   </div>
 </template>
 
 <script setup>
 import { activeTemplate } from "@/store/states";
+import { useEodashActivity } from "@/composables/useActivity";
 import { mdiViewDashboard } from "@mdi/js";
 import { useTransparentPanel } from "@/composables";
 import { ref } from "vue";
 import { useDisplay } from "vuetify";
 
 const { mobile } = useDisplay();
-defineProps({
+const props = defineProps({
   target: {
     type: String,
     default: "expert",
@@ -32,6 +33,19 @@ defineProps({
     default: mdiViewDashboard,
   },
 });
+
+const emitActivity = useEodashActivity();
+/** @param {MouseEvent} event */
+const switchTemplate = (event) => {
+  const previousTemplate = activeTemplate.value;
+  if (previousTemplate === props.target) return;
+  activeTemplate.value = props.target;
+  emitActivity(
+    "template-change",
+    { template: props.target, previousTemplate },
+    event,
+  );
+};
 
 /** @type {import("vue").Ref<HTMLDivElement|null>} */
 const rootRef = ref(null);
