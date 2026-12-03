@@ -60,10 +60,12 @@ describe("parquet-mirrored selection", () => {
       // In-page like `pick`: this runs in the reset, and an awaited CDP round
       // trip there unclamps the poll the timed window depends on.
       const openPicker = async () => {
-        page
-          .getByRole("button", { name: "Select indicator" })
-          .element()
-          .click();
+        if (!document.querySelector("eox-itemfilter")) {
+          page
+            .getByRole("button", { name: "Select indicator" })
+            .element()
+            .click();
+        }
         await waitUntil(
           () => Boolean(document.querySelector("eox-itemfilter")),
           "the indicator picker never opened",

@@ -8,6 +8,7 @@
       .controlValues="controlValues"
       .initDate="!!datetime ? [datetime] : null"
       @select="onSelect"
+      @eox:activity="onChildActivity"
     >
       <div class="d-flex flex-column-reverse">
         <div class="d-flex flex-row align-center justify-center pb-1">
@@ -19,7 +20,7 @@
             size="small"
             variant="text"
             color="primary"
-            @click="jumpDate(true)"
+            @click="jumpDate(true, $event)"
           >
             <v-icon :icon="[mdiPageFirst]" />
           </v-btn>
@@ -39,7 +40,7 @@
             size="small"
             variant="text"
             color="primary"
-            @click="jumpDate(false)"
+            @click="jumpDate(false, $event)"
           >
             <v-icon :icon="[mdiPageLast]" />
           </v-btn>
@@ -76,6 +77,13 @@ import { setDatetime } from "@/store/actions";
 import log from "loglevel";
 import { useTransparentPanel } from "@/composables";
 import { storeToRefs } from "pinia";
+import { useEodashActivity } from "@/composables/useActivity";
+import { filterTimeControlActivity } from "@/composables/useSelectionActivity";
+
+const emitActivity = useEodashActivity();
+
+/** @param {CustomEvent<{element?: string; action?: string}>} event */
+const onChildActivity = (event) => filterTimeControlActivity(event);
 
 const props = defineProps({
   /**
@@ -175,19 +183,33 @@ let calendarDay = "";
 const utcDay = (date) =>
   isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
 
-/** @param {CustomEvent<{date: [Date, Date]}>} e */
+/** @param {CustomEvent<{date: [Date, Date]}> & {isUser?: boolean}} e */
 const onSelect = async (e) => {
   const [selected] = e.detail.date;
-  if (!datetime.value) {
-    return;
-  }
+  if (!selected || isNaN(selected.getTime())) return;
   calendarDay = utcDay(selected);
 
-  if (selected.getTime() === new Date(datetime.value).getTime()) {
+  if (
+    datetime.value &&
+    selected.getTime() === new Date(datetime.value).getTime()
+  ) {
     return;
   }
+  const previousDatetime = datetime.value || null;
+  const selectedDatetime = selected.toISOString();
   currentDate.value = selected.getTime();
-  await setDatetime(datetime.value);
+  await setDatetime(selectedDatetime);
+  if (e.isUser === true) {
+    emitActivity(
+      "date-change",
+      {
+        source: "date-picker",
+        datetime: selectedDatetime,
+        previousDatetime,
+      },
+      e,
+    );
+  }
 };
 
 watch(datetime, (iso) => {
@@ -371,8 +393,9 @@ const hideCalendar = (e) => {
 
 /**
  * @param {boolean} reverse
+ * @param {MouseEvent} originalEvent
  */
-async function jumpDate(reverse) {
+async function jumpDate(reverse, originalEvent) {
   // TODO: we need to handle time ranges and other options here
   const times = controlValues.value.flatMap((coll) =>
     coll.timeControlValues.map(({ date }) => new Date(date).getTime()),
@@ -386,8 +409,20 @@ async function jumpDate(reverse) {
   if (target === currentDate.value) {
     return;
   }
+  const previousDatetime = datetime.value;
+  const selectedDatetime = new Date(target).toISOString();
   currentDate.value = target;
-  await setDatetime(datetime.value);
+  await setDatetime(selectedDatetime);
+  emitActivity(
+    "date-change",
+    {
+      source: "date-picker",
+      datetime: selectedDatetime,
+      previousDatetime,
+      selection: reverse ? "oldest" : "newest",
+    },
+    originalEvent,
+  );
 }
 
 useTransparentPanel(rootEl);

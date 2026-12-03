@@ -1,5 +1,5 @@
 <template>
-  <span>
+  <span ref="hostEl">
     <v-dialog
       v-bind="config"
       v-model="dialog"
@@ -13,36 +13,53 @@
         elevation="8"
         class="popup-sheet d-flex flex-column position-relative overflow-hidden fill-height"
       >
-        <v-btn
-          v-if="closable"
-          icon
-          size="small"
-          variant="tonal"
-          class="popup-close-btn"
-          aria-label="Close"
-          @click="dialog = false"
-        >
-          <v-icon :icon="[mdiClose]" />
-        </v-btn>
-        <div class="popup-body flex-grow-1 overflow-y-auto">
-          <component
-            :is="definedWidget.component"
-            v-if="widget"
-            :key="definedWidget.id"
-            v-bind="definedWidget.props"
-          />
-          <slot v-if="$slots.default" />
+        <div @eox:activity.stop="forwardActivity">
+          <v-btn
+            v-if="closable"
+            icon
+            size="small"
+            variant="tonal"
+            class="popup-close-btn"
+            aria-label="Close"
+            @click="dialog = false"
+          >
+            <v-icon :icon="[mdiClose]" />
+          </v-btn>
+          <div class="popup-body flex-grow-1 overflow-y-auto">
+            <component
+              :is="definedWidget.component"
+              v-if="widget"
+              :key="definedWidget.id"
+              v-bind="definedWidget.props"
+            />
+            <span v-if="$slots.default">
+              <slot />
+            </span>
+          </div>
         </div>
       </v-sheet>
     </v-dialog>
   </span>
 </template>
 <script setup>
-import { computed } from "vue";
+import { computed, useTemplateRef } from "vue";
 import { mdiClose } from "@mdi/js";
 import { useDefineWidgets } from "@/composables/DefineWidgets";
 
 const dialog = defineModel({ type: Boolean, required: true, default: false });
+const hostEl = useTemplateRef("hostEl");
+
+/** @param {Event} event */
+const forwardActivity = (event) => {
+  const detail = /** @type {CustomEvent} */ (event).detail;
+  hostEl.value?.dispatchEvent(
+    new CustomEvent("eox:activity", {
+      detail,
+      bubbles: true,
+      composed: true,
+    }),
+  );
+};
 
 const props = defineProps({
   widget: {

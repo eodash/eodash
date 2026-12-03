@@ -47,9 +47,6 @@ describe("expert template - compare mode", () => {
   });
 
   test("selecting a main indicator reveals the compare button", async () => {
-    await userEvent.click(
-      page.getByRole("button", { name: "Select indicator" }),
-    );
     await expect
       .poll(() => document.querySelector("eox-itemfilter"), {
         timeout: TIMEOUT,

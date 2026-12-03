@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { mdiViewDashboard } from "@mdi/js";
 import EodashTools from "^/EodashTools.vue";
+import { hasAutoOpened } from "@/utils/states";
+import { indicator } from "@/store/states";
 import { mountComponent } from "../support/mount";
 
 vi.mock("^/EodashItemFilter.vue", () => ({
@@ -26,11 +28,23 @@ const iconPaths = () =>
   );
 
 describe("EodashTools", () => {
+  let originalUrl = "";
+
   // v-dialog teleports its content to `body > .v-overlay-container`
   beforeEach(() => {
+    originalUrl = window.location.href;
+    history.replaceState(null, "", window.location.pathname);
+    hasAutoOpened.value = false;
+    indicator.value = "";
     document
       .querySelectorAll("body > .v-overlay-container")
       .forEach((el) => el.remove());
+  });
+
+  afterEach(() => {
+    hasAutoOpened.value = false;
+    indicator.value = "";
+    history.replaceState(null, "", originalUrl);
   });
 
   test("renders the indicators button and the layout switcher by default", async () => {
@@ -63,7 +77,9 @@ describe("EodashTools", () => {
   });
 
   test("opens the item filter when the indicators button is clicked", async () => {
-    const { screen } = await mountComponent(EodashTools);
+    const { screen } = await mountComponent(EodashTools, {
+      props: { autoOpenModal: false },
+    });
 
     await screen.getByText("Select indicator").click();
 
@@ -71,7 +87,9 @@ describe("EodashTools", () => {
   });
 
   test("closes the dialog once an item is selected in the filter", async () => {
-    const { screen } = await mountComponent(EodashTools);
+    const { screen } = await mountComponent(EodashTools, {
+      props: { autoOpenModal: false },
+    });
     await screen.getByText("Select indicator").click();
 
     const chooseItem = screen.getByText("choose item");
@@ -84,7 +102,10 @@ describe("EodashTools", () => {
 
   test("forwards itemFilterConfig to the embedded filter", async () => {
     const { screen } = await mountComponent(EodashTools, {
-      props: { itemFilterConfig: { filtersTitle: "Datasets" } },
+      props: {
+        autoOpenModal: false,
+        itemFilterConfig: { filtersTitle: "Datasets" },
+      },
     });
 
     await screen.getByText("Select indicator").click();
@@ -112,5 +133,101 @@ describe("EodashTools", () => {
     );
     const rect = overlayContent.getBoundingClientRect();
     expect(rect.height).toBeCloseTo(window.innerHeight * 0.9, -1);
+  });
+
+  test("auto-opens on fresh startup when no indicator is selected", async () => {
+    const { screen } = await mountComponent(EodashTools);
+
+    await expect.element(screen.getByText("choose item")).toBeVisible();
+    expect(hasAutoOpened.value).toBe(true);
+  });
+
+  test("does not auto-open when autoOpenModal is false", async () => {
+    const { screen } = await mountComponent(EodashTools, {
+      props: { autoOpenModal: false },
+    });
+
+    await expect
+      .element(screen.getByText("choose item"))
+      .not.toBeInTheDocument();
+  });
+
+  test("does not auto-open when ?indicator is in the URL", async () => {
+    history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}?indicator=N1_NO2_monthly`,
+    );
+    const { screen } = await mountComponent(EodashTools);
+
+    await expect
+      .element(screen.getByText("choose item"))
+      .not.toBeInTheDocument();
+  });
+
+  test("does not auto-open when ?poi is in the URL", async () => {
+    history.replaceState(null, "", `${window.location.pathname}?poi=AT1`);
+    const { screen } = await mountComponent(EodashTools);
+
+    await expect
+      .element(screen.getByText("choose item"))
+      .not.toBeInTheDocument();
+  });
+
+  test("does not auto-open when an indicator is already selected in state or store", async () => {
+    indicator.value = "N1_NO2_monthly";
+    const { screen } = await mountComponent(EodashTools);
+    await expect
+      .element(screen.getByText("choose item"))
+      .not.toBeInTheDocument();
+
+    hasAutoOpened.value = false;
+    indicator.value = "";
+    const { screen: screenWithStore } = await mountComponent(EodashTools, {
+      initialState: { stac: { selectedStac: { id: "N1_NO2_monthly" } } },
+    });
+    await expect
+      .element(screenWithStore.getByText("choose item"))
+      .not.toBeInTheDocument();
+  });
+
+  test("does not auto-open for compare EodashTools (enableCompare: true)", async () => {
+    const { screen } = await mountComponent(EodashTools, {
+      props: { itemFilterConfig: { enableCompare: true } },
+    });
+
+    await expect
+      .element(screen.getByText("choose item"))
+      .not.toBeInTheDocument();
+  });
+
+  test("does not auto-open when showIndicatorsBtn is false", async () => {
+    const { screen } = await mountComponent(EodashTools, {
+      props: { showIndicatorsBtn: false },
+    });
+
+    await expect
+      .element(screen.getByText("choose item"))
+      .not.toBeInTheDocument();
+  });
+
+  test("does not re-open on template switch after closing/selecting", async () => {
+    const { screen } = await mountComponent(EodashTools);
+    const chooseItem = screen.getByText("choose item");
+    await expect.element(chooseItem).toBeVisible();
+
+    await chooseItem.click();
+    await expect.element(chooseItem).not.toBeVisible();
+
+    // Clear the first mount's teleported overlay before simulating template switch
+    document
+      .querySelectorAll("body > .v-overlay-container")
+      .forEach((el) => el.remove());
+
+    // Simulate switching templates: a new EodashTools instance mounts in the same session
+    const { screen: switchedScreen } = await mountComponent(EodashTools);
+    await expect
+      .element(switchedScreen.getByText("choose item"))
+      .not.toBeInTheDocument();
   });
 });

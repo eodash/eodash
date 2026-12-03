@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 import { useSTAcStore } from "@/store/stac";
+import { hasAutoOpened } from "@/utils/states";
 import { pinia } from "@/plugins";
 import { axios } from "@/plugins/axios";
 import { getBaseConfig } from "../../templates/baseConfig";
@@ -98,6 +99,7 @@ export async function bootTemplate({
   initialUrl,
   over = {},
 }) {
+  hasAutoOpened.value = false;
   const store = useSTAcStore(pinia);
   pinBasemapsInStac();
   const app = mountApp({

@@ -12,6 +12,7 @@
       toolsAsList="true"
       @datetime:updated="debouncedHandleDateTime"
       @layerConfig:change="onLayerConfigChange"
+      @eox:activity="onChildActivity"
     >
       <span
         slot="layerstitle"
@@ -30,7 +31,7 @@
 <script setup>
 import "color-legend-element";
 import "@eox/timecontrol";
-import { computed } from "vue";
+import { computed, onBeforeUnmount } from "vue";
 import { mapEl, mapCompareEl } from "@/store/states";
 import { assignLayers } from "@/store/actions";
 import { registerProjections } from "@/eodashSTAC/projection";
@@ -47,6 +48,29 @@ import { useSTAcStore } from "@/store/stac";
 import { bandsEditorInterface } from "@/utils/bands-editor";
 import EodashLayoutSwitcher from "^/EodashLayoutSwitcher.vue";
 import { mdiViewDashboard } from "@mdi/js";
+import { useEodashActivity } from "@/composables/useActivity";
+
+const emitActivity = useEodashActivity();
+
+/** @param {CustomEvent<{element?: string; action?: string}>} event */
+const onChildActivity = (event) => {
+  const handledLayerAction =
+    event.detail.element === "eox-layercontrol" &&
+    ["layerConfig:change", "datetime:updated"].includes(
+      event.detail.action ?? "",
+    );
+  const handledFormChange =
+    event.detail.element === "eox-jsonform" &&
+    event.detail.action === "change" &&
+    event
+      .composedPath()
+      .some(
+        (node) =>
+          node instanceof Element &&
+          node.localName === "eox-layercontrol-layer-config",
+      );
+  if (handledLayerAction || handledFormChange) event.stopPropagation();
+};
 
 if (!customElements.get("eox-layercontrol")) {
   await import("@eox/layercontrol");
@@ -160,18 +184,32 @@ let timeout;
 let layerConfigTimeout;
 
 /**
- * @param {CustomEvent<{layer:import('ol/layer').Layer; datetime:string;}>} evt
+ * @param {CustomEvent<{layer:import('ol/layer').Layer; datetime:string;}> & {isUser?: boolean}} evt
  **/
 const debouncedHandleDateTime = (evt) => {
   clearTimeout(timeout);
   timeout = setTimeout(() => {
     handleDatetimeUpdate(evt);
+    if (evt.isUser === true) {
+      emitActivity(
+        "layer-config-change",
+        {
+          source: "layer-control",
+          field: "datetime",
+          layerId: evt.detail.layer.get("id"),
+          layerTitle: evt.detail.layer.get("title"),
+          datetime: evt.detail.datetime,
+        },
+        evt,
+        props.map === "second" ? "compare" : "primary",
+      );
+    }
   }, props.datetimeDebounce);
 };
 // ------
 /**
  *
- * @param {Event & {detail:{layer:import("ol/layer").Layer;jsonformValue:Record<string,any>}}} evt
+ * @param {Event & {isUser?: boolean; detail:{layer:import("ol/layer").Layer;jsonformValue:Record<string,any>}}} evt
  */
 const onLayerConfigChange = (evt) => {
   updateGeoZarrBands(
@@ -200,7 +238,26 @@ const onLayerConfigChange = (evt) => {
   } else {
     layerControlFormValue.value = evt.detail.jsonformValue;
   }
+  if (evt.isUser === true) {
+    emitActivity(
+      "layer-config-change",
+      {
+        source: "layer-control",
+        field: "config",
+        layerId: layer.get("id"),
+        layerTitle: layer.get("title"),
+        config: jsonformValue,
+      },
+      evt,
+      props.map === "second" ? "compare" : "primary",
+    );
+  }
 };
+
+onBeforeUnmount(() => {
+  clearTimeout(timeout);
+  clearTimeout(layerConfigTimeout);
+});
 </script>
 <style scoped>
 eox-layercontrol {

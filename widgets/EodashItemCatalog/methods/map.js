@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, watch } from "vue";
 import { tooltipAdapter } from "@/store/states";
 import { CATALOG_GROUP, assignGroupLayers } from "@/eodashSTAC/layers";
 import { assignLayers } from "@/store/actions";
+import { createTransientSuppressor } from "@/composables/useActivity";
 
 /**
  *
@@ -240,10 +241,13 @@ export function useRenderOnFeatureClick(
   mapElement,
   onSelectItem,
 ) {
-  /**
-   *
-   * @param {CustomEvent} evt
-   */
+  const mapSuppressor = createTransientSuppressor(
+    (event, sourceEvent) =>
+      event.target === mapElement.value &&
+      event.detail?.action === "select" &&
+      event.detail?.originalEvent === sourceEvent,
+  );
+  /** @param {CustomEvent & { isUser?: boolean }} evt */
   const handler = (evt) => {
     if (evt.detail.originalEvent.type !== "click") {
       return;
@@ -258,17 +262,32 @@ export function useRenderOnFeatureClick(
     );
 
     if (item) {
-      onSelectItem(new CustomEvent("select", { detail: item }));
+      const sourceEvent = evt.detail.originalEvent;
+      onSelectItem(
+        Object.assign(new CustomEvent("select", { detail: item }), {
+          isUser: evt.isUser,
+          originalEvent: sourceEvent.originalEvent,
+        }),
+      );
+      if (evt.isUser === true) {
+        mapSuppressor.mark(sourceEvent);
+      }
     }
   };
+  /** @param {Event} event */
+  const onActivity = (event) => mapSuppressor.intercept(event);
 
   watch(
     mapElement,
     (map, _, onCleanup) => {
       //@ts-expect-error todo
       map?.addEventListener("select", handler);
-      //@ts-expect-error todo
-      onCleanup(() => map?.removeEventListener("select", handler));
+      map?.addEventListener("eox:activity", onActivity);
+      onCleanup(() => {
+        //@ts-expect-error todo
+        map?.removeEventListener("select", handler);
+        map?.removeEventListener("eox:activity", onActivity);
+      });
     },
     { immediate: true },
   );

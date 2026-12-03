@@ -40,9 +40,12 @@ import PopUp from "^/PopUp.vue";
 import EodashItemFilter from "^/EodashItemFilter.vue";
 import EodashLayoutSwitcher from "^/EodashLayoutSwitcher.vue";
 import { mdiPlusCircleOutline, mdiViewDashboard } from "@mdi/js";
-import { computed, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useTransparentPanel } from "@/composables";
 import { useDisplay } from "vuetify";
+import { useSTAcStore } from "@/store/stac";
+import { indicator } from "@/store/states";
+import { hasAutoOpened } from "@/utils/states";
 
 const dialog = ref(false);
 
@@ -79,9 +82,48 @@ const props = defineProps({
     type: Object,
     default: () => {},
   },
+  /**
+   * Automatically open the indicator selection modal on initial startup when no indicator is active.
+   */
+  autoOpenModal: {
+    type: Boolean,
+    default: true,
+  },
 });
 const rootEl = ref(null);
 useTransparentPanel(rootEl);
+
+const store = useSTAcStore();
+
+onMounted(() => {
+  if (
+    !props.autoOpenModal ||
+    !props.showIndicatorsBtn ||
+    props.itemFilterConfig?.enableCompare ||
+    hasAutoOpened.value
+  ) {
+    return;
+  }
+  hasAutoOpened.value = true;
+
+  const searchParams = new URLSearchParams(window.location.search);
+  const hasUrlIndicator = Boolean(
+    searchParams.get("indicator") || searchParams.get("poi"),
+  );
+
+  if (!store.selectedStac && !indicator.value && !hasUrlIndicator) {
+    dialog.value = true;
+  }
+});
+
+watch(
+  () => store.selectedStac,
+  (next) => {
+    if (next && dialog.value) {
+      dialog.value = false;
+    }
+  },
+);
 </script>
 <style lang="scss" scoped>
 .v-btn--size-default {
