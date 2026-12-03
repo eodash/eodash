@@ -114,7 +114,7 @@ describe("EodashProcess auto-exec option", () => {
   });
 
   test.each([false, true])(
-    "waits for explicit execution after URL restoration (compare=%s)",
+    "skips URL hydration and auto-runs on the first edit (compare=%s)",
     async (enableCompare) => {
       const state = enableCompare
         ? processFormState.compare
@@ -123,25 +123,31 @@ describe("EodashProcess auto-exec option", () => {
       spies.state.schema = SCHEMA_AUTO;
       try {
         await mountComponent(EodashProcess, { props: { enableCompare } });
-        await expect.poll(() => execButton()).toBeTruthy();
+        await expect.poll(() => jsonformEl()).toBeTruthy();
+        expect(execButton()).toBeFalsy();
+        expect(spies.initProcess).toHaveBeenCalledWith(
+          expect.objectContaining({ enableCompare }),
+        );
         primeForm();
-
-        // The form emits changes both while starting and when a spatial field
-        // finishes loading its restored value. Neither should start a process.
-        jsonformEl()?.dispatchEvent(new Event("change"));
-        await new Promise((resolve) => setTimeout(resolve, 300));
-        jsonformEl()?.dispatchEvent(new Event("change"));
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        const form = /** @type {import("@eox/jsonform").EOxJSONForm} */ (
+          jsonformEl()
+        );
+        // A spatial field can report a distinct value after ordinary startup.
+        form.dispatchEvent(new Event("change"));
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        form.value = { aoi: ["normalized-feature"] };
+        form.dispatchEvent(new Event("change"));
+        await new Promise((resolve) => setTimeout(resolve, 250));
         expect(spies.handleProcesses).not.toHaveBeenCalled();
 
-        execButton()?.click();
-        await expect.poll(() => execButton()).toBeFalsy();
-        expect(spies.handleProcesses).toHaveBeenCalledTimes(1);
-
-        jsonformEl()?.dispatchEvent(new Event("change"));
+        form.value = { aoi: ["edited-feature"] };
+        form.dispatchEvent(
+          Object.assign(new Event("change"), { isUser: true }),
+        );
         await expect
           .poll(() => spies.handleProcesses.mock.calls.length)
-          .toBe(2);
+          .toBe(1);
+        expect(execButton()).toBeFalsy();
       } finally {
         state.restored.value = null;
         state.active.value = null;

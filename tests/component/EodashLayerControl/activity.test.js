@@ -3,10 +3,7 @@ import TileLayer from "ol/layer/Tile";
 import EodashLayerControl from "^/EodashLayerControl.vue";
 import { mapEl, mapCompareEl } from "@/store/states";
 import { updateGeoZarrBands, updateLayerUrl } from "@/eodashSTAC/helpers";
-import {
-  layerControlFormValue,
-  layerControlFormValueCompare,
-} from "@/utils/states";
+import { layerPanelState } from "@/utils/states";
 import { mountAsyncComponent, stubCustomElement } from "../../support/mount";
 
 vi.mock("@eox/layercontrol", () => ({ updateVectorLayerStyle: vi.fn() }));
@@ -93,12 +90,8 @@ describe("EodashLayerControl activity", () => {
       dispatch(el, "layerConfig:change", detail, true);
       childActivity(el, "eox-layercontrol", "layerConfig:change", detail);
       expect(updateGeoZarrBands).toHaveBeenCalledWith(layer, config, targetMap);
-      expect(
-        (map === "second"
-          ? layerControlFormValueCompare
-          : layerControlFormValue
-        ).value,
-      ).toEqual(config);
+      const panel = layerPanelState[map === "second" ? "compare" : "main"];
+      expect(panel.values.value).toEqual({ layer: config });
       expect(activities[0]).toMatchObject({
         element: "eo-dash",
         action: "layer-config-change",

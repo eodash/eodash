@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { nextTick } from "vue";
 import ExportState from "^/ExportState.vue";
 import { availableMapProjection, chartSpec, mapPosition } from "@/store/states";
-import { layerControlFormValue } from "@/utils/states";
+import { layerPanelState } from "@/utils/states";
 import { mountComponent } from "../support/mount";
 
 // Avoid pulling in the heavy @eox/chart bundle; export just needs a deterministic encoding.
@@ -35,7 +35,7 @@ describe("ExportState", () => {
     mapPosition.value = [10, 20, 5];
     availableMapProjection.value = "EPSG:3857";
     chartSpec.value = null;
-    layerControlFormValue.value = {};
+    layerPanelState.main.values.value = {};
 
     if (!navigator.clipboard) {
       Object.defineProperty(navigator, "clipboard", {

@@ -44,20 +44,17 @@ export const getLayerCollectionPrefix = (layerOrId) => {
 };
 
 /**
- * Finds all layers matching the collection prefix of a reference layer or prefix string.
+ * Finds all layers matching the collection prefix of a reference layer.
  *
  * @param {import("@eox/map").EoxLayer[]} layers
- * @param {import("@eox/map").EoxLayer | string | undefined} referenceLayer - Reference layer containing the prefix, or prefix string
+ * @param {import("@eox/map").EoxLayer | undefined} referenceLayer
  * @returns {import("@eox/map").EoxLayer[]} Matching layer objects
  */
 export const findLayersByLayerPrefix = (layers, referenceLayer) => {
   if (!layers || !referenceLayer) {
     return [];
   }
-  const refId =
-    typeof referenceLayer === "string"
-      ? referenceLayer
-      : referenceLayer?.properties?.id;
+  const refId = referenceLayer.properties?.id;
 
   if (typeof refId !== "string" || !refId.includes(LAYER_ID_SEPARATOR)) {
     throw new Error(

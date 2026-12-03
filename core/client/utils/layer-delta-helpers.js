@@ -26,7 +26,7 @@ export function computeMapLayersDelta(
   baselineDefaults = {},
 ) {
   /** @type {Record<string, { visible?: boolean; opacity?: number; datetime?: string; config?: Record<string, any> }>} */
-  const delta = {};
+  const delta = Object.create(null);
   if (!mapElement?.layers) {
     return delta;
   }
@@ -84,8 +84,8 @@ export function computeMapLayersDelta(
     }
 
     // 4. Config: diff against baseline defaults and strip watched template properties
-    const rawConfig = layerFormValues[id] || layerFormValues[shortKey];
-    const baseConfig = baselineDefaults[id] || baselineDefaults[shortKey] || {};
+    const rawConfig = layerFormValues[shortKey];
+    const baseConfig = baselineDefaults[shortKey] ?? {};
 
     const schema = layerDef.properties?.layerConfig?.schema;
     if (

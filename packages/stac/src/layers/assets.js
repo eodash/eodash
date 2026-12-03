@@ -313,6 +313,7 @@ export async function createLayersFromAssets(
         },
         ...(style ? { style } : {}),
       };
+      applyRasterFormValue(layer);
       if (extraProperties) {
         layer.properties = { ...layer.properties, ...extraProperties };
       }

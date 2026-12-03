@@ -1,7 +1,10 @@
 import LayerGroup from "ol/layer/Group";
 import { describe, expect, test } from "vitest";
 import { computeMapLayersDelta } from "@/utils/layer-delta-helpers";
-import { applyRestoredLayerProperties } from "@/utils/layer-state-helpers";
+import {
+  applyRestoredLayerProperties,
+  readLayerOverrides,
+} from "@/utils/layer-state-helpers";
 
 /**
  * @param {import('@eox/map').EoxLayer[]} layers
@@ -49,6 +52,31 @@ const readRescale = (/** @type {string} */ url) =>
   new URL(url).searchParams.get("rescale");
 
 describe("layer URL state", () => {
+  test("ignores malformed fields without dropping valid sibling fields", () => {
+    expect(
+      readLayerOverrides({
+        "coll;:;first": { visible: false, opacity: -0.3, config: [3] },
+        "coll;:;second": { opacity: 3, datetime: "not a date" },
+        "coll;:;third": { opacity: 0, group: "baselayer" },
+      }),
+    ).toEqual({
+      "coll;:;first": { visible: false },
+      "coll;:;third": { opacity: 0 },
+    });
+    expect(readLayerOverrides([{ opacity: 0.1 }])).toBeNull();
+  });
+
+  test("only matches a canonical layer key, not another layer's bare link or collection ID", () => {
+    const layer = createLayer("first");
+    const state = {
+      coll: { visible: false },
+      first: { opacity: 0.2 },
+      "coll;:;item;:;first": { opacity: 0.4 },
+    };
+    expect(applyRestoredLayerProperties([layer], state)).toBe(false);
+    expect(layer.visible).toBeUndefined();
+    expect(layer.opacity).toBeUndefined();
+  });
   test("restores a config on its matching layer and retains its delta on sync", () => {
     const target = createLayer("first");
     const sibling = createLayer("second");

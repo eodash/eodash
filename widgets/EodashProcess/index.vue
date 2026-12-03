@@ -41,7 +41,7 @@
           :append-icon="[mdiCogPlayOutline]"
           density="comfortable"
           size="small"
-          @click="confirmAndStartProcess"
+          @click="startProcess"
         >
           Execute
         </v-btn>
@@ -66,14 +66,7 @@ import "@eox/jsonform";
 import { useSTAcStore } from "@/store/stac";
 import { useEodashActivity } from "@/composables/useActivity";
 import { storeToRefs } from "pinia";
-import {
-  computed,
-  onUnmounted,
-  ref,
-  shallowRef,
-  useTemplateRef,
-  watch,
-} from "vue";
+import { computed, onUnmounted, ref, useTemplateRef, watch } from "vue";
 import ProcessList from "./ProcessList.vue";
 import EodashChart from "../EodashChart.vue";
 import { handleProcesses } from "./methods/handling";
@@ -81,9 +74,9 @@ import { useInitProcess, useAutoExec } from "./methods/composables";
 import { updateJobsStatus } from "./methods/async";
 import {
   compareIndicator,
+  comparePoi,
   indicator,
   poi,
-  comparePoi,
   mapCompareEl,
   mapEl,
   chartSpec,
@@ -124,18 +117,6 @@ const { restored, active, baseline } = enableCompare
   ? processFormState.compare
   : processFormState.main;
 
-// A restored form can emit several synthetic changes (including from spatial
-// fields). Do not arm its auto-execution until the user explicitly runs it.
-const confirmedRestore = shallowRef(
-  /** @type {typeof restored.value} */ (null),
-);
-const needsConfirmation = computed(
-  () =>
-    restored.value &&
-    Object.keys(restored.value).length > 0 &&
-    confirmedRestore.value !== restored.value,
-);
-
 const isProcessed = ref(false);
 
 /** @type {import("vue").Ref<Record<string,any>|null>} */
@@ -145,17 +126,6 @@ const jsonformEl =
   /** @type {Readonly<import("vue").ShallowRef<import("@eox/jsonform").EOxJSONForm | null>>} */ (
     useTemplateRef("jsonformEl")
   );
-
-/** @type {Event | null} */
-let lastUserChangeEvent = null;
-const onFormChange = (/** @type {Event & { isUser?: boolean }} */ e) => {
-  if (autoExec.value && e.isUser === true) lastUserChangeEvent = e;
-};
-watch(jsonformEl, (el, prevEl) => {
-  if (prevEl) prevEl.removeEventListener("change", onFormChange);
-  lastUserChangeEvent = null;
-  if (el) el.addEventListener("change", onFormChange);
-});
 
 /** @type {(() => void) | null} */
 let activeFormListenerCleanup = null;
@@ -287,22 +257,22 @@ const isPolling = ref(false);
 const processResults = ref([]);
 
 const showExecBtn = computed(
-  () =>
-    (!autoExec.value || needsConfirmation.value) &&
-    !!jsonformSchema.value &&
-    !!jsonformEl.value,
+  () => !autoExec.value && !!jsonformSchema.value && !!jsonformEl.value,
 );
 const { selectedStac, selectedCompareStac } = storeToRefs(useSTAcStore());
 const currentSelectedStac = enableCompare ? selectedCompareStac : selectedStac;
 const mapElement = enableCompare ? mapCompareEl : mapEl;
 const currentIndicator = enableCompare ? compareIndicator : indicator;
+const currentPoi = enableCompare ? comparePoi : poi;
 const currentJobs = enableCompare ? compareJobs : jobs;
 
-const jsonformKey = computed(
-  () =>
-    currentIndicator.value +
-    mapElement.value?.id +
-    JSON.stringify(jsonformSchema.value),
+const jsonformKey = computed(() =>
+  JSON.stringify([
+    currentIndicator.value,
+    currentPoi.value,
+    mapElement.value?.id,
+    jsonformSchema.value,
+  ]),
 );
 
 useInitProcess({
@@ -314,6 +284,7 @@ useInitProcess({
   processResults,
   loading,
   isPolling,
+  enableCompare,
 });
 
 /** @param {Event} [event] */
@@ -345,11 +316,8 @@ const downloadResults = (event) => {
   });
 };
 
-/** @param {(Event & { isUser?: boolean }) | undefined} [event] */
-const startProcess = async (event) => {
-  const triggerEvent = event?.type === "click" ? event : lastUserChangeEvent;
-  lastUserChangeEvent = null;
-
+/** @param {Event} [triggerEvent] */
+const startProcess = async (triggerEvent) => {
   const drawToolsProperties = getDrawToolsProperties(jsonformSchema.value);
 
   const anyDrawtoolPropertyEmpty = drawToolsProperties.some(
@@ -410,12 +378,12 @@ const startProcess = async (event) => {
   isProcessed.value = true;
   if (isAsync.value) updateJobsStatus(currentJobs, currentIndicator.value);
 
-  const currentPoi = enableCompare ? comparePoi.value : poi.value;
-  if (triggerEvent && currentPoi && currentPoi !== previousPoi) {
+  const nextPoi = currentPoi.value;
+  if (triggerEvent && nextPoi && nextPoi !== previousPoi) {
     emitActivity(
       "poi-change",
       {
-        poi: currentPoi,
+        poi: nextPoi,
         previousPoi: previousPoi || null,
         indicator: currentIndicator.value,
         mapId: mapElement.value?.id,
@@ -427,14 +395,6 @@ const startProcess = async (event) => {
   return true;
 };
 
-const confirmAndStartProcess = async () => {
-  const requestedRestore = restored.value;
-  const started = await startProcess();
-  if (started && restored.value === requestedRestore) {
-    confirmedRestore.value = requestedRestore;
-  }
-};
-
 const hasCustomProcessState = computed(
   () =>
     (restored.value && Object.keys(restored.value).length > 0) ||
@@ -444,7 +404,6 @@ const hasCustomProcessState = computed(
 const resetProcessCustomization = () => {
   restored.value = null;
   active.value = null;
-  confirmedRestore.value = null;
 
   if (jsonformEl.value?.editor && baseline.value) {
     jsonformEl.value.editor.setValue(
@@ -453,13 +412,11 @@ const resetProcessCustomization = () => {
   }
 };
 
-useAutoExec(
-  autoExec,
-  jsonformEl,
-  jsonformSchema,
-  startProcess,
-  () => !needsConfirmation.value,
-);
+useAutoExec(autoExec, jsonformEl, jsonformSchema, startProcess, {
+  restored,
+  mapElement,
+  selectedStac: currentSelectedStac,
+});
 
 onUnmounted(() => {
   if (activeFormListenerCleanup) {

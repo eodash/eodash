@@ -4,10 +4,7 @@ import TileLayer from "ol/layer/Tile";
 import EodashLayerControl from "^/EodashLayerControl.vue";
 import { mapCompareEl, mapEl } from "@/store/states";
 import { eodashCollections, eodashCompareCollections } from "@/store/stac";
-import {
-  layerControlFormValue,
-  layerControlFormValueCompare,
-} from "@/utils/states";
+import { clearLayerCustomizations, layerPanelState } from "@/utils/states";
 import { eoxLayersKey } from "@/utils/keys";
 import { mockOlLayer, vtDefinition } from "../support/fixtures";
 import { mountAsyncComponent, stubCustomElement } from "../support/mount";
@@ -105,8 +102,8 @@ describe("EodashLayerControl", () => {
     mapCompareEl.value = null;
     eodashCollections.splice(0);
     eodashCompareCollections.splice(0);
-    layerControlFormValue.value = {};
-    layerControlFormValueCompare.value = {};
+    clearLayerCustomizations(false);
+    clearLayerCustomizations(true);
   });
 
   describe("render gating", () => {
@@ -316,8 +313,10 @@ describe("EodashLayerControl", () => {
         jsonformValue: { flood: 30 },
       });
 
-      expect(layerControlFormValue.value[layerId]).toEqual({ flood: 30 });
-      expect(layerControlFormValueCompare.value).toEqual({});
+      expect(layerPanelState.main.values.value).toEqual({
+        "coll;:;asset": { flood: 30 },
+      });
+      expect(layerPanelState.compare.values.value).toEqual({});
     });
 
     test("stores the compare form value for the second map", async () => {
@@ -333,10 +332,10 @@ describe("EodashLayerControl", () => {
         jsonformValue: { flood: 30 },
       });
 
-      expect(layerControlFormValueCompare.value[layerId]).toEqual({
-        flood: 30,
+      expect(layerPanelState.compare.values.value).toEqual({
+        "cmp;:;asset": { flood: 30 },
       });
-      expect(layerControlFormValue.value).toEqual({});
+      expect(layerPanelState.main.values.value).toEqual({});
     });
 
     test.each(["first", "second"])(
@@ -365,16 +364,16 @@ describe("EodashLayerControl", () => {
         emitConfigChange({ layer: firstLayer, jsonformValue: { flood: 30 } });
 
         const target = isCompare
-          ? layerControlFormValueCompare
-          : layerControlFormValue;
+          ? layerPanelState.compare
+          : layerPanelState.main;
         const other = isCompare
-          ? layerControlFormValue
-          : layerControlFormValueCompare;
-        expect(target.value).toEqual({
-          [firstId]: { flood: 30 },
-          [secondId]: { flood: 20 },
+          ? layerPanelState.main
+          : layerPanelState.compare;
+        expect(target.values.value).toEqual({
+          [`${collectionId};:;first`]: { flood: 30 },
+          [`${collectionId};:;second`]: { flood: 20 },
         });
-        expect(other.value).toEqual({});
+        expect(other.values.value).toEqual({});
       },
     );
 

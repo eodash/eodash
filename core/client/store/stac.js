@@ -16,14 +16,7 @@ import {
   poi,
 } from "@/store/states";
 import { updateIndicatorLayers } from "@/eodashSTAC/layers";
-import {
-  activeCompareSelectionOwner,
-  activeMainSelectionOwner,
-  clearSideCustomizations,
-  collectionsPalette,
-  layerStateChangeTrigger,
-  layerStateChangeTriggerCompare,
-} from "@/utils/states";
+import { collectionsPalette, setSelectionOwner } from "@/utils/states";
 import log from "loglevel";
 import {
   toAbsolute,
@@ -270,14 +263,7 @@ export const useSTAcStore = defineStore("stac", () => {
       const nextPoiId = isPoi
         ? useGetSubCodeId(resp.data) || resp.data?.id || ""
         : "";
-      const nextOwner = `${nextIndicatorId}::${nextPoiId}`;
-      if (
-        activeMainSelectionOwner.value &&
-        activeMainSelectionOwner.value !== nextOwner
-      ) {
-        clearSideCustomizations(false);
-      }
-      activeMainSelectionOwner.value = nextOwner;
+      setSelectionOwner(false, nextIndicatorId, nextPoiId);
 
       await updateEodashCollections(
         eodashCollections,
@@ -313,7 +299,6 @@ export const useSTAcStore = defineStore("stac", () => {
         timeOrItem: /** @type {any} */ (stacItem) ?? datetime.value,
         event: "layers:updated",
       });
-      layerStateChangeTrigger.value++;
     });
   }
   /**
@@ -347,14 +332,7 @@ export const useSTAcStore = defineStore("stac", () => {
       const nextPoiId = isPOI
         ? useGetSubCodeId(resp.data) || resp.data?.id || ""
         : "";
-      const nextOwner = `${nextIndicatorId}::${nextPoiId}`;
-      if (
-        activeCompareSelectionOwner.value &&
-        activeCompareSelectionOwner.value !== nextOwner
-      ) {
-        clearSideCustomizations(true);
-      }
-      activeCompareSelectionOwner.value = nextOwner;
+      setSelectionOwner(true, nextIndicatorId, nextPoiId);
 
       await updateEodashCollections(
         eodashCompareCollections,
@@ -386,7 +364,6 @@ export const useSTAcStore = defineStore("stac", () => {
         timeOrItem: /** @type {any} */ (stacItem) ?? datetime.value,
         event: "compareLayers:updated",
       });
-      layerStateChangeTriggerCompare.value++;
     });
   }
 
@@ -399,8 +376,7 @@ export const useSTAcStore = defineStore("stac", () => {
     selectedCompareStac.value = null;
     compareIndicator.value = "";
     comparePoi.value = "";
-    activeCompareSelectionOwner.value = "";
-    clearSideCustomizations(true);
+    setSelectionOwner(true, "");
   }
 
   /**

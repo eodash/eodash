@@ -3,19 +3,24 @@ import { page, userEvent } from "vitest/browser";
 import { bootTemplate, TIMEOUT } from "../../support/template";
 import { dataLayerId } from "../../support/layers";
 import { decodeParam, encodeParam } from "@/utils/url-param-codec";
-import { toShortLayerKey } from "@/utils/layer-state-helpers";
+import { setDatetime } from "@/store/actions";
 
 const STAC_ENDPOINT =
   "https://eoxhub-workspaces.github.io/eoxhub-test-catalog/catalog/catalog.json";
 const INDICATOR_ID = "N1_NO2_monthly";
 const PROCESS_INDICATOR_ID = "N2_CO2_mean";
 const INDICATOR_TITLE = "Nitrogen Dioxide (Monthly)";
+const PROCESS_INDICATOR_TITLE = "Carbon Dioxide from OMI (daily)";
+const NO2_LAYER_KEY = `${INDICATOR_ID};:;${INDICATOR_TITLE}`;
+const CO2_LAYER_KEY = `${PROCESS_INDICATOR_ID};:;${PROCESS_INDICATOR_TITLE}`;
 
-/** @param {string} widgetId */
-const processSlider = (widgetId) =>
-  page.locator(
-    `#${widgetId} eox-jsonform [data-schemapath="root.example_parameter_1"] input[type="range"]`,
-  );
+/** @param {Element} root @param {string} widgetId */
+const processSlider = (root, widgetId) =>
+  page
+    .elementLocator(root)
+    .locator(
+      `css=#${widgetId} eox-jsonform [data-schemapath="root.example_parameter_1"] input[type="range"]`,
+    );
 
 /** @param {string} name */
 const urlParam = (name) =>
@@ -25,7 +30,7 @@ describe("url-state-sync: layers and process parameters", () => {
   test("restores group visibility and layer visibility and opacity from url", async () => {
     const layersDelta = {
       AnalysisGroup: { visible: false },
-      [INDICATOR_ID]: {
+      [NO2_LAYER_KEY]: {
         visible: false,
         opacity: 0.45,
       },
@@ -77,9 +82,56 @@ describe("url-state-sync: layers and process parameters", () => {
     }
   });
 
+  test("keeps edited opacity across a global time change and resets without moving the view", async () => {
+    const ctx = await bootTemplate({
+      endpoint: STAC_ENDPOINT,
+      initialUrl: `?template=expert&indicator=${INDICATOR_ID}&layers=${encodeParam({ [NO2_LAYER_KEY]: { opacity: 0.4 } })}`,
+    });
+    try {
+      const mapEl = ctx.query("eox-map#main");
+      await expect
+        .poll(() => dataLayerId(mapEl), { timeout: TIMEOUT })
+        .toBeTruthy();
+      const initialId = dataLayerId(mapEl);
+      const opacity = page
+        .elementLocator(ctx.container)
+        .locator(
+          `css=eox-layercontrol [data-layer="${CSS.escape(initialId)}"] [slot="opacity-content"] input[type="range"]`,
+        );
+      await userEvent.click(opacity);
+      await userEvent.keyboard("{Home}");
+      await expect
+        .poll(() => decodeParam(urlParam("layers"))?.[NO2_LAYER_KEY]?.opacity, {
+          timeout: TIMEOUT,
+        })
+        .toBe(0);
+
+      await setDatetime("2023-08-01T00:00:00.000Z");
+      const nextId = dataLayerId(mapEl);
+      expect(nextId).not.toBe(initialId);
+      expect(mapEl.getLayerById(nextId)?.getOpacity()).toBe(0);
+
+      const view = mapEl.map.getView();
+      const center = [900000, 2000000];
+      view.setCenter(center);
+      await userEvent.click(
+        page.getByRole("button", { name: "Reset layers to default" }),
+      );
+      await expect
+        .poll(() => mapEl.getLayerById(nextId)?.getOpacity(), {
+          timeout: TIMEOUT,
+        })
+        .toBe(1);
+      expect(mapEl.map.getView().getCenter()).toEqual(center);
+      expect(urlParam("layers")).toBeNull();
+    } finally {
+      ctx.app.unmount();
+    }
+  });
+
   test("restores compare process and compare layers from url in compare mode", async () => {
     const compareLayersDelta = {
-      [PROCESS_INDICATOR_ID]: {
+      [CO2_LAYER_KEY]: {
         visible: false,
         opacity: 0.6,
       },
@@ -121,7 +173,9 @@ describe("url-state-sync: layers and process parameters", () => {
       expect(olLayer?.getOpacity()).toBeCloseTo(0.6, 2);
 
       await expect
-        .element(processSlider("CompareMapProcess"), { timeout: TIMEOUT })
+        .element(processSlider(ctx.container, "CompareMapProcess"), {
+          timeout: TIMEOUT,
+        })
         .toHaveValue("7");
     } finally {
       ctx.app.unmount();
@@ -140,14 +194,16 @@ describe("url-state-sync: layers and process parameters", () => {
         .poll(() => dataLayerId(mapEl), { timeout: TIMEOUT })
         .toContain(PROCESS_INDICATOR_ID);
       const fullId = dataLayerId(mapEl);
-      const layerRow = page.locator(
-        `eox-layercontrol [data-layer="${CSS.escape(fullId)}"] eox-layercontrol-layer`,
-      );
+      const layerRow = page
+        .elementLocator(ctx.container)
+        .locator(
+          `css=eox-layercontrol [data-layer="${CSS.escape(fullId)}"] eox-layercontrol-layer`,
+        );
       const opacity = layerRow.locator(
         '[slot="opacity-content"] input[type="range"]',
       );
       const visibility = layerRow.locator("label.visibility");
-      const process = processSlider("Processes");
+      const process = processSlider(ctx.container, "Processes");
       await expect.element(process, { timeout: TIMEOUT }).toHaveValue("3");
       expect(urlParam("layers")).toBeNull();
       expect(urlParam("process")).toBeNull();
@@ -156,12 +212,9 @@ describe("url-state-sync: layers and process parameters", () => {
       await userEvent.keyboard("{Home}");
       await userEvent.click(visibility);
       await expect
-        .poll(
-          () => decodeParam(urlParam("layers"))?.[toShortLayerKey(fullId)],
-          {
-            timeout: TIMEOUT,
-          },
-        )
+        .poll(() => decodeParam(urlParam("layers"))?.[CO2_LAYER_KEY], {
+          timeout: TIMEOUT,
+        })
         .toMatchObject({ visible: false, opacity: 0 });
 
       await userEvent.click(process);
