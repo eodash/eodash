@@ -41,7 +41,7 @@
           :append-icon="[mdiCogPlayOutline]"
           density="comfortable"
           size="small"
-          @click="confirmAndStartProcess"
+          @click="startProcess"
         >
           Execute
         </v-btn>
@@ -65,14 +65,7 @@ import "@eox/drawtools";
 import "@eox/jsonform";
 import { useSTAcStore } from "@/store/stac";
 import { storeToRefs } from "pinia";
-import {
-  computed,
-  onUnmounted,
-  ref,
-  shallowRef,
-  useTemplateRef,
-  watch,
-} from "vue";
+import { computed, onUnmounted, ref, useTemplateRef, watch } from "vue";
 import ProcessList from "./ProcessList.vue";
 import EodashChart from "../EodashChart.vue";
 import { handleProcesses } from "./methods/handling";
@@ -80,7 +73,9 @@ import { useInitProcess, useAutoExec } from "./methods/composables";
 import { updateJobsStatus } from "./methods/async";
 import {
   compareIndicator,
+  comparePoi,
   indicator,
+  poi,
   mapCompareEl,
   mapEl,
   chartSpec,
@@ -118,18 +113,6 @@ const { enableCompare, vegaEmbedOptions } = defineProps({
 const { restored, active, baseline } = enableCompare
   ? processFormState.compare
   : processFormState.main;
-
-// A restored form can emit several synthetic changes (including from spatial
-// fields). Do not arm its auto-execution until the user explicitly runs it.
-const confirmedRestore = shallowRef(
-  /** @type {typeof restored.value} */ (null),
-);
-const needsConfirmation = computed(
-  () =>
-    restored.value &&
-    Object.keys(restored.value).length > 0 &&
-    confirmedRestore.value !== restored.value,
-);
 
 const isProcessed = ref(false);
 
@@ -271,22 +254,22 @@ const isPolling = ref(false);
 const processResults = ref([]);
 
 const showExecBtn = computed(
-  () =>
-    (!autoExec.value || needsConfirmation.value) &&
-    !!jsonformSchema.value &&
-    !!jsonformEl.value,
+  () => !autoExec.value && !!jsonformSchema.value && !!jsonformEl.value,
 );
 const { selectedStac, selectedCompareStac } = storeToRefs(useSTAcStore());
 const currentSelectedStac = enableCompare ? selectedCompareStac : selectedStac;
 const mapElement = enableCompare ? mapCompareEl : mapEl;
 const currentIndicator = enableCompare ? compareIndicator : indicator;
+const currentPoi = enableCompare ? comparePoi : poi;
 const currentJobs = enableCompare ? compareJobs : jobs;
 
-const jsonformKey = computed(
-  () =>
-    currentIndicator.value +
-    mapElement.value?.id +
-    JSON.stringify(jsonformSchema.value),
+const jsonformKey = computed(() =>
+  JSON.stringify([
+    currentIndicator.value,
+    currentPoi.value,
+    mapElement.value?.id,
+    jsonformSchema.value,
+  ]),
 );
 
 useInitProcess({
@@ -298,6 +281,7 @@ useInitProcess({
   processResults,
   loading,
   isPolling,
+  enableCompare,
 });
 
 const downloadResults = () => {
@@ -364,14 +348,6 @@ const startProcess = async () => {
   return true;
 };
 
-const confirmAndStartProcess = async () => {
-  const requestedRestore = restored.value;
-  const started = await startProcess();
-  if (started && restored.value === requestedRestore) {
-    confirmedRestore.value = requestedRestore;
-  }
-};
-
 const hasCustomProcessState = computed(
   () =>
     (restored.value && Object.keys(restored.value).length > 0) ||
@@ -381,7 +357,6 @@ const hasCustomProcessState = computed(
 const resetProcessCustomization = () => {
   restored.value = null;
   active.value = null;
-  confirmedRestore.value = null;
 
   if (jsonformEl.value?.editor && baseline.value) {
     jsonformEl.value.editor.setValue(
@@ -390,13 +365,11 @@ const resetProcessCustomization = () => {
   }
 };
 
-useAutoExec(
-  autoExec,
-  jsonformEl,
-  jsonformSchema,
-  startProcess,
-  () => !needsConfirmation.value,
-);
+useAutoExec(autoExec, jsonformEl, jsonformSchema, startProcess, {
+  restored,
+  mapElement,
+  selectedStac: currentSelectedStac,
+});
 
 onUnmounted(() => {
   if (activeFormListenerCleanup) {

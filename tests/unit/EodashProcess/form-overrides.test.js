@@ -75,3 +75,51 @@ test("restores root allOf and nested branch fields while keeping unrelated defau
   });
   expect(form.editor.validate()).toEqual([]);
 });
+
+test("ignores mistyped, invalid enum, and unknown overrides without discarding valid fields", async () => {
+  /** @type {import("json-schema").JSONSchema7} */
+  const schema = {
+    type: "object",
+    properties: {
+      threshold: { type: "number", default: 10 },
+      mode: { type: "string", enum: ["radius", "width"], default: "radius" },
+      settings: {
+        type: "object",
+        properties: {
+          enabled: { type: "boolean", default: true },
+          samples: { type: "array", items: { type: "integer" }, default: [1] },
+        },
+      },
+    },
+  };
+  expect(
+    applyFormOverrides(schema, {
+      threshold: "22",
+      mode: "typo",
+      stale: true,
+      settings: { enabled: false, samples: [1.5], injected: "no" },
+    }),
+  ).toEqual({ settings: { enabled: false } });
+
+  const form = await renderForm(schema);
+  expect(form.editor.getValue()).toEqual({
+    threshold: 10,
+    mode: "radius",
+    settings: { enabled: false, samples: [1] },
+  });
+  expect(form.editor.validate()).toEqual([]);
+});
+
+test("checks spatial field shapes without rounding valid coordinates", () => {
+  /** @type {import("json-schema").JSONSchema7} */
+  const schema = {
+    properties: {
+      extent: { format: "bounding-box" },
+      point: { format: "point" },
+    },
+  };
+  const extent = [2.123456789031, 3.987654321445, 5, 6];
+  expect(applyFormOverrides(schema, { extent, point: ["1", "2"] })).toEqual({
+    extent,
+  });
+});

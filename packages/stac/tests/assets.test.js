@@ -159,6 +159,48 @@ describe("layers from assets", () => {
     ]);
   });
 
+  test("rebuilds a GeoZarr source with the reader's saved variable", async () => {
+    const item = makeItem({
+      links: [
+        {
+          rel: "style",
+          href: "https://styles/zarr.json",
+          "asset:keys": ["data"],
+        },
+      ],
+      assets: {
+        data: dataAsset({
+          type: "application/vnd.zarr; version=3",
+          href: "https://x.zarr/measurements",
+          bands: [{ name: "vv" }, { name: "vh" }],
+        }),
+      },
+    });
+    serveUrls(client, {
+      [COLLECTION_URL]: stacCollection(),
+      "https://styles/zarr.json": {
+        jsonform: {
+          type: "object",
+          properties: { variable: { type: "string", default: "vv" } },
+        },
+      },
+    });
+    const collection = await createEodashCollection(COLLECTION_URL, { client });
+    const first = await collection.buildLayers(item);
+    expect(first.layers[0].source).toMatchObject({ bands: ["vv"] });
+
+    collection.persistLayerConfig(first.layers[0].properties?.layerConfig, {
+      variable: "vh",
+    });
+    const rebuilt = await collection.buildLayers(item);
+
+    expect(rebuilt.layers[0].source).toMatchObject({ bands: ["vh"] });
+    expect(
+      rebuilt.layers[0].properties?.layerConfig.schema.properties.variable
+        .default,
+    ).toBe("vh");
+  });
+
   test("builds a WebGLTile/GeoZarr layer starting with its first band", async () => {
     const [layer] = await build(
       makeItem({

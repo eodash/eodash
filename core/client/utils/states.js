@@ -33,48 +33,36 @@ export const layerTimeProperties = reactive({
 /** whether it's the first load of the app, used to track if there are params in the url */
 export const isFirstLoad = ref(false);
 
-/**
- * Restored LayerControl state overrides from URL query parameters.
- * Keys are shortened layer IDs; values contain changed properties: { visible?: boolean; opacity?: number; datetime?: string; config?: Record<string, any> }.
- * @type {import("vue").Ref<Record<string, { visible?: boolean; opacity?: number; datetime?: string; config?: Record<string, any> }> | null>}
- */
-export const restoredLayersState = ref(null);
+/** @returns {import("vue").Ref<Record<string, Record<string, unknown>>>} */
+const layerFormValues = () => ref({});
 
-/**
- * Restored LayerControl state overrides for the compare map from URL query parameters.
- * @type {import("vue").Ref<Record<string, { visible?: boolean; opacity?: number; datetime?: string; config?: Record<string, any> }> | null>}
- */
-export const restoredCompareLayersState = ref(null);
+const createLayerPanelState = () => ({
+  // Before the first edit these are the URL deltas. Thereafter they are the
+  // latest user deltas, used both to rebuild the map and to serialize the link.
+  overrides:
+    /** @type {import("vue").Ref<import("./layer-state-helpers").LayerOverrides | null>} */ (
+      ref(null)
+    ),
+  values: layerFormValues(),
+  baseline: layerFormValues(),
+  initializedEditors: new Set(),
+  resetting: ref(false),
+});
 
-/**
- * Baseline layerConfig default form values captured on initial mount, keyed by layer ID.
- * @type {import("vue").Ref<Record<string, Record<string, any>>>}
- */
-export const baselineLayerConfigDefaults = ref({});
+/** Visualization panel values, keyed by stable layer ID and isolated by side. */
+export const layerPanelState = {
+  main: createLayerPanelState(),
+  compare: createLayerPanelState(),
+};
 
-/**
- * Baseline layerConfig default form values for compare map, keyed by layer ID.
- * @type {import("vue").Ref<Record<string, Record<string, any>>>}
- */
-export const baselineCompareLayerConfigDefaults = ref({});
-
-/**
- * Current value of the layer control JSON form, keyed by layer ID.
- * @type {import("vue").Ref<Record<string, Record<string, any>>>}
- */
-export const layerControlFormValue = ref({});
-
-/**
- * Current value of the layer control JSON form for compare map, keyed by layer ID.
- * @type {import("vue").Ref<Record<string, Record<string, any>>>}
- */
-export const layerControlFormValueCompare = ref({});
-
-/**
- * Trigger counter for layer state changes (visibility, opacity, datetime, config).
- */
-export const layerStateChangeTrigger = ref(0);
-export const layerStateChangeTriggerCompare = ref(0);
+/** @param {boolean} isCompare */
+export function clearLayerCustomizations(isCompare) {
+  const side = isCompare ? layerPanelState.compare : layerPanelState.main;
+  side.overrides.value = null;
+  side.values.value = {};
+  side.baseline.value = {};
+  side.initializedEditors.clear();
+}
 
 /** @returns {import("vue").Ref<Record<string, unknown> | null>} */
 const processValues = () => ref(null);
@@ -95,8 +83,20 @@ export const processFormState = {
  * Tracks the active owner selection identifier (`indicator` or `indicator::poi`) for main and compare sides
  * so switching indicators clears all previous visualization and processing customizations.
  */
-export const activeMainSelectionOwner = ref("");
-export const activeCompareSelectionOwner = ref("");
+const selectionOwners = { main: ref(""), compare: ref("") };
+
+/** Record an incoming selection before building its layers or forms. */
+export function setSelectionOwner(
+  /** @type {boolean} */ isCompare,
+  /** @type {string} */ indicator,
+  /** @type {string} */ poi = "",
+) {
+  const owner = isCompare ? selectionOwners.compare : selectionOwners.main;
+  const next = indicator ? `${indicator}::${poi}` : "";
+  if (!next || (owner.value && owner.value !== next))
+    clearSideCustomizations(isCompare);
+  owner.value = next;
+}
 
 /**
  * Resets all layer and process customizations for the specified side ("main" or "compare").
@@ -111,17 +111,7 @@ export function clearSideCustomizations(isCompare = false) {
   active.value = null;
   baseline.value = null;
 
-  if (isCompare) {
-    restoredCompareLayersState.value = null;
-    layerControlFormValueCompare.value = {};
-    baselineCompareLayerConfigDefaults.value = {};
-    layerStateChangeTriggerCompare.value++;
-  } else {
-    restoredLayersState.value = null;
-    layerControlFormValue.value = {};
-    baselineLayerConfigDefaults.value = {};
-    layerStateChangeTrigger.value++;
-  }
+  clearLayerCustomizations(isCompare);
 }
 
 /**

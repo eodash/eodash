@@ -21,7 +21,7 @@ import { processCharts, processLayers, processSTAC } from "./outputs";
 import { handleLayersCustomEndpoints } from "./custom-endpoints/layers";
 import { handleChartCustomEndpoints } from "./custom-endpoints/chart";
 import { useSTAcStore } from "@/store/stac";
-import { LAYER_ID_SEPARATOR } from "@eodash/stac/helpers";
+import { LAYER_ID_SEPARATOR, toAbsolute } from "@eodash/stac/helpers";
 import axios from "@/plugins/axios";
 import { useGetSubCodeId } from "@/composables";
 import { getLayers, getCompareLayers, setDatetime } from "@/store/actions";
@@ -62,15 +62,43 @@ export async function initProcess({
   const targetStac = selectedStac.value;
   const request = Symbol();
   initializationRequests.set(jsonformSchema, request);
+  const selectedIndicator = enableCompare ? compareIndicator : indicator;
+  const selectedPoi = enableCompare ? comparePoi : poi;
+  const targetIndicator = selectedIndicator.value;
+  const targetPoi = selectedPoi.value;
   const isCurrent = () =>
     initializationRequests.get(jsonformSchema) === request &&
-    selectedStac.value === targetStac;
-  const isPoiAlive = enableCompare ? !!comparePoi.value : !!poi.value;
+    selectedStac.value === targetStac &&
+    selectedIndicator.value === targetIndicator &&
+    selectedPoi.value === targetPoi;
+  const isPoiAlive = !!targetPoi;
   let updatedJsonform = null;
-  if (targetStac?.["eodash:jsonform"]) {
-    updatedJsonform = await axios
-      .get(targetStac["eodash:jsonform"])
-      .then((resp) => resp.data);
+  const ownFormUrl = targetStac?.["eodash:jsonform"];
+  if (ownFormUrl) {
+    updatedJsonform = await axios.get(ownFormUrl).then((resp) => resp.data);
+  } else if (targetStac && isPoiAlive && targetIndicator) {
+    const store = useSTAcStore();
+    const parentLink = store.stac?.find(
+      (link) => useGetSubCodeId(link) === targetIndicator,
+    );
+    if (parentLink?.href && store.stacEndpoint) {
+      // Resolve the same URL as POI selection so the shared Axios cache can
+      // reuse the parent metadata without selecting it on either map.
+      const parentUrl = toAbsolute(parentLink.href, store.stacEndpoint);
+      /** @type {import("@eodash/stac").STACCollection | null} */
+      const parent = await axios
+        .get(parentUrl)
+        .then((resp) => resp.data)
+        .catch(() => null);
+      if (!isCurrent()) return;
+      const parentFormUrl = parent?.["eodash:jsonform"];
+      if (parentFormUrl) {
+        updatedJsonform = await axios
+          .get(toAbsolute(parentFormUrl, parentUrl))
+          .then((resp) => resp.data)
+          .catch(() => null);
+      }
+    }
   }
   if (!isCurrent()) return;
 
@@ -121,8 +149,12 @@ export async function initProcess({
       ? active.value
       : restored.value;
   const applied = applyFormOverrides(schemaWithOverrides, overrides);
-  if (!isSameCollection && Object.keys(applied).length) {
-    active.value = { ...baseline.value, ...applied };
+  if (!isSameCollection && restored.value) {
+    const hasOverrides = Object.keys(applied).length > 0;
+    restored.value = hasOverrides ? applied : null;
+    active.value = hasOverrides
+      ? { ...baseline.value, ...applied }
+      : { ...baseline.value };
   }
 
   const selectionStripped = getDrawToolsProperties(schemaWithOverrides).some(

@@ -1,5 +1,6 @@
 import log from "loglevel";
 import mustache from "mustache";
+import { isGeoZarrLayer } from "./layers.js";
 import {
   applyValuesToUrl,
   extractUrlKeys,
@@ -328,7 +329,7 @@ function applyStyleVariables(state, variables, schema) {
 }
 
 /**
- * Applies persisted tileUrl/style values to a layer's source params or URL.
+ * Applies persisted form values to a layer's source params, URL, or bands.
  *
  * @param {FormValues} state
  * @param {Record<string, any>} layer - Built layer object
@@ -344,6 +345,27 @@ function applyRasterFormValue(state, layer) {
     layerConfig.schema?.options?.persist_state === false
       ? undefined
       : getCachedConfig(state, type);
+
+  if (isGeoZarrLayer(layer) && type === "style") {
+    if (!cached) return;
+    const values = flattenFormValues(cached);
+    const bandsKey = getBandsProperty(layerConfig.schema)?.at(-1);
+    const bands =
+      values.variable ??
+      values.band ??
+      (typeof bandsKey === "string" ? values[bandsKey] : undefined) ??
+      values.bands;
+    if (typeof bands === "string" && bands.trim()) {
+      layer.source.bands = [bands];
+    } else if (
+      Array.isArray(bands) &&
+      bands.length > 0 &&
+      bands.every((band) => typeof band === "string" && band.trim())
+    ) {
+      layer.source.bands = [...bands];
+    }
+    return;
+  }
 
   const source = layer.source;
   if (!source) return;

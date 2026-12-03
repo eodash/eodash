@@ -58,28 +58,57 @@ export function getFlatLayers(layers) {
   return result;
 }
 
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+const isRecord = (value) =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+
 /**
- * Counts data layers per collection for unambiguous collection-level overrides.
- * Groups, base layers and overlays do not identify a data collection.
- * @param {EoxLayer[]} flatLayers
+ * Keep only well-formed visualization overrides. Layer keys are matched exactly
+ * against the current map's stable layer keys when the layers are built.
+ * @param {unknown} decoded
+ * @returns {LayerOverrides | null}
  */
-export function countCollectionLayers(flatLayers) {
-  /** @type {Map<string, number>} */
-  const counts = new Map();
-  for (const layer of flatLayers) {
-    const id = layer.properties?.id;
-    const group = layer.properties?.group;
-    if (
-      layer.type === "Group" ||
-      !id?.includes(LAYER_ID_SEPARATOR) ||
-      group === "baselayer" ||
-      group === "overlay"
-    )
-      continue;
-    const prefix = getLayerCollectionPrefix(id);
-    if (prefix) counts.set(prefix, (counts.get(prefix) ?? 0) + 1);
+export function readLayerOverrides(decoded) {
+  if (!isRecord(decoded)) return null;
+  /** @type {LayerOverrides} */
+  const overrides = Object.create(null);
+  for (const [key, entry] of Object.entries(decoded)) {
+    if (!key || !isRecord(entry)) continue;
+    const { visible, opacity, datetime, config } = entry;
+    /** @type {LayerOverride} */
+    const override = {};
+    if (typeof visible === "boolean") override.visible = visible;
+    if (typeof opacity === "number" && opacity >= 0 && opacity <= 1) {
+      override.opacity = opacity;
+    }
+    if (typeof datetime === "string" && Number.isFinite(Date.parse(datetime))) {
+      override.datetime = datetime;
+    }
+    if (isRecord(config) && Object.keys(config).length)
+      override.config = config;
+    if (Object.keys(override).length) overrides[key] = override;
   }
-  return counts;
+  return Object.keys(overrides).length ? overrides : null;
+}
+
+/**
+ * Keep the original time baseline on layers replaced by a per-layer time change.
+ * @param {EoxLayer[]} layers
+ * @param {string} layerId
+ * @param {string | undefined} defaultDatetime
+ */
+export function retainLayerDatetimeBaseline(layers, layerId, defaultDatetime) {
+  if (defaultDatetime === undefined) return;
+  const prefix = getLayerCollectionPrefix(layerId);
+  if (!prefix) return;
+  for (const layer of getFlatLayers(layers)) {
+    if (
+      layer.properties &&
+      getLayerCollectionPrefix(layer.properties.id) === prefix
+    ) {
+      layer.properties.defaultDatetime = defaultDatetime;
+    }
+  }
 }
 
 /**
@@ -184,48 +213,9 @@ export function recordLayerBaselines(layers, baselineConfigDefaults) {
       if (schema && !baselineConfigDefaults[shortKey]) {
         const schemaDefaults = extractSchemaDefaults(schema);
         baselineConfigDefaults[shortKey] = schemaDefaults;
-        baselineConfigDefaults[id] = schemaDefaults;
       }
     }
   }
-}
-
-/**
- * Finds the matching override entry in `restoredState` for a given layer without colliding
- * across sibling assets/links of the same collection.
- * Falls back to collection prefix only when `restoredState` has an exact single-part collection key
- * and there are no other layers from that same collection.
- *
- * @param {string} id
- * @param {LayerOverrides} restoredState
- * @param {Map<string, number>} collectionLayerCounts
- */
-export function findRestoredLayerEntry(
-  id,
-  restoredState,
-  collectionLayerCounts,
-) {
-  const shortKey = toShortLayerKey(id);
-  if (restoredState[shortKey]) {
-    return restoredState[shortKey];
-  }
-  if (restoredState[id]) {
-    return restoredState[id];
-  }
-  const prefix = getLayerCollectionPrefix(id);
-  if (
-    prefix &&
-    restoredState[prefix] &&
-    (collectionLayerCounts.get(prefix) ?? 0) <= 1
-  ) {
-    return restoredState[prefix];
-  }
-  const parts = id.split(LAYER_ID_SEPARATOR);
-  const linkPart = parts.length >= 3 ? parts[2] : parts[0];
-  if (linkPart && restoredState[linkPart]) {
-    return restoredState[linkPart];
-  }
-  return undefined;
 }
 
 /**
@@ -257,17 +247,11 @@ export function applyRestoredLayerProperties(
   let modified = false;
   const flatLayers = getFlatLayers(layers);
 
-  const collectionCounts = countCollectionLayers(flatLayers);
-
   for (const layer of flatLayers) {
     if (!layer.properties?.id) continue;
-    const id = layer.properties.id;
-
-    const override = findRestoredLayerEntry(
-      id,
-      restoredState,
-      collectionCounts,
-    );
+    const key = toShortLayerKey(layer.properties.id);
+    if (!Object.hasOwn(restoredState, key)) continue;
+    const override = restoredState[key];
     if (!override || typeof override !== "object") continue;
 
     if (typeof override.visible === "boolean") {
@@ -278,8 +262,7 @@ export function applyRestoredLayerProperties(
     if (layer.type === "Group") continue;
 
     if (formValues && override.config && typeof override.config === "object") {
-      const key = toShortLayerKey(id);
-      const active = formValues[id] ?? formValues[key];
+      const active = formValues[key];
       const values = active ?? {
         ...baselineConfigDefaults?.[key],
         ...override.config,
@@ -292,7 +275,8 @@ export function applyRestoredLayerProperties(
 
     if (
       typeof override.opacity === "number" &&
-      Number.isFinite(override.opacity)
+      override.opacity >= 0 &&
+      override.opacity <= 1
     ) {
       layer.properties.opacity = override.opacity;
       layer.opacity = override.opacity;

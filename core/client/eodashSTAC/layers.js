@@ -11,23 +11,18 @@ import {
 } from "@eodash/stac/helpers";
 import { assignLayers } from "@/store/actions";
 import {
-  baselineCompareLayerConfigDefaults,
-  baselineLayerConfigDefaults,
   defaultBaseLayers,
   hasRestoredView,
-  layerControlFormValue,
-  layerControlFormValueCompare,
+  layerPanelState,
   layerTimeProperties,
-  restoredCompareLayersState,
-  restoredLayersState,
   shouldZoomToExtent,
 } from "@/utils/states";
 import {
   applyRestoredLayerProperties,
-  countCollectionLayers,
-  findRestoredLayerEntry,
   getFlatLayers,
   resolveDefaultLayerDatetime,
+  retainLayerDatetimeBaseline,
+  toShortLayerKey,
 } from "@/utils/layer-state-helpers";
 import { useSTAcStore } from "@/store/stac";
 import {
@@ -81,12 +76,12 @@ export const assignGroupLayers = (map, id, layers, event) => {
   const group = patched.find((layer) => layer.properties?.id === id);
   if (group?.type === "Group") {
     const currentGroup = map?.getLayerById?.(id);
-    const restored =
-      map?.id === "compare"
-        ? restoredCompareLayersState.value
-        : restoredLayersState.value;
+    const side =
+      map?.id === "compare" ? layerPanelState.compare : layerPanelState.main;
     group.visible =
-      currentGroup?.getVisible?.() ?? restored?.[id]?.visible ?? true;
+      currentGroup?.getVisible?.() ??
+      side.overrides.value?.[id]?.visible ??
+      true;
   }
   return assignLayers(map, patched, event);
 };
@@ -242,31 +237,27 @@ export const buildIndicatorLayers = async (
  * @returns {Promise<import("@eodash/stac").Projection[]>}
  */
 async function applyRestoredPropertiesForMap(map, layers, readers = []) {
-  const isCompare = map?.id === "compare";
-  const restored = isCompare
-    ? restoredCompareLayersState.value
-    : restoredLayersState.value;
-  const baselineConfig = isCompare
-    ? baselineCompareLayerConfigDefaults.value
-    : baselineLayerConfigDefaults.value;
-  const formValues = isCompare
-    ? layerControlFormValueCompare.value
-    : layerControlFormValue.value;
+  const side =
+    map?.id === "compare" ? layerPanelState.compare : layerPanelState.main;
+  const overrides = side.overrides.value;
 
   /** @type {import("@eodash/stac").Projection[]} */
   const extraProjections = [];
 
-  if (restored && readers.length) {
+  if (overrides && readers.length) {
     const flatBefore = getFlatLayers(layers);
-    const collectionCounts = countCollectionLayers(flatBefore);
 
     /** @type {Set<string>} */
     const updatedCollections = new Set();
     for (const layer of flatBefore) {
       if (!layer.properties?.id || layer.type === "Group") continue;
       const id = layer.properties.id;
-      const override = findRestoredLayerEntry(id, restored, collectionCounts);
-      if (!override?.datetime || layer.properties?.layerDatetime?.sliceMap) {
+      const override = overrides[toShortLayerKey(id)];
+      if (
+        !override?.datetime ||
+        !layer.properties.layerDatetime ||
+        layer.properties.layerDatetime.sliceMap
+      ) {
         continue;
       }
       const defaultDt = resolveDefaultLayerDatetime(layer);
@@ -290,14 +281,12 @@ async function applyRestoredPropertiesForMap(map, layers, readers = []) {
       );
       if (rebuilt?.length) {
         extraProjections.push(...(projections ?? []));
-        // Transfer defaultDatetime onto the replaced layers of this collection
+        retainLayerDatetimeBaseline(rebuilt, id, defaultDt);
         for (const nextLayer of getFlatLayers(rebuilt)) {
           if (
             nextLayer.properties &&
-            getLayerCollectionPrefix(nextLayer.properties.id) === prefix &&
-            defaultDt !== undefined
+            getLayerCollectionPrefix(nextLayer.properties.id) === prefix
           ) {
-            nextLayer.properties.defaultDatetime = defaultDt;
             nextLayer.properties.layerControlExpand = true;
             nextLayer.properties.layerControlToolsExpand = true;
           }
@@ -307,7 +296,12 @@ async function applyRestoredPropertiesForMap(map, layers, readers = []) {
     }
   }
 
-  applyRestoredLayerProperties(layers, restored, baselineConfig, formValues);
+  applyRestoredLayerProperties(
+    layers,
+    overrides,
+    side.baseline.value,
+    side.values.value,
+  );
   return extraProjections;
 }
 

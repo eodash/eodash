@@ -100,8 +100,7 @@ import {
 import { useDisplay, useLayout } from "vuetify";
 import {
   defaultBaseLayers,
-  layerControlFormValue,
-  layerControlFormValueCompare,
+  layerPanelState,
   shouldZoomToExtent,
 } from "@/utils/states";
 import {
@@ -453,21 +452,16 @@ const compareTooltipStyles = computed(() => ({
 const tooltipPropertyTransform = (map) => {
   const tooltipProps =
     map === "main" ? tooltipProperties : compareTooltipProperties;
-  const layerControlFormVal =
-    map == "main" ? layerControlFormValue : layerControlFormValueCompare;
+  const layerControlFormVal = layerPanelState[map].values;
   /**
    * @param {{key:string; value:string}} param
    * @returns {{key:string; value?:string} | undefined}
    */
   return (param) => {
-    const rawFormVal = layerControlFormVal.value ?? {};
-    const mergedFormVal = {};
-    for (const val of Object.values(rawFormVal)) {
-      if (val && typeof val === "object" && !Array.isArray(val)) {
-        Object.assign(mergedFormVal, val);
-      }
-    }
-    Object.assign(mergedFormVal, rawFormVal);
+    const mergedFormVal = Object.assign(
+      {},
+      ...Object.values(layerControlFormVal.value),
+    );
     /** @type {typeof tooltipProps.value} */
     const updatedProperties = JSON.parse(
       mustache.render(JSON.stringify(tooltipProps.value), mergedFormVal),

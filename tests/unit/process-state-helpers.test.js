@@ -137,7 +137,7 @@ describe("layer-state-helpers and layer-delta-helpers", () => {
     const delta = computeMapLayersDelta(
       mapStub,
       {
-        "coll;:;item1;:;0": { vminmax: "10,80", rescale: "10,80" },
+        "coll;:;0": { vminmax: "10,80", rescale: "10,80" },
       },
       baselineConfig,
     );

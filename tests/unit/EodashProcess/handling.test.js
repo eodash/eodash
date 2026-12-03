@@ -13,8 +13,10 @@ import {
   chartSpec,
   compareChartData,
   compareChartSpec,
+  compareIndicator,
   comparePoi,
   datetime,
+  indicator,
   mapCompareEl,
   mapEl,
   poi,
@@ -28,6 +30,8 @@ import {
 } from "./fixtures";
 import axios from "@/plugins/axios";
 import { useSTAcStore } from "@/store/stac";
+import { processFormState } from "@/utils/states";
+import { provideEodash } from "../../support/fixtures";
 
 const outputs = vi.hoisted(() => ({
   processCharts: vi.fn(),
@@ -205,6 +209,103 @@ describe("initProcess", () => {
     expect(p.jsonformSchema.value).toBeNull();
     expect(p.loading.value).toBe(true); // untouched — no resetProcess in this branch
   });
+
+  test.each([false, true])(
+    "inherits a POI parent's form and restores only valid values (compare=%s)",
+    async (enableCompare) => {
+      provideEodash();
+      const store = useSTAcStore();
+      const selectedPoi = enableCompare ? comparePoi : poi;
+      const selectedIndicator = enableCompare ? compareIndicator : indicator;
+      const state = enableCompare
+        ? processFormState.compare
+        : processFormState.main;
+      const savedStac = store.stac;
+      const savedEndpoint = store.stacEndpoint;
+      store.stacEndpoint = "https://example.org/catalog.json";
+      store.stac = [
+        { id: "parent", rel: "child", href: "./parent/collection.json" },
+      ];
+      selectedPoi.value = "child";
+      selectedIndicator.value = "parent";
+      state.restored.value = { threshold: "22", enabled: false };
+      try {
+        const schema = {
+          properties: {
+            threshold: { type: "number", default: 10 },
+            enabled: { type: "boolean", default: true },
+          },
+        };
+        const get = vi
+          .spyOn(axios, "get")
+          .mockResolvedValueOnce({ data: { "eodash:jsonform": "./form.json" } })
+          .mockResolvedValueOnce({ data: schema });
+        const p = params({ enableCompare });
+        await initProcess(p);
+
+        expect(get).toHaveBeenNthCalledWith(
+          1,
+          "https://example.org/parent/collection.json",
+        );
+        expect(get).toHaveBeenNthCalledWith(
+          2,
+          "https://example.org/parent/form.json",
+        );
+        expect(p.jsonformSchema.value?.default).toEqual({ enabled: false });
+        expect(state.baseline.value).toEqual({ threshold: 10, enabled: true });
+        expect(state.restored.value).toEqual({ enabled: false });
+        expect(state.active.value).toEqual({ threshold: 10, enabled: false });
+        expect(schema.properties.enabled.default).toBe(true);
+      } finally {
+        store.stac = savedStac;
+        store.stacEndpoint = savedEndpoint;
+        selectedIndicator.value = "";
+        selectedPoi.value = "";
+        state.active.value = null;
+        state.baseline.value = null;
+        state.restored.value = null;
+      }
+    },
+  );
+
+  test.each([false, true])(
+    "does not clear a newer form if the POI parent lookup finishes late (compare=%s)",
+    async (enableCompare) => {
+      provideEodash();
+      const store = useSTAcStore();
+      const selectedPoi = enableCompare ? comparePoi : poi;
+      const selectedIndicator = enableCompare ? compareIndicator : indicator;
+      const savedStac = store.stac;
+      const savedEndpoint = store.stacEndpoint;
+      store.stacEndpoint = "https://example.org/catalog.json";
+      store.stac = [
+        { id: "parent", rel: "child", href: "./parent/collection.json" },
+      ];
+      selectedPoi.value = "child";
+      selectedIndicator.value = "parent";
+      try {
+        const parent = Promise.withResolvers();
+        const get = vi.spyOn(axios, "get").mockReturnValueOnce(parent.promise);
+        const p = params({ enableCompare, jsonformSchema: ref({ old: true }) });
+        const pending = initProcess(p);
+        p.selectedStac.value = { id: "other" };
+        p.jsonformSchema.value = { newer: true };
+        parent.resolve({ data: { "eodash:jsonform": "./form.json" } });
+        await pending;
+
+        expect(get).toHaveBeenCalledExactlyOnceWith(
+          "https://example.org/parent/collection.json",
+        );
+        expect(p.jsonformSchema.value).toEqual({ newer: true });
+        expect(p.loading.value).toBe(true);
+      } finally {
+        store.stac = savedStac;
+        store.stacEndpoint = savedEndpoint;
+        selectedIndicator.value = "";
+        selectedPoi.value = "";
+      }
+    },
+  );
 
   test("fully resets when there is neither a schema nor a POI", async () => {
     poi.value = "";
