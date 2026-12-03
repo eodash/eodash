@@ -5,16 +5,27 @@ import {
 } from "@eodash/stac";
 import {
   getProjectionCode,
+  getLayerCollectionPrefix,
   sanitizeBbox,
   OBSERVATION_POINT_THEMES,
 } from "@eodash/stac/helpers";
 import { assignLayers } from "@/store/actions";
 import {
+  baselineCompareLayerConfigDefaults,
+  baselineLayerConfigDefaults,
   defaultBaseLayers,
   hasRestoredView,
   layerTimeProperties,
+  restoredCompareLayersState,
+  restoredLayersState,
   shouldZoomToExtent,
 } from "@/utils/states";
+import {
+  applyRestoredLayerProperties,
+  findRestoredLayerEntry,
+  getFlatLayers,
+  resolveDefaultLayerDatetime,
+} from "@/utils/layer-state-helpers";
 import { useSTAcStore } from "@/store/stac";
 import {
   registerProjections,
@@ -179,22 +190,121 @@ export const buildIndicatorLayers = async (
     items,
   } = await buildDataLayers(map, { readers, stac, timeOrItem, context });
 
-  await registerProjections([...projections, ...dataProjections]);
-
   const footprints = map?.layers?.find(
     (layer) => layer.type === "Group" && layer.properties?.id === CATALOG_GROUP,
   );
 
+  const fullLayers = [
+    layerGroup(BASE_LAYERS_GROUP, baseLayers),
+    ...(footprints ? [footprints] : []),
+    layerGroup(ANALYSIS_GROUP, dataLayers),
+    ...(overLayers.length ? [layerGroup(OVERLAY_GROUP, overLayers)] : []),
+  ];
+
+  const extraProjections = await applyRestoredPropertiesForMap(
+    map,
+    fullLayers,
+    readers,
+  );
+  await registerProjections([
+    ...projections,
+    ...dataProjections,
+    ...extraProjections,
+  ]);
+
   return {
-    layers: [
-      layerGroup(BASE_LAYERS_GROUP, baseLayers),
-      ...(footprints ? [footprints] : []),
-      layerGroup(ANALYSIS_GROUP, dataLayers),
-      ...(overLayers.length ? [layerGroup(OVERLAY_GROUP, overLayers)] : []),
-    ],
+    layers: fullLayers,
     items,
   };
 };
+
+/**
+ * Helper to apply restored layer properties (and per-layer datetime rebuilds) according to the map instance.
+ *
+ * @param {import("@eox/map").EOxMap | null} map
+ * @param {import("@eox/map").EoxLayer[]} layers
+ * @param {import("@eodash/stac").Reader[]} [readers]
+ * @returns {Promise<import("@eodash/stac").Projection[]>}
+ */
+async function applyRestoredPropertiesForMap(map, layers, readers = []) {
+  const isCompare = map?.id === "compare";
+  const restored = isCompare
+    ? restoredCompareLayersState.value
+    : restoredLayersState.value;
+  const baselineConfig = isCompare
+    ? baselineCompareLayerConfigDefaults.value
+    : baselineLayerConfigDefaults.value;
+
+  /** @type {import("@eodash/stac").Projection[]} */
+  const extraProjections = [];
+
+  if (restored && readers.length) {
+    const flatBefore = getFlatLayers(layers);
+    /** @type {Map<string, number>} */
+    const collectionCounts = new Map();
+    for (const l of flatBefore) {
+      const id = l?.properties?.id;
+      const prefix = getLayerCollectionPrefix(id);
+      if (
+        prefix &&
+        id?.includes(";:;") &&
+        !["baselayer", "overlay"].includes(l?.properties?.group)
+      ) {
+        collectionCounts.set(prefix, (collectionCounts.get(prefix) ?? 0) + 1);
+      }
+    }
+
+    /** @type {Set<string>} */
+    const updatedCollections = new Set();
+    for (const layer of flatBefore) {
+      const id = layer?.properties?.id;
+      if (!id) continue;
+      const override = findRestoredLayerEntry(id, restored, collectionCounts);
+      if (!override?.datetime || layer.properties?.layerDatetime?.sliceMap) {
+        continue;
+      }
+      const defaultDt = resolveDefaultLayerDatetime(layer);
+      if (override.datetime === defaultDt) {
+        continue;
+      }
+      const prefix = getLayerCollectionPrefix(id);
+      if (!prefix || updatedCollections.has(prefix)) continue;
+      const reader = readers.find((r) => r.stac?.id === prefix);
+      if (!reader?.updateLayers) continue;
+
+      updatedCollections.add(prefix);
+      if (defaultDt !== undefined) {
+        layer.properties = layer.properties || {};
+        layer.properties.defaultDatetime = defaultDt;
+      }
+
+      const { layers: rebuilt, projections } = await reader.updateLayers(
+        override.datetime,
+        id,
+        layers,
+      );
+      if (rebuilt?.length) {
+        extraProjections.push(...(projections ?? []));
+        // Transfer defaultDatetime onto the replaced layers of this collection
+        for (const nextLayer of getFlatLayers(rebuilt)) {
+          if (
+            getLayerCollectionPrefix(nextLayer?.properties?.id) === prefix &&
+            defaultDt !== undefined
+          ) {
+            nextLayer.properties = nextLayer.properties || {};
+            nextLayer.properties.defaultDatetime = defaultDt;
+            nextLayer.properties.layerControlExpand = true;
+            nextLayer.properties.layerControlToolsExpand = true;
+          }
+        }
+        layers.splice(0, layers.length, ...rebuilt);
+      }
+    }
+  }
+
+  applyRestoredLayerProperties(layers, restored, baselineConfig);
+  return extraProjections;
+}
 
 /**
  * Rebuilds and assigns data layers for the given datetime or STAC item.
@@ -217,7 +327,13 @@ export const assignDataLayers = async (
     timeOrItem,
   });
 
-  await registerProjections(projections);
+  const extraProjections = await applyRestoredPropertiesForMap(
+    map,
+    layers,
+    readers,
+  );
+
+  await registerProjections([...projections, ...extraProjections]);
   await assignGroupLayers(map, ANALYSIS_GROUP, layers, event);
   return items;
 };

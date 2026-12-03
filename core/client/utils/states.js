@@ -34,16 +34,115 @@ export const layerTimeProperties = reactive({
 export const isFirstLoad = ref(false);
 
 /**
- * Current value of the layer control JSON form for the latest layer the user interacted with.
- * @type {import("vue").Ref<Record<string, any> | undefined>}
+ * Restored LayerControl state overrides from URL query parameters.
+ * Keys are shortened layer IDs; values contain changed properties: { visible?: boolean; opacity?: number; datetime?: string; config?: Record<string, any> }.
+ * @type {import("vue").Ref<Record<string, { visible?: boolean; opacity?: number; datetime?: string; config?: Record<string, any> }> | null>}
+ */
+export const restoredLayersState = ref(null);
+
+/**
+ * Restored LayerControl state overrides for the compare map from URL query parameters.
+ * @type {import("vue").Ref<Record<string, { visible?: boolean; opacity?: number; datetime?: string; config?: Record<string, any> }> | null>}
+ */
+export const restoredCompareLayersState = ref(null);
+
+/**
+ * Restored process jsonform values from URL query parameters.
+ * @type {import("vue").Ref<Record<string, any> | null>}
+ */
+export const restoredProcessState = ref(null);
+
+/**
+ * Restored process jsonform values for compare panel from URL query parameters.
+ * @type {import("vue").Ref<Record<string, any> | null>}
+ */
+export const restoredCompareProcessState = ref(null);
+
+/**
+ * Baseline layerConfig default form values captured on initial mount, keyed by layer ID.
+ * @type {import("vue").Ref<Record<string, Record<string, any>>>}
+ */
+export const baselineLayerConfigDefaults = ref({});
+
+/**
+ * Baseline layerConfig default form values for compare map, keyed by layer ID.
+ * @type {import("vue").Ref<Record<string, Record<string, any>>>}
+ */
+export const baselineCompareLayerConfigDefaults = ref({});
+
+/**
+ * Current value of the layer control JSON form, keyed by layer ID.
+ * @type {import("vue").Ref<Record<string, Record<string, any>>>}
  */
 export const layerControlFormValue = ref({});
 
 /**
- * Current value of the layer control JSON form for the latest layer the user interacted with.
- * @type {import("vue").Ref<Record<string, any> | undefined>}
+ * Current value of the layer control JSON form for compare map, keyed by layer ID.
+ * @type {import("vue").Ref<Record<string, Record<string, any>>>}
  */
 export const layerControlFormValueCompare = ref({});
+
+/**
+ * Trigger counter for layer state changes (visibility, opacity, datetime, config).
+ */
+export const layerStateChangeTrigger = ref(0);
+export const layerStateChangeTriggerCompare = ref(0);
+
+/**
+ * Active process form values for URL synchronization.
+ * @type {import("vue").Ref<Record<string, any> | null>}
+ */
+export const activeProcessFormValue = ref(null);
+
+/**
+ * Active compare process form values for URL synchronization.
+ * @type {import("vue").Ref<Record<string, any> | null>}
+ */
+export const activeCompareProcessFormValue = ref(null);
+
+/**
+ * Baseline schema default values for computing form deltas.
+ * @type {import("vue").Ref<Record<string, any> | null>}
+ */
+export const baselineProcessDefaults = ref(null);
+
+/**
+ * Baseline schema default values for compare process.
+ * @type {import("vue").Ref<Record<string, any> | null>}
+ */
+export const baselineCompareProcessDefaults = ref(null);
+
+/**
+ * Tracks the active owner selection identifier (`indicator` or `indicator::poi`) for main and compare sides
+ * so switching indicators clears all previous visualization and processing customizations.
+ */
+export const activeMainSelectionOwner = ref("");
+export const activeCompareSelectionOwner = ref("");
+
+/**
+ * Resets all layer and process customizations for the specified side ("main" or "compare").
+ *
+ * @param {boolean} [isCompare=false]
+ */
+export function clearSideCustomizations(isCompare = false) {
+  if (isCompare) {
+    restoredCompareLayersState.value = null;
+    restoredCompareProcessState.value = null;
+    layerControlFormValueCompare.value = {};
+    baselineCompareLayerConfigDefaults.value = {};
+    activeCompareProcessFormValue.value = null;
+    baselineCompareProcessDefaults.value = null;
+    layerStateChangeTriggerCompare.value++;
+  } else {
+    restoredLayersState.value = null;
+    restoredProcessState.value = null;
+    layerControlFormValue.value = {};
+    baselineLayerConfigDefaults.value = {};
+    activeProcessFormValue.value = null;
+    baselineProcessDefaults.value = null;
+    layerStateChangeTrigger.value++;
+  }
+}
 
 /**
  * STAC indicators color palette, defaults to Bank-Wong palette

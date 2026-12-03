@@ -12,12 +12,27 @@
       toolsAsList="true"
       @datetime:updated="debouncedHandleDateTime"
       @layerConfig:change="onLayerConfigChange"
+      @layerchange="onLayerControlChange"
+      @change="onLayerControlChange"
+      @input="onLayerControlChange"
     >
       <span
         slot="layerstitle"
-        class="d-flex justify-space-between ma-2 pa-2 flex-shrink-0"
+        class="d-flex justify-space-between align-center ma-2 pa-2 flex-shrink-0"
       >
-        <h4 v-if="title">{{ title }}</h4>
+        <span class="d-flex align-center">
+          <h4 v-if="title">{{ title }}</h4>
+          <v-btn
+            v-if="hasCustomLayerState"
+            v-tooltip="'Reset layers to default'"
+            :icon="[mdiRestore]"
+            density="compact"
+            size="small"
+            variant="text"
+            class="ml-1"
+            @click="resetLayersCustomization"
+          />
+        </span>
         <EodashLayoutSwitcher
           v-if="enableLayoutSwitcher"
           :target="layoutTarget"
@@ -31,22 +46,37 @@
 import "color-legend-element";
 import "@eox/timecontrol";
 import { computed } from "vue";
-import { mapEl, mapCompareEl } from "@/store/states";
+import { datetime, mapEl, mapCompareEl } from "@/store/states";
 import { assignLayers } from "@/store/actions";
 import { registerProjections } from "@/eodashSTAC/projection";
 import { eodashCollections, eodashCompareCollections } from "@/store/stac";
 import {
+  baselineCompareLayerConfigDefaults,
+  baselineLayerConfigDefaults,
   layerControlFormValue,
   layerControlFormValueCompare,
+  layerStateChangeTrigger,
+  layerStateChangeTriggerCompare,
+  restoredCompareLayersState,
+  restoredLayersState,
 } from "@/utils/states";
-import { findReaderByLayerId } from "@eodash/stac/helpers";
-import { ANALYSIS_GROUP } from "@/eodashSTAC/layers";
+import {
+  findReaderByLayerId,
+  getLayerCollectionPrefix,
+} from "@eodash/stac/helpers";
+import { ANALYSIS_GROUP, updateIndicatorLayers } from "@/eodashSTAC/layers";
 import { updateGeoZarrBands, updateLayerUrl } from "@/eodashSTAC/helpers";
 import { storeToRefs } from "pinia";
 import { useSTAcStore } from "@/store/stac";
 import { bandsEditorInterface } from "@/utils/bands-editor";
+import { computeMapLayersDelta } from "@/utils/layer-delta-helpers";
+import {
+  getFlatLayers,
+  resolveDefaultLayerDatetime,
+  toShortLayerKey,
+} from "@/utils/layer-state-helpers";
 import EodashLayoutSwitcher from "^/EodashLayoutSwitcher.vue";
-import { mdiViewDashboard } from "@mdi/js";
+import { mdiRestore, mdiViewDashboard } from "@mdi/js";
 
 if (!customElements.get("eox-layercontrol")) {
   await import("@eox/layercontrol");
@@ -116,23 +146,145 @@ const eodashCols =
   props.map === "second" ? eodashCompareCollections : eodashCollections;
 const mapElement = props.map === "second" ? mapCompareEl : mapEl;
 
+const isSecondMap = computed(() => props.map === "second");
+
+/**
+ * Returns the relevant refs and element targets based on whether the widget is for the second (compare) map.
+ * @param {boolean} isCompare
+ */
+const getMapLayerContext = (isCompare) => {
+  const store = useSTAcStore();
+  return isCompare
+    ? {
+        trigger: layerStateChangeTriggerCompare,
+        restoredState: restoredCompareLayersState,
+        mapElement: mapCompareEl.value,
+        formValue: layerControlFormValueCompare,
+        baselineDefaults: baselineCompareLayerConfigDefaults,
+        collections: eodashCompareCollections,
+        stac: store.selectedCompareStac,
+        timeOrItem: store.selectedCompareItem ?? datetime.value,
+        /** @type {import("@/types").LayersEventBusKeys} */
+        updateEvent: "compareLayers:updated",
+      }
+    : {
+        trigger: layerStateChangeTrigger,
+        restoredState: restoredLayersState,
+        mapElement: mapEl.value,
+        formValue: layerControlFormValue,
+        baselineDefaults: baselineLayerConfigDefaults,
+        collections: eodashCollections,
+        stac: store.selectedStac,
+        timeOrItem: store.selectedItem ?? datetime.value,
+        /** @type {import("@/types").LayersEventBusKeys} */
+        updateEvent: "layers:updated",
+      };
+};
+
+const onLayerControlChange = () => {
+  const ctx = getMapLayerContext(isSecondMap.value);
+  ctx.trigger.value++;
+};
+
+const hasCustomLayerState = computed(() => {
+  const ctx = getMapLayerContext(isSecondMap.value);
+  void ctx.trigger.value;
+  if (ctx.restoredState.value && Object.keys(ctx.restoredState.value).length) {
+    return true;
+  }
+  if (!ctx.mapElement) return false;
+  const delta = computeMapLayersDelta(
+    ctx.mapElement,
+    ctx.formValue.value,
+    ctx.baselineDefaults.value,
+  );
+  return Object.keys(delta).length > 0;
+});
+
+const resetLayersCustomization = async () => {
+  const ctx = getMapLayerContext(isSecondMap.value);
+  ctx.restoredState.value = null;
+  ctx.formValue.value = {};
+  ctx.baselineDefaults.value = {};
+  for (const reader of ctx.collections) {
+    reader?.clearLayerConfig?.();
+  }
+  if (ctx.stac && ctx.mapElement) {
+    await updateIndicatorLayers(ctx.mapElement, {
+      readers: ctx.collections,
+      stac: ctx.stac,
+      timeOrItem: ctx.timeOrItem,
+      event: ctx.updateEvent,
+    });
+    for (const layerDef of getFlatLayers(ctx.mapElement.layers ?? [])) {
+      const id = layerDef?.properties?.id;
+      if (!id) continue;
+      const olLayer = ctx.mapElement.getLayerById?.(id);
+      if (olLayer) {
+        const defaultVis =
+          layerDef.properties?.defaultVisible ??
+          layerDef.properties?.visible ??
+          true;
+        const defaultOp =
+          layerDef.properties?.defaultOpacity ??
+          layerDef.properties?.opacity ??
+          1;
+        olLayer.setVisible?.(defaultVis);
+        olLayer.setOpacity?.(defaultOp);
+      }
+    }
+  }
+  ctx.trigger.value++;
+};
+
 /** @param {CustomEvent<{layer:import('ol/layer').Layer; datetime:string;}>} evt */
 const handleDatetimeUpdate = async (evt) => {
-  const { layer, datetime } = evt.detail;
-  // a time slice inside the layer's own store, which eox-layercontrol already switched
-  if (layer.get("layerDatetime")?.sliceMap) return;
+  const { layer, datetime: nextDatetime } = evt.detail;
+  const ctx = getMapLayerContext(isSecondMap.value);
+  const layerId = layer.get("id");
+  const jsonDef = layer.get("_jsonDefinition");
+  const priorDefaultDt =
+    jsonDef?.properties?.defaultDatetime ??
+    resolveDefaultLayerDatetime(jsonDef);
 
-  const ec = findReaderByLayerId(eodashCols, layer.get("id"));
+  // a time slice inside the layer's own store, which eox-layercontrol already switched
+  if (layer.get("layerDatetime")?.sliceMap) {
+    if (jsonDef?.properties?.layerDatetime) {
+      if (
+        jsonDef.properties.defaultDatetime === undefined &&
+        priorDefaultDt !== undefined
+      ) {
+        jsonDef.properties.defaultDatetime = priorDefaultDt;
+      }
+      jsonDef.properties.layerDatetime.currentStep = nextDatetime;
+    }
+    ctx.trigger.value++;
+    return;
+  }
+
+  const ec = findReaderByLayerId(eodashCols, layerId);
   if (!ec) return;
 
   const { layers: updatedLayers, projections } = await ec.updateLayers(
-    datetime,
-    layer.get("id"),
+    nextDatetime,
+    layerId,
     mapElement.value?.layers ?? [],
   );
   if (!updatedLayers.length) return;
 
   await registerProjections(projections);
+
+  const prefix = getLayerCollectionPrefix(layerId);
+  for (const nextLayer of getFlatLayers(updatedLayers)) {
+    if (
+      prefix &&
+      getLayerCollectionPrefix(nextLayer?.properties?.id) === prefix &&
+      priorDefaultDt !== undefined
+    ) {
+      nextLayer.properties = nextLayer.properties || {};
+      nextLayer.properties.defaultDatetime = priorDefaultDt;
+    }
+  }
 
   const group = updatedLayers.find((l) => l?.properties?.id === ANALYSIS_GROUP);
   const dataLayers = group?.type === "Group" ? group.layers : undefined;
@@ -150,6 +302,7 @@ const handleDatetimeUpdate = async (evt) => {
       updatedLayers,
       props.map === "second" ? "compareLayertime:updated" : "layertime:updated",
     );
+    ctx.trigger.value++;
   }
 };
 
@@ -195,10 +348,58 @@ const onLayerConfigChange = (evt) => {
     jsonformValue,
   );
 
-  if (props.map === "second") {
-    layerControlFormValueCompare.value = evt.detail.jsonformValue;
-  } else {
-    layerControlFormValue.value = evt.detail.jsonformValue;
+  const layerId = layer.get("id");
+  if (layerId) {
+    const shortKey = toShortLayerKey(layerId);
+    const targetBaseline =
+      props.map === "second"
+        ? baselineCompareLayerConfigDefaults
+        : baselineLayerConfigDefaults;
+    const targetRestored =
+      props.map === "second"
+        ? restoredCompareLayersState.value
+        : restoredLayersState.value;
+    const hasRestoredConfig = !!(
+      targetRestored?.[shortKey]?.config || targetRestored?.[layerId]?.config
+    );
+
+    // Capture the first emitted form values as baseline defaults if not already captured from schema
+    // and not already seeded by a URL restore
+    if (
+      !targetBaseline.value[layerId] &&
+      !targetBaseline.value[shortKey] &&
+      !hasRestoredConfig
+    ) {
+      targetBaseline.value[layerId] = { ...evt.detail.jsonformValue };
+      targetBaseline.value[shortKey] = { ...evt.detail.jsonformValue };
+    } else if (!hasRestoredConfig && targetBaseline.value[shortKey]) {
+      // Fill in any properties emitted by json-editor that were not declared with explicit `default` in schema
+      for (const [k, v] of Object.entries(evt.detail.jsonformValue ?? {})) {
+        if (!(k in targetBaseline.value[shortKey])) {
+          targetBaseline.value[shortKey][k] = v;
+        }
+        if (
+          targetBaseline.value[layerId] &&
+          !(k in targetBaseline.value[layerId])
+        ) {
+          targetBaseline.value[layerId][k] = v;
+        }
+      }
+    }
+
+    if (props.map === "second") {
+      layerControlFormValueCompare.value = {
+        ...layerControlFormValueCompare.value,
+        [layerId]: evt.detail.jsonformValue,
+      };
+      layerStateChangeTriggerCompare.value++;
+    } else {
+      layerControlFormValue.value = {
+        ...layerControlFormValue.value,
+        [layerId]: evt.detail.jsonformValue,
+      };
+      layerStateChangeTrigger.value++;
+    }
   }
 };
 </script>
