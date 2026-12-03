@@ -20,9 +20,9 @@
     </div>
     <PopUp
       v-model="dialog"
-      :maxWidth="popupWidth"
+      :max-width="popupMaxWidth"
       :width="popupWidth"
-      :max-height="popupHeight"
+      :max-height="popupMaxHeight"
       :height="popupHeight"
     >
       <EodashItemFilter
@@ -50,8 +50,10 @@ import { hasAutoOpened } from "@/utils/states";
 const dialog = ref(false);
 
 const { smAndDown } = useDisplay();
-const popupWidth = computed(() => (smAndDown.value ? "90%" : "70%"));
-const popupHeight = computed(() => (smAndDown.value ? "90%" : "70%"));
+const popupWidth = computed(() => (smAndDown.value ? "95%" : "90%"));
+const popupHeight = computed(() => (smAndDown.value ? "92%" : "90%"));
+const popupMaxWidth = computed(() => (smAndDown.value ? "95vw" : "1400px"));
+const popupMaxHeight = computed(() => (smAndDown.value ? "92vh" : "90vh"));
 
 const props = defineProps({
   showIndicatorsBtn: {

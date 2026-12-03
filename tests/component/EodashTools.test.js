@@ -113,6 +113,30 @@ describe("EodashTools", () => {
     await expect.element(screen.getByText("Datasets")).toBeVisible();
   });
 
+  test("opens the indicator popup at ~90% desktop dimensions", async () => {
+    const { screen } = await mountComponent(EodashTools, {
+      props: { autoOpenModal: false },
+    });
+
+    await screen.getByText("Select indicator").click();
+    await expect.element(screen.getByText("choose item")).toBeVisible();
+
+    await expect
+      .poll(() => {
+        const overlayContent = document.querySelector(
+          "body > .v-overlay-container .v-overlay--active .v-overlay__content",
+        );
+        return overlayContent?.getBoundingClientRect().width ?? 0;
+      })
+      .toBeCloseTo(window.innerWidth * 0.9, -1);
+
+    const overlayContent = document.querySelector(
+      "body > .v-overlay-container .v-overlay--active .v-overlay__content",
+    );
+    const rect = overlayContent.getBoundingClientRect();
+    expect(rect.height).toBeCloseTo(window.innerHeight * 0.9, -1);
+  });
+
   test("auto-opens on fresh startup when no indicator is selected", async () => {
     const { screen } = await mountComponent(EodashTools);
 

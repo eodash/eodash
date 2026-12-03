@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { h } from "vue";
 import PopUp from "^/PopUp.vue";
 import { mountAsyncComponent, mountComponent } from "../support/mount";
@@ -40,5 +40,75 @@ describe("PopUp", () => {
     await expect
       .poll(() => document.querySelector(".injected-widget"))
       .toBeTruthy();
+  });
+
+  test("renders a close button by default and closes the dialog on click", async () => {
+    const onUpdate = vi.fn();
+    const { screen } = await mountComponent(PopUp, {
+      props: { modelValue: true, "onUpdate:modelValue": onUpdate },
+      slots: { default: () => h("div", { class: "slot-content" }, "Closable") },
+    });
+
+    const closeBtn = screen.getByRole("button", { name: "Close" });
+    await expect.element(closeBtn).toBeVisible();
+
+    await closeBtn.click();
+
+    expect(onUpdate).toHaveBeenCalledWith(false);
+  });
+
+  test("hides the close button when closable is false", async () => {
+    const { screen } = await mountComponent(PopUp, {
+      props: { modelValue: true, closable: false },
+      slots: {
+        default: () => h("div", { class: "slot-content" }, "Non-closable"),
+      },
+    });
+
+    await expect.element(screen.getByText("Non-closable")).toBeVisible();
+    expect(document.querySelector('button[aria-label="Close"]')).toBeNull();
+  });
+
+  test("scrolls tall content inside the popup body", async () => {
+    const { screen } = await mountComponent(PopUp, {
+      props: { modelValue: true, height: "400px" },
+      slots: {
+        default: () =>
+          h("div", { style: { height: "1200px" } }, "Tall content"),
+      },
+    });
+    const body = screen
+      .getByText("Tall content")
+      .element()
+      .closest(".popup-body");
+    if (!body) throw new Error("Missing popup body");
+
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+    body.scrollTop = 500;
+    expect(body.scrollTop).toBe(500);
+  });
+
+  test("forwards activity from teleported content to the popup host once", async () => {
+    const onActivity = vi.fn();
+    const detail = { action: "test" };
+    const { screen } = await mountComponent(PopUp, {
+      props: { modelValue: true, "onEox:activity": onActivity },
+      slots: { default: () => h("div", "Activity source") },
+    });
+
+    screen
+      .getByText("Activity source")
+      .element()
+      .dispatchEvent(
+        new CustomEvent("eox:activity", {
+          detail,
+          bubbles: true,
+          composed: true,
+        }),
+      );
+
+    expect(onActivity).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ detail }),
+    );
   });
 });
