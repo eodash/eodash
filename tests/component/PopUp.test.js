@@ -68,4 +68,47 @@ describe("PopUp", () => {
     await expect.element(screen.getByText("Non-closable")).toBeVisible();
     expect(document.querySelector('button[aria-label="Close"]')).toBeNull();
   });
+
+  test("scrolls tall content inside the popup body", async () => {
+    const { screen } = await mountComponent(PopUp, {
+      props: { modelValue: true, height: "400px" },
+      slots: {
+        default: () =>
+          h("div", { style: { height: "1200px" } }, "Tall content"),
+      },
+    });
+    const body = screen
+      .getByText("Tall content")
+      .element()
+      .closest(".popup-body");
+    if (!body) throw new Error("Missing popup body");
+
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+    body.scrollTop = 500;
+    expect(body.scrollTop).toBe(500);
+  });
+
+  test("forwards activity from teleported content to the popup host once", async () => {
+    const onActivity = vi.fn();
+    const detail = { action: "test" };
+    const { screen } = await mountComponent(PopUp, {
+      props: { modelValue: true, "onEox:activity": onActivity },
+      slots: { default: () => h("div", "Activity source") },
+    });
+
+    screen
+      .getByText("Activity source")
+      .element()
+      .dispatchEvent(
+        new CustomEvent("eox:activity", {
+          detail,
+          bubbles: true,
+          composed: true,
+        }),
+      );
+
+    expect(onActivity).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ detail }),
+    );
+  });
 });

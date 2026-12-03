@@ -13,29 +13,30 @@
         elevation="8"
         class="popup-sheet d-flex flex-column position-relative overflow-hidden fill-height"
       >
-        <div @eox:activity.stop="forwardActivity">
-          <v-btn
-            v-if="closable"
-            icon
-            size="small"
-            variant="tonal"
-            class="popup-close-btn"
-            aria-label="Close"
-            @click="dialog = false"
-          >
-            <v-icon :icon="[mdiClose]" />
-          </v-btn>
-          <div class="popup-body flex-grow-1 overflow-y-auto">
-            <component
-              :is="definedWidget.component"
-              v-if="widget"
-              :key="definedWidget.id"
-              v-bind="definedWidget.props"
-            />
-            <span v-if="$slots.default">
-              <slot />
-            </span>
-          </div>
+        <v-btn
+          v-if="closable"
+          icon
+          size="small"
+          variant="tonal"
+          class="popup-close-btn"
+          aria-label="Close"
+          @click="dialog = false"
+        >
+          <v-icon :icon="[mdiClose]" />
+        </v-btn>
+        <div
+          class="popup-body flex-grow-1 overflow-y-auto"
+          @eox:activity.stop="forwardActivity"
+        >
+          <component
+            :is="definedWidget.component"
+            v-if="widget"
+            :key="definedWidget.id"
+            v-bind="definedWidget.props"
+          />
+          <span v-if="$slots.default">
+            <slot />
+          </span>
         </div>
       </v-sheet>
     </v-dialog>

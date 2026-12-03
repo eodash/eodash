@@ -114,7 +114,9 @@ describe("EodashTools", () => {
   });
 
   test("opens the indicator popup at ~90% desktop dimensions", async () => {
-    const { screen } = await mountComponent(EodashTools);
+    const { screen } = await mountComponent(EodashTools, {
+      props: { autoOpenModal: false },
+    });
 
     await screen.getByText("Select indicator").click();
     await expect.element(screen.getByText("choose item")).toBeVisible();
