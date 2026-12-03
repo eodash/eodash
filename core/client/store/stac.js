@@ -16,7 +16,14 @@ import {
   poi,
 } from "@/store/states";
 import { updateIndicatorLayers } from "@/eodashSTAC/layers";
-import { collectionsPalette } from "@/utils/states";
+import {
+  activeCompareSelectionOwner,
+  activeMainSelectionOwner,
+  clearSideCustomizations,
+  collectionsPalette,
+  layerStateChangeTrigger,
+  layerStateChangeTriggerCompare,
+} from "@/utils/states";
 import log from "loglevel";
 import {
   toAbsolute,
@@ -257,6 +264,21 @@ export const useSTAcStore = defineStore("stac", () => {
     }
 
     await axios.get(absoluteUrl.value).then(async (resp) => {
+      const nextIndicatorId = isPoi
+        ? indicator.value
+        : useGetSubCodeId(resp.data);
+      const nextPoiId = isPoi
+        ? useGetSubCodeId(resp.data) || resp.data?.id || ""
+        : "";
+      const nextOwner = `${nextIndicatorId}::${nextPoiId}`;
+      if (
+        activeMainSelectionOwner.value &&
+        activeMainSelectionOwner.value !== nextOwner
+      ) {
+        clearSideCustomizations(false);
+      }
+      activeMainSelectionOwner.value = nextOwner;
+
       await updateEodashCollections(
         eodashCollections,
         resp.data,
@@ -271,12 +293,10 @@ export const useSTAcStore = defineStore("stac", () => {
           viewProjection:
             getProjectionCode(getProjection(resp.data)) || "EPSG:3857",
         },
+        false,
       );
-      const nextIndicator = isPoi
-        ? indicator.value
-        : useGetSubCodeId(resp.data);
       const indicatorChanged =
-        indicator.value !== "" && indicator.value !== nextIndicator;
+        indicator.value !== "" && indicator.value !== nextIndicatorId;
       // A comparison keeps the shared date when the primary indicator changes.
       // The first selection can still use a datetime restored from the URL.
       if (!datetime.value || (indicatorChanged && !compareIndicator.value)) {
@@ -285,8 +305,8 @@ export const useSTAcStore = defineStore("stac", () => {
 
       selectedItem.value = /** @type {any} */ (stacItem) ?? undefined;
       selectedStac.value = resp.data;
-      indicator.value = nextIndicator;
-      poi.value = isPoi ? (selectedStac.value?.id ?? "") : "";
+      indicator.value = nextIndicatorId;
+      poi.value = nextPoiId;
 
       await updateIndicatorLayers(mapEl.value, {
         readers: eodashCollections,
@@ -294,6 +314,7 @@ export const useSTAcStore = defineStore("stac", () => {
         timeOrItem: /** @type {any} */ (stacItem) ?? datetime.value,
         event: "layers:updated",
       });
+      layerStateChangeTrigger.value++;
     });
   }
   /**
@@ -321,6 +342,21 @@ export const useSTAcStore = defineStore("stac", () => {
       absoluteUrl.value = constructPoiUrl(relativePath, compareIndicator.value);
     }
     await axios.get(absoluteUrl.value).then(async (resp) => {
+      const nextIndicatorId = isPOI
+        ? compareIndicator.value
+        : useGetSubCodeId(resp.data);
+      const nextPoiId = isPOI
+        ? useGetSubCodeId(resp.data) || resp.data?.id || ""
+        : "";
+      const nextOwner = `${nextIndicatorId}::${nextPoiId}`;
+      if (
+        activeCompareSelectionOwner.value &&
+        activeCompareSelectionOwner.value !== nextOwner
+      ) {
+        clearSideCustomizations(true);
+      }
+      activeCompareSelectionOwner.value = nextOwner;
+
       await updateEodashCollections(
         eodashCompareCollections,
         resp.data,
@@ -335,13 +371,12 @@ export const useSTAcStore = defineStore("stac", () => {
           // the main map's view defines the compare map's projection too
           viewProjection: availableMapProjection.value || "EPSG:3857",
         },
+        true,
       );
       selectedCompareItem.value = /** @type {any} */ (stacItem) ?? undefined;
       selectedCompareStac.value = resp.data;
-      compareIndicator.value = isPOI
-        ? compareIndicator.value
-        : useGetSubCodeId(selectedCompareStac.value);
-      comparePoi.value = isPOI ? (selectedCompareStac.value?.id ?? "") : "";
+      compareIndicator.value = nextIndicatorId;
+      comparePoi.value = nextPoiId;
 
       if (!datetime.value) {
         datetime.value = getLatestDatetime(resp.data).toISOString();
@@ -353,6 +388,7 @@ export const useSTAcStore = defineStore("stac", () => {
         timeOrItem: /** @type {any} */ (stacItem) ?? datetime.value,
         event: "compareLayers:updated",
       });
+      layerStateChangeTriggerCompare.value++;
     });
   }
 
@@ -365,6 +401,8 @@ export const useSTAcStore = defineStore("stac", () => {
     selectedCompareStac.value = null;
     compareIndicator.value = "";
     comparePoi.value = "";
+    activeCompareSelectionOwner.value = "";
+    clearSideCustomizations(true);
   }
 
   /**

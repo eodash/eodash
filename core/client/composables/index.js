@@ -9,6 +9,7 @@ import {
   currentUrl,
   datetime,
   indicator,
+  mapCompareEl,
   mapEl,
   mapPosition,
   poi,
@@ -19,7 +20,27 @@ import { useSTAcStore } from "@/store/stac";
 import log from "loglevel";
 import { eodashKey, eoxLayersKey } from "@/utils/keys";
 import { useEventBus, useMutationObserver } from "@vueuse/core";
-import { hasRestoredView, isFirstLoad } from "@/utils/states";
+import {
+  activeCompareProcessFormValue,
+  activeCompareSelectionOwner,
+  activeMainSelectionOwner,
+  activeProcessFormValue,
+  baselineCompareLayerConfigDefaults,
+  baselineCompareProcessDefaults,
+  baselineLayerConfigDefaults,
+  baselineProcessDefaults,
+  clearSideCustomizations,
+  hasRestoredView,
+  isFirstLoad,
+  layerControlFormValue,
+  layerControlFormValueCompare,
+  layerStateChangeTrigger,
+  layerStateChangeTriggerCompare,
+  restoredCompareLayersState,
+  restoredCompareProcessState,
+  restoredLayersState,
+  restoredProcessState,
+} from "@/utils/states";
 import { setCollectionsPalette } from "@/utils";
 import { resolvePoiCollectionUrl } from "@/eodashSTAC/poi";
 import { toAbsolute } from "@eodash/stac/helpers";
@@ -27,6 +48,9 @@ import axios from "@/plugins/axios";
 import { storeToRefs } from "pinia";
 import { bboxToCenterZoom, sanitizeBbox } from "@eodash/stac/helpers";
 import { transform } from "ol/proj";
+import { decodeParam, encodeParam } from "@/utils/url-param-codec";
+import { computeMapLayersDelta } from "@/utils/layer-delta-helpers";
+import { diffFormValues } from "@/utils/process-state-helpers";
 /**
 /** @type {import('@/types').Eodash | null}*/
 
@@ -155,6 +179,11 @@ export const useUpdateTheme = (themeName, themeDefinition = {}) => {
 /** Composable that syncs store and URLSearchParameters */
 export const useURLSearchParametersSync = () => {
   onMounted(async () => {
+    clearSideCustomizations(false);
+    clearSideCustomizations(true);
+    activeMainSelectionOwner.value = "";
+    activeCompareSelectionOwner.value = "";
+
     // Analyze currently set url params when first loaded and set them in the store
     if (window.location.search) {
       const searchParams = new URLSearchParams(window.location.search);
@@ -183,6 +212,19 @@ export const useURLSearchParametersSync = () => {
         }
       }
 
+      restoredLayersState.value = searchParams.has("layers")
+        ? decodeParam(searchParams.get("layers"))
+        : null;
+      restoredCompareLayersState.value = searchParams.has("comparelayers")
+        ? decodeParam(searchParams.get("comparelayers"))
+        : null;
+      restoredProcessState.value = searchParams.has("process")
+        ? decodeParam(searchParams.get("process"))
+        : null;
+      restoredCompareProcessState.value = searchParams.has("compareprocess")
+        ? decodeParam(searchParams.get("compareprocess"))
+        : null;
+
       for (const [key, value] of searchParams) {
         switch (key) {
           case "template": {
@@ -196,6 +238,8 @@ export const useURLSearchParametersSync = () => {
             );
             if (match) {
               log.debug("Found match, loading stac item", match);
+              const initialPoi = searchParams.get("poi") ?? "";
+              activeMainSelectionOwner.value = `${value}::${initialPoi}`;
               if (searchParams.has("poi")) {
                 const indicatorUrl = toAbsolute(
                   match.href,
@@ -207,7 +251,7 @@ export const useURLSearchParametersSync = () => {
                   .get(indicatorUrl)
                   .then((resp) => resp.data);
                 indicator.value = value;
-                poi.value = searchParams.get("poi") ?? "";
+                poi.value = initialPoi;
                 const poiUrl = resolvePoiCollectionUrl(
                   indicatorStac,
                   indicatorUrl,
@@ -249,6 +293,8 @@ export const useURLSearchParametersSync = () => {
                 "Found compare match, loading compare stac item",
                 match,
               );
+              const initialComparePoi = searchParams.get("comparepoi") ?? "";
+              activeCompareSelectionOwner.value = `${value}::${initialComparePoi}`;
               if (searchParams.has("comparepoi")) {
                 const indicatorUrl = toAbsolute(
                   match.href,
@@ -259,7 +305,7 @@ export const useURLSearchParametersSync = () => {
                   .get(indicatorUrl)
                   .then((resp) => resp.data);
                 compareIndicator.value = value;
-                comparePoi.value = searchParams.get("comparepoi") ?? "";
+                comparePoi.value = initialComparePoi;
                 const poiUrl = resolvePoiCollectionUrl(
                   indicatorStac,
                   indicatorUrl,
@@ -310,6 +356,10 @@ export const useURLSearchParametersSync = () => {
         poi,
         comparePoi,
         selectedItem,
+        layerStateChangeTrigger,
+        layerStateChangeTriggerCompare,
+        activeProcessFormValue,
+        activeCompareProcessFormValue,
       ],
       ([
         updatedIndicator,
@@ -320,11 +370,47 @@ export const useURLSearchParametersSync = () => {
         updatedPoi,
         updatedComparePoi,
         updatedItem,
+        _layerStateChangeTrigger,
+        _layerStateChangeTriggerCompare,
+        updatedProcessForm,
+        updatedCompareProcessForm,
       ]) => {
+        const nextMainOwner = updatedIndicator
+          ? `${updatedIndicator}::${updatedPoi || ""}`
+          : "";
+        if (
+          activeMainSelectionOwner.value &&
+          nextMainOwner &&
+          activeMainSelectionOwner.value !== nextMainOwner
+        ) {
+          clearSideCustomizations(false);
+          updatedProcessForm = null;
+        }
+        if (nextMainOwner) {
+          activeMainSelectionOwner.value = nextMainOwner;
+        }
+
+        const nextCompareOwner = updatedCompareIndicator
+          ? `${updatedCompareIndicator}::${updatedComparePoi || ""}`
+          : "";
+        if (
+          activeCompareSelectionOwner.value &&
+          nextCompareOwner &&
+          activeCompareSelectionOwner.value !== nextCompareOwner
+        ) {
+          clearSideCustomizations(true);
+          updatedCompareProcessForm = null;
+        }
+        if (nextCompareOwner) {
+          activeCompareSelectionOwner.value = nextCompareOwner;
+        }
+
         if ("URLSearchParams" in window) {
           const searchParams = new URLSearchParams(window.location.search);
           if (updatedIndicator !== "") {
             searchParams.set("indicator", updatedIndicator);
+          } else if (searchParams.has("indicator")) {
+            searchParams.delete("indicator");
           }
 
           if (!updatedCompareIndicator) {
@@ -370,6 +456,77 @@ export const useURLSearchParametersSync = () => {
             searchParams.set("item", itemId);
           } else if (searchParams.has("item")) {
             searchParams.delete("item");
+          }
+
+          /**
+           * Updates or removes an encoded parameter in searchParams.
+           * @param {string} param
+           * @param {unknown} data
+           * @param {boolean} [shouldKeep=true]
+           */
+          const syncEncodedParam = (param, data, shouldKeep = true) => {
+            const encoded = shouldKeep && data ? encodeParam(data) : "";
+            if (encoded) {
+              searchParams.set(param, encoded);
+            } else if (searchParams.has(param)) {
+              searchParams.delete(param);
+            }
+          };
+
+          // LayerControl main & compare deltas
+          if (updatedIndicator) {
+            const hasMainLayers = !!mapEl.value?.layers?.length;
+            const mainLayerDelta = hasMainLayers
+              ? computeMapLayersDelta(
+                  mapEl.value,
+                  layerControlFormValue.value,
+                  baselineLayerConfigDefaults.value,
+                )
+              : restoredLayersState.value;
+            syncEncodedParam("layers", mainLayerDelta);
+          } else {
+            syncEncodedParam("layers", null, false);
+          }
+
+          if (updatedCompareIndicator) {
+            const hasCompareLayers = !!mapCompareEl.value?.layers?.length;
+            const compareLayerDelta = hasCompareLayers
+              ? computeMapLayersDelta(
+                  mapCompareEl.value,
+                  layerControlFormValueCompare.value,
+                  baselineCompareLayerConfigDefaults.value,
+                )
+              : restoredCompareLayersState.value;
+            syncEncodedParam("comparelayers", compareLayerDelta);
+          } else {
+            syncEncodedParam("comparelayers", null, false);
+          }
+
+          // Process main & compare deltas
+          if (updatedIndicator) {
+            const mainProcessDelta =
+              updatedProcessForm !== null
+                ? diffFormValues(
+                    updatedProcessForm,
+                    baselineProcessDefaults.value || {},
+                  )
+                : restoredProcessState.value;
+            syncEncodedParam("process", mainProcessDelta);
+          } else {
+            syncEncodedParam("process", null, false);
+          }
+
+          if (updatedCompareIndicator) {
+            const compareProcessDelta =
+              updatedCompareProcessForm !== null
+                ? diffFormValues(
+                    updatedCompareProcessForm,
+                    baselineCompareProcessDefaults.value || {},
+                  )
+                : restoredCompareProcessState.value;
+            syncEncodedParam("compareprocess", compareProcessDelta);
+          } else {
+            syncEncodedParam("compareprocess", null, false);
           }
 
           const newRelativePathQuery =
