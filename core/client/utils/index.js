@@ -1,63 +1,8 @@
 import log from "loglevel";
-import {
-  collectionsPalette,
-  layerControlFormValue,
-  layerControlFormValueCompare,
-  restoredCompareLayersState,
-  restoredLayersState,
-} from "./states";
+import { collectionsPalette } from "./states";
 import { createEodashIndicator } from "@eodash/stac";
-import { findReaderByLayerId } from "@eodash/stac/helpers";
 import { axios } from "@/plugins/axios";
 import WebFontLoader from "webfontloader";
-
-/**
- * Applies restored layerConfig overrides from URL query parameters to collection readers.
- *
- * @param {import("@eodash/stac").Reader[]} readers
- * @param {boolean} [compare=false]
- */
-export const applyRestoredLayerConfigsToReaders = (
-  readers,
-  compare = false,
-) => {
-  const state = compare
-    ? restoredCompareLayersState.value
-    : restoredLayersState.value;
-  if (!state || !readers?.length) return;
-
-  const targetFormValue = compare
-    ? layerControlFormValueCompare
-    : layerControlFormValue;
-
-  for (const [key, override] of Object.entries(state)) {
-    const config = override?.config;
-    if (!config || typeof config !== "object") continue;
-
-    targetFormValue.value = {
-      ...targetFormValue.value,
-      [key]: { ...(targetFormValue.value?.[key] ?? {}), ...config },
-    };
-
-    const reader = findReaderByLayerId(readers, key);
-    if (reader?.persistLayerConfig) {
-      reader.persistLayerConfig(
-        /** @type {import("@eodash/stac").EodashLayerConfig} */ ({
-          type: "style",
-          schema: {},
-        }),
-        config,
-      );
-      reader.persistLayerConfig(
-        /** @type {import("@eodash/stac").EodashLayerConfig} */ ({
-          type: "tileUrl",
-          schema: {},
-        }),
-        config,
-      );
-    }
-  }
-};
 
 /**
  * Loads font in the app using `webfontloader`
@@ -217,7 +162,6 @@ export const setCollectionsPalette = (colors) => {
  * @param {Record<string, any> | null} [rasterOptions.tileMatrixSets]
  * @param {import("@eodash/stac").BuildContext["renders"]} [rasterOptions.renders]
  * @param {string} [rasterOptions.viewProjection]
- * @param {boolean} [isCompare=false] - Whether these collections belong to the compare map
  */
 export const updateEodashCollections = async (
   eodashCollections,
@@ -226,7 +170,6 @@ export const updateEodashCollections = async (
   colors,
   isAPI,
   rasterOptions = {},
-  isCompare = false,
 ) => {
   // init eodash collections via indicator reader
   const indicator = await createEodashIndicator(absoluteUrl, {
@@ -238,7 +181,6 @@ export const updateEodashCollections = async (
   });
 
   eodashCollections.splice(0, eodashCollections.length, ...indicator.readers);
-  applyRestoredLayerConfigsToReaders(eodashCollections, isCompare);
 };
 /**
  *

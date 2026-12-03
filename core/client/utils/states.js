@@ -52,18 +52,6 @@ export const restoredLayersState = ref(null);
 export const restoredCompareLayersState = ref(null);
 
 /**
- * Restored process jsonform values from URL query parameters.
- * @type {import("vue").Ref<Record<string, any> | null>}
- */
-export const restoredProcessState = ref(null);
-
-/**
- * Restored process jsonform values for compare panel from URL query parameters.
- * @type {import("vue").Ref<Record<string, any> | null>}
- */
-export const restoredCompareProcessState = ref(null);
-
-/**
  * Baseline layerConfig default form values captured on initial mount, keyed by layer ID.
  * @type {import("vue").Ref<Record<string, Record<string, any>>>}
  */
@@ -93,29 +81,20 @@ export const layerControlFormValueCompare = ref({});
 export const layerStateChangeTrigger = ref(0);
 export const layerStateChangeTriggerCompare = ref(0);
 
-/**
- * Active process form values for URL synchronization.
- * @type {import("vue").Ref<Record<string, any> | null>}
- */
-export const activeProcessFormValue = ref(null);
+/** @returns {import("vue").Ref<Record<string, unknown> | null>} */
+const processValues = () => ref(null);
 
-/**
- * Active compare process form values for URL synchronization.
- * @type {import("vue").Ref<Record<string, any> | null>}
- */
-export const activeCompareProcessFormValue = ref(null);
+const createProcessFormState = () => ({
+  restored: processValues(),
+  active: processValues(),
+  baseline: processValues(),
+});
 
-/**
- * Baseline schema default values for computing form deltas.
- * @type {import("vue").Ref<Record<string, any> | null>}
- */
-export const baselineProcessDefaults = ref(null);
-
-/**
- * Baseline schema default values for compare process.
- * @type {import("vue").Ref<Record<string, any> | null>}
- */
-export const baselineCompareProcessDefaults = ref(null);
+/** Restored URL values, live form values, and unmodified defaults per side. */
+export const processFormState = {
+  main: createProcessFormState(),
+  compare: createProcessFormState(),
+};
 
 /**
  * Tracks the active owner selection identifier (`indicator` or `indicator::poi`) for main and compare sides
@@ -130,21 +109,22 @@ export const activeCompareSelectionOwner = ref("");
  * @param {boolean} [isCompare=false]
  */
 export function clearSideCustomizations(isCompare = false) {
+  const { restored, active, baseline } = isCompare
+    ? processFormState.compare
+    : processFormState.main;
+  restored.value = null;
+  active.value = null;
+  baseline.value = null;
+
   if (isCompare) {
     restoredCompareLayersState.value = null;
-    restoredCompareProcessState.value = null;
     layerControlFormValueCompare.value = {};
     baselineCompareLayerConfigDefaults.value = {};
-    activeCompareProcessFormValue.value = null;
-    baselineCompareProcessDefaults.value = null;
     layerStateChangeTriggerCompare.value++;
   } else {
     restoredLayersState.value = null;
-    restoredProcessState.value = null;
     layerControlFormValue.value = {};
     baselineLayerConfigDefaults.value = {};
-    activeProcessFormValue.value = null;
-    baselineProcessDefaults.value = null;
     layerStateChangeTrigger.value++;
   }
 }

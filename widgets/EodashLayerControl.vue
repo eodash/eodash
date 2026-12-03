@@ -26,6 +26,7 @@
           <v-btn
             v-if="hasCustomLayerState"
             v-tooltip="'Reset layers to default'"
+            aria-label="Reset layers to default"
             :icon="[mdiRestore]"
             density="compact"
             size="small"
@@ -302,10 +303,10 @@ const handleDatetimeUpdate = async (evt) => {
   for (const nextLayer of getFlatLayers(updatedLayers)) {
     if (
       prefix &&
-      getLayerCollectionPrefix(nextLayer?.properties?.id) === prefix &&
+      nextLayer.properties &&
+      getLayerCollectionPrefix(nextLayer.properties.id) === prefix &&
       priorDefaultDt !== undefined
     ) {
-      nextLayer.properties = nextLayer.properties || {};
       nextLayer.properties.defaultDatetime = priorDefaultDt;
     }
   }
@@ -387,56 +388,21 @@ const onLayerConfigChange = (evt) => {
   );
 
   const layerId = layer.get("id");
-  if (layerId) {
-    const shortKey = toShortLayerKey(layerId);
-    const targetBaseline =
-      props.map === "second"
-        ? baselineCompareLayerConfigDefaults
-        : baselineLayerConfigDefaults;
-    const targetRestored =
-      props.map === "second"
-        ? restoredCompareLayersState.value
-        : restoredLayersState.value;
-    const hasRestoredConfig = !!(
-      targetRestored?.[shortKey]?.config || targetRestored?.[layerId]?.config
-    );
+  if (!layerId) return;
 
-    // Capture the first emitted form values as baseline defaults if not already captured from schema
-    // and not already seeded by a URL restore
+  const { baselineDefaults, formValue, trigger } = getMapLayerContext(
+    isSecondMap.value,
+  );
+  const shortKey = toShortLayerKey(layerId);
+  const seededValues = formValue.value[shortKey];
+  const baseline = baselineDefaults.value[shortKey] ?? {};
+  // The editor can supply implicit defaults. Never copy URL-seeded fields into the baseline.
+  for (const [key, value] of Object.entries(jsonformValue)) {
     if (
-      !targetBaseline.value[layerId] &&
-      !targetBaseline.value[shortKey] &&
-      !hasRestoredConfig
+      !Object.hasOwn(baseline, key) &&
+      !Object.hasOwn(seededValues ?? {}, key)
     ) {
-      targetBaseline.value[layerId] = { ...evt.detail.jsonformValue };
-      targetBaseline.value[shortKey] = { ...evt.detail.jsonformValue };
-    } else if (!hasRestoredConfig && targetBaseline.value[shortKey]) {
-      // Fill in any properties emitted by json-editor that were not declared with explicit `default` in schema
-      for (const [k, v] of Object.entries(evt.detail.jsonformValue ?? {})) {
-        if (!(k in targetBaseline.value[shortKey])) {
-          targetBaseline.value[shortKey][k] = v;
-        }
-        if (
-          targetBaseline.value[layerId] &&
-          !(k in targetBaseline.value[layerId])
-        ) {
-          targetBaseline.value[layerId][k] = v;
-        }
-      }
-    }
-
-    if (props.map === "second") {
-      layerControlFormValueCompare.value = {
-        ...layerControlFormValueCompare.value,
-        [layerId]: evt.detail.jsonformValue,
-      };
-      layerStateChangeTriggerCompare.value++;
-    } else {
-      layerControlFormValue.value = {
-        ...layerControlFormValue.value,
-        [layerId]: evt.detail.jsonformValue,
-      };
-      layerStateChangeTrigger.value++;
+      baseline[key] = value;
     }
   }
   if (evt.isUser === true) {
@@ -453,6 +419,15 @@ const onLayerConfigChange = (evt) => {
       props.map === "second" ? "compare" : "primary",
     );
   }
+  baselineDefaults.value[shortKey] = baseline;
+  baselineDefaults.value[layerId] = baseline;
+
+  formValue.value = {
+    ...formValue.value,
+    ...(seededValues && { [shortKey]: jsonformValue }),
+    [layerId]: jsonformValue,
+  };
+  trigger.value++;
 };
 
 onBeforeUnmount(() => {

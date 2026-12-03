@@ -1,8 +1,13 @@
 import {
   LAYER_ID_SEPARATOR,
   getLayerCollectionPrefix,
+  restoreLayerConfigValue,
 } from "@eodash/stac/helpers";
 import { extractSchemaDefaults } from "./process-state-helpers";
+
+/** @typedef {import("@eox/map").EoxLayer} EoxLayer */
+/** @typedef {{ visible?: boolean; opacity?: number; datetime?: string; config?: Record<string, unknown> }} LayerOverride */
+/** @typedef {Record<string, LayerOverride>} LayerOverrides */
 
 /**
  * Returns a shortened, stable identifier for a layer ID by omitting transient itemId and projection parts:
@@ -38,26 +43,49 @@ export function toShortLayerKey(layerId) {
 /**
  * Flattens an array of layers, walking groups recursively.
  *
- * @param {Array<Record<string, any>>} layers
- * @returns {Array<Record<string, any>>}
+ * @param {EoxLayer[]} layers
+ * @returns {EoxLayer[]}
  */
 export function getFlatLayers(layers) {
   if (!Array.isArray(layers)) return [];
   const result = [];
   for (const layer of layers) {
-    if (layer?.type === "Group" && Array.isArray(layer.layers)) {
+    result.push(layer);
+    if (layer.type === "Group") {
       result.push(...getFlatLayers(layer.layers));
-    } else if (layer) {
-      result.push(layer);
     }
   }
   return result;
 }
 
 /**
+ * Counts data layers per collection for unambiguous collection-level overrides.
+ * Groups, base layers and overlays do not identify a data collection.
+ * @param {EoxLayer[]} flatLayers
+ */
+export function countCollectionLayers(flatLayers) {
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  for (const layer of flatLayers) {
+    const id = layer.properties?.id;
+    const group = layer.properties?.group;
+    if (
+      layer.type === "Group" ||
+      !id?.includes(LAYER_ID_SEPARATOR) ||
+      group === "baselayer" ||
+      group === "overlay"
+    )
+      continue;
+    const prefix = getLayerCollectionPrefix(id);
+    if (prefix) counts.set(prefix, (counts.get(prefix) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
  * Resolves the effective default visibility of a built layer definition before overrides.
  *
- * @param {Record<string, any>} layerDef
+ * @param {EoxLayer} layerDef
  * @returns {boolean}
  */
 export function resolveDefaultLayerVisible(layerDef) {
@@ -81,7 +109,7 @@ export function resolveDefaultLayerVisible(layerDef) {
 /**
  * Resolves the effective default opacity of a built layer definition before overrides.
  *
- * @param {Record<string, any>} layerDef
+ * @param {EoxLayer} layerDef
  * @returns {number}
  */
 export function resolveDefaultLayerOpacity(layerDef) {
@@ -103,7 +131,7 @@ export function resolveDefaultLayerOpacity(layerDef) {
 /**
  * Resolves the effective default datetime step of a built layer definition before overrides.
  *
- * @param {Record<string, any>} layerDef
+ * @param {EoxLayer | undefined} layerDef
  * @returns {string | undefined}
  */
 export function resolveDefaultLayerDatetime(layerDef) {
@@ -128,15 +156,14 @@ export function resolveDefaultLayerDatetime(layerDef) {
  * `defaultOpacity`, `defaultDatetime`) if not already recorded, and populates schema defaults
  * in `baselineConfigDefaults` when missing.
  *
- * @param {Array<Record<string, any>>} layers
- * @param {Record<string, Record<string, any>>} [baselineConfigDefaults]
+ * @param {EoxLayer[]} layers
+ * @param {Record<string, Record<string, unknown>>} [baselineConfigDefaults]
  */
 export function recordLayerBaselines(layers, baselineConfigDefaults) {
   const flatLayers = getFlatLayers(layers);
   for (const layer of flatLayers) {
-    const id = layer?.properties?.id;
-    if (!id) continue;
-    layer.properties = layer.properties || {};
+    if (!layer.properties?.id) continue;
+    const id = layer.properties.id;
 
     if (layer.properties.defaultVisible === undefined) {
       layer.properties.defaultVisible = resolveDefaultLayerVisible(layer);
@@ -156,10 +183,8 @@ export function recordLayerBaselines(layers, baselineConfigDefaults) {
       const schema = layer.properties?.layerConfig?.schema;
       if (schema && !baselineConfigDefaults[shortKey]) {
         const schemaDefaults = extractSchemaDefaults(schema);
-        if (Object.keys(schemaDefaults).length > 0) {
-          baselineConfigDefaults[shortKey] = schemaDefaults;
-          baselineConfigDefaults[id] = schemaDefaults;
-        }
+        baselineConfigDefaults[shortKey] = schemaDefaults;
+        baselineConfigDefaults[id] = schemaDefaults;
       }
     }
   }
@@ -172,8 +197,8 @@ export function recordLayerBaselines(layers, baselineConfigDefaults) {
  * and there are no other layers from that same collection.
  *
  * @param {string} id
- * @param {Record<string, { visible?: boolean; opacity?: number; datetime?: string; config?: Record<string, any> }>} restoredState
- * @param {Map<string, number>} [collectionLayerCounts]
+ * @param {LayerOverrides} restoredState
+ * @param {Map<string, number>} collectionLayerCounts
  */
 export function findRestoredLayerEntry(
   id,
@@ -191,7 +216,7 @@ export function findRestoredLayerEntry(
   if (
     prefix &&
     restoredState[prefix] &&
-    (!collectionLayerCounts || (collectionLayerCounts.get(prefix) ?? 0) <= 1)
+    (collectionLayerCounts.get(prefix) ?? 0) <= 1
   ) {
     return restoredState[prefix];
   }
@@ -204,18 +229,20 @@ export function findRestoredLayerEntry(
 }
 
 /**
- * Applies restored state (visible, opacity, datetime) to layers matching the restored state map.
+ * Applies restored state to layers matching the restored state map.
  * Captures baseline defaults before mutating the layer definitions.
  *
- * @param {Array<Record<string, any>>} layers
- * @param {Record<string, { visible?: boolean; opacity?: number; datetime?: string; config?: Record<string, any> }> | null} restoredState
- * @param {Record<string, Record<string, any>>} [baselineConfigDefaults]
+ * @param {EoxLayer[]} layers
+ * @param {LayerOverrides | null} restoredState
+ * @param {Record<string, Record<string, unknown>>} [baselineConfigDefaults]
+ * @param {Record<string, Record<string, unknown>>} [formValues]
  * @returns {boolean} true if any layer was modified
  */
 export function applyRestoredLayerProperties(
   layers,
   restoredState,
   baselineConfigDefaults,
+  formValues,
 ) {
   if (!Array.isArray(layers)) {
     return false;
@@ -230,23 +257,11 @@ export function applyRestoredLayerProperties(
   let modified = false;
   const flatLayers = getFlatLayers(layers);
 
-  /** @type {Map<string, number>} */
-  const collectionCounts = new Map();
-  for (const layer of flatLayers) {
-    const id = layer?.properties?.id;
-    const prefix = getLayerCollectionPrefix(id);
-    if (
-      prefix &&
-      id?.includes(LAYER_ID_SEPARATOR) &&
-      !["baselayer", "overlay"].includes(layer?.properties?.group)
-    ) {
-      collectionCounts.set(prefix, (collectionCounts.get(prefix) ?? 0) + 1);
-    }
-  }
+  const collectionCounts = countCollectionLayers(flatLayers);
 
   for (const layer of flatLayers) {
-    const id = layer?.properties?.id;
-    if (!id) continue;
+    if (!layer.properties?.id) continue;
+    const id = layer.properties.id;
 
     const override = findRestoredLayerEntry(
       id,
@@ -256,17 +271,29 @@ export function applyRestoredLayerProperties(
     if (!override || typeof override !== "object") continue;
 
     if (typeof override.visible === "boolean") {
-      layer.properties = layer.properties || {};
       layer.properties.visible = override.visible;
       layer.visible = override.visible;
       modified = true;
+    }
+    if (layer.type === "Group") continue;
+
+    if (formValues && override.config && typeof override.config === "object") {
+      const key = toShortLayerKey(id);
+      const active = formValues[id] ?? formValues[key];
+      const values = active ?? {
+        ...baselineConfigDefaults?.[key],
+        ...override.config,
+      };
+      if (restoreLayerConfigValue(layer, values)) {
+        formValues[key] = values;
+        modified = true;
+      }
     }
 
     if (
       typeof override.opacity === "number" &&
       Number.isFinite(override.opacity)
     ) {
-      layer.properties = layer.properties || {};
       layer.properties.opacity = override.opacity;
       layer.opacity = override.opacity;
       modified = true;

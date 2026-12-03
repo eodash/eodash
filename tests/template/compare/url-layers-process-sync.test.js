@@ -1,16 +1,30 @@
 import { describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { bootTemplate, TIMEOUT } from "../../support/template";
-import { analysisGroup, dataLayer } from "../../support/layers";
+import { dataLayerId } from "../../support/layers";
 import { decodeParam, encodeParam } from "@/utils/url-param-codec";
+import { toShortLayerKey } from "@/utils/layer-state-helpers";
 
 const STAC_ENDPOINT =
   "https://eoxhub-workspaces.github.io/eoxhub-test-catalog/catalog/catalog.json";
 const INDICATOR_ID = "N1_NO2_monthly";
-const SECOND_INDICATOR_ID = "N2_CO2_mean";
+const PROCESS_INDICATOR_ID = "N2_CO2_mean";
+const INDICATOR_TITLE = "Nitrogen Dioxide (Monthly)";
+
+/** @param {string} widgetId */
+const processSlider = (widgetId) =>
+  page.locator(
+    `#${widgetId} eox-jsonform [data-schemapath="root.example_parameter_1"] input[type="range"]`,
+  );
+
+/** @param {string} name */
+const urlParam = (name) =>
+  new URLSearchParams(window.location.search).get(name);
 
 describe("url-state-sync: layers and process parameters", () => {
-  test("restores layer visibility and opacity from url", async () => {
+  test("restores group visibility and layer visibility and opacity from url", async () => {
     const layersDelta = {
+      AnalysisGroup: { visible: false },
       [INDICATOR_ID]: {
         visible: false,
         opacity: 0.45,
@@ -31,46 +45,41 @@ describe("url-state-sync: layers and process parameters", () => {
 
       const mapEl = ctx.query("eox-map#main");
       await expect
-        .poll(() => dataLayer(analysisGroup(mapEl))?.properties?.id, {
-          timeout: TIMEOUT,
-        })
+        .poll(() => dataLayerId(mapEl), { timeout: TIMEOUT })
         .toBeTruthy();
 
-      const dl = dataLayer(analysisGroup(mapEl));
-      const fullId = dl?.properties?.id;
-      const olLayer = mapEl.getLayerById(fullId);
-
-      expect(olLayer?.getVisible()).toBe(false);
-      expect(olLayer?.getOpacity()).toBeCloseTo(0.45, 2);
-
-      // Clicking the layer reset button restores defaults and clears the layers URL parameter
-      const resetBtn = ctx.query(
-        "eox-layercontrol [slot='layerstitle'] button",
-      );
-      expect(resetBtn).toBeTruthy();
-      resetBtn.click();
-
+      const fullId = dataLayerId(mapEl);
       await expect
-        .poll(() => new URLSearchParams(window.location.search).has("layers"), {
+        .poll(() => mapEl.getLayerById(fullId)?.getVisible(), {
           timeout: TIMEOUT,
         })
         .toBe(false);
+      const olLayer = mapEl.getLayerById(fullId);
+      expect(olLayer?.getOpacity()).toBeCloseTo(0.45, 2);
+      expect(mapEl.getLayerById("AnalysisGroup")?.getVisible()).toBe(false);
+
+      await userEvent.click(
+        page.getByRole("button", { name: "Reset layers to default" }),
+      );
+
+      await expect
+        .poll(() => urlParam("layers"), { timeout: TIMEOUT })
+        .toBeNull();
       await expect
         .poll(() => mapEl.getLayerById(fullId)?.getVisible(), {
           timeout: TIMEOUT,
         })
         .toBe(true);
+      expect(mapEl.getLayerById(fullId)?.getOpacity()).toBe(1);
+      expect(mapEl.getLayerById("AnalysisGroup")?.getVisible()).toBe(true);
     } finally {
       ctx.app.unmount();
     }
   });
 
   test("restores compare process and compare layers from url in compare mode", async () => {
-    const MAIN_ID = "N1_NO2_monthly";
-    const COMPARE_ID = "N2_CO2_mean";
-
     const compareLayersDelta = {
-      [COMPARE_ID]: {
+      [PROCESS_INDICATOR_ID]: {
         visible: false,
         opacity: 0.6,
       },
@@ -79,7 +88,7 @@ describe("url-state-sync: layers and process parameters", () => {
       example_parameter_1: 7,
     };
 
-    const initialUrl = `?template=compare&indicator=${MAIN_ID}&compareindicator=${COMPARE_ID}&comparelayers=${encodeParam(
+    const initialUrl = `?template=compare&indicator=${INDICATOR_ID}&compareindicator=${PROCESS_INDICATOR_ID}&comparelayers=${encodeParam(
       compareLayersDelta,
     )}&compareprocess=${encodeParam(compareProcessDelta)}`;
 
@@ -91,20 +100,17 @@ describe("url-state-sync: layers and process parameters", () => {
     try {
       await expect
         .poll(() => ctx.store.selectedStac?.id, { timeout: TIMEOUT })
-        .toBe(MAIN_ID);
+        .toBe(INDICATOR_ID);
       await expect
         .poll(() => ctx.store.selectedCompareStac?.id, { timeout: TIMEOUT })
-        .toBe(COMPARE_ID);
+        .toBe(PROCESS_INDICATOR_ID);
 
       const compareMapEl = ctx.query("eox-map#compare");
       await expect
-        .poll(() => dataLayer(analysisGroup(compareMapEl))?.properties?.id, {
-          timeout: TIMEOUT,
-        })
+        .poll(() => dataLayerId(compareMapEl), { timeout: TIMEOUT })
         .toBeTruthy();
 
-      const dl = dataLayer(analysisGroup(compareMapEl));
-      const fullId = dl?.properties?.id;
+      const fullId = dataLayerId(compareMapEl);
 
       await expect
         .poll(() => compareMapEl.getLayerById(fullId)?.getVisible(), {
@@ -114,20 +120,9 @@ describe("url-state-sync: layers and process parameters", () => {
       const olLayer = compareMapEl.getLayerById(fullId);
       expect(olLayer?.getOpacity()).toBeCloseTo(0.6, 2);
 
-      // Assert compare process jsonform value restored
       await expect
-        .poll(
-          () => {
-            const forms = document.querySelectorAll("eox-jsonform");
-            for (const form of forms) {
-              const val = /** @type {any} */ (form).value;
-              if (val?.example_parameter_1 === 7) return 7;
-            }
-            return null;
-          },
-          { timeout: TIMEOUT },
-        )
-        .toBe(7);
+        .element(processSlider("CompareMapProcess"), { timeout: TIMEOUT })
+        .toHaveValue("7");
     } finally {
       ctx.app.unmount();
     }
@@ -136,73 +131,58 @@ describe("url-state-sync: layers and process parameters", () => {
   test("syncs layercontrol and process updates into url parameters and resets when switching indicator", async () => {
     const ctx = await bootTemplate({
       endpoint: STAC_ENDPOINT,
-      initialUrl: `?template=expert&indicator=${INDICATOR_ID}`,
+      initialUrl: `?template=expert&indicator=${PROCESS_INDICATOR_ID}`,
     });
 
     try {
+      const mapEl = ctx.query("eox-map#main");
+      await expect
+        .poll(() => dataLayerId(mapEl), { timeout: TIMEOUT })
+        .toContain(PROCESS_INDICATOR_ID);
+      const fullId = dataLayerId(mapEl);
+      const layerRow = page.locator(
+        `eox-layercontrol [data-layer="${CSS.escape(fullId)}"] eox-layercontrol-layer`,
+      );
+      const opacity = layerRow.locator(
+        '[slot="opacity-content"] input[type="range"]',
+      );
+      const visibility = layerRow.locator("label.visibility");
+      const process = processSlider("Processes");
+      await expect.element(process, { timeout: TIMEOUT }).toHaveValue("3");
+      expect(urlParam("layers")).toBeNull();
+      expect(urlParam("process")).toBeNull();
+
+      await userEvent.click(opacity);
+      await userEvent.keyboard("{Home}");
+      await userEvent.click(visibility);
+      await expect
+        .poll(
+          () => decodeParam(urlParam("layers"))?.[toShortLayerKey(fullId)],
+          {
+            timeout: TIMEOUT,
+          },
+        )
+        .toMatchObject({ visible: false, opacity: 0 });
+
+      await userEvent.click(process);
+      await userEvent.keyboard("{End}");
+      await expect
+        .poll(() => decodeParam(urlParam("process")), { timeout: TIMEOUT })
+        .toEqual({ example_parameter_1: 10 });
+
+      await userEvent.click(
+        page.getByRole("button", { name: "Select indicator" }),
+      );
+      await userEvent.click(page.getByText(INDICATOR_TITLE, { exact: true }));
+
       await expect
         .poll(() => ctx.store.selectedStac?.id, { timeout: TIMEOUT })
         .toBe(INDICATOR_ID);
-
-      const mapEl = ctx.query("eox-map#main");
       await expect
-        .poll(() => dataLayer(analysisGroup(mapEl))?.properties?.id, {
+        .poll(() => [urlParam("layers"), urlParam("process")], {
           timeout: TIMEOUT,
         })
-        .toBeTruthy();
-
-      // Fresh URL should not contain layers or process overrides initially
-      const initialParams = new URLSearchParams(window.location.search);
-      expect(initialParams.has("layers")).toBe(false);
-      expect(initialParams.has("process")).toBe(false);
-
-      const dl = dataLayer(analysisGroup(mapEl));
-      const fullId = dl?.properties?.id;
-      const olLayer = mapEl.getLayerById(fullId);
-
-      // Change visibility and opacity
-      olLayer.setVisible(false);
-      olLayer.setOpacity(0.3);
-
-      const lc = ctx.query("eox-layercontrol");
-      lc?.dispatchEvent(
-        new CustomEvent("layerchange", { detail: olLayer, bubbles: true }),
-      );
-
-      await expect
-        .poll(() => new URLSearchParams(window.location.search).has("layers"), {
-          timeout: TIMEOUT,
-        })
-        .toBe(true);
-
-      const encoded = new URLSearchParams(window.location.search).get("layers");
-      const decoded = decodeParam(encoded);
-      const matchKey = Object.keys(decoded ?? {}).find(
-        (k) => k.startsWith(INDICATOR_ID) || INDICATOR_ID.startsWith(k),
-      );
-      expect(decoded?.[matchKey ?? ""]).toMatchObject({
-        visible: false,
-        opacity: 0.3,
-      });
-
-      // Switch to a different indicator and verify visualization & process overrides are cleared
-      const secondLink = ctx.store.stac?.find(
-        (l) => l.id === SECOND_INDICATOR_ID,
-      );
-      await ctx.store.loadSelectedSTAC(secondLink?.href);
-
-      await expect
-        .poll(() => ctx.store.selectedStac?.id, { timeout: TIMEOUT })
-        .toBe(SECOND_INDICATOR_ID);
-
-      await expect
-        .poll(() => new URLSearchParams(window.location.search).has("layers"), {
-          timeout: TIMEOUT,
-        })
-        .toBe(false);
-      expect(new URLSearchParams(window.location.search).has("process")).toBe(
-        false,
-      );
+        .toEqual([null, null]);
     } finally {
       ctx.app.unmount();
     }

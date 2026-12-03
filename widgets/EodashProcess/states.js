@@ -11,9 +11,3 @@ export const jobs = ref([]);
  * @type {import("vue").Ref<import("./types").AsyncJob[]>}
  */
 export const compareJobs = ref([]);
-export {
-  activeProcessFormValue,
-  activeCompareProcessFormValue,
-  baselineProcessDefaults,
-  baselineCompareProcessDefaults,
-} from "@/utils/states";
