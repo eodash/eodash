@@ -152,7 +152,7 @@ export function useAutoExec(
         el === jsonformEl.value &&
         collection === hydration?.selectedStac.value;
       const run = useDebounceFn((/** @type {Event | undefined} */ event) => {
-        if (isCurrent()) return startProcess(event);
+        if (isCurrent()) return event ? startProcess(event) : startProcess();
       }, 200);
 
       const wasRestored =

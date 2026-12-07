@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import VectorLayer from "ol/layer/Vector";
+import VectorSource from "ol/source/Vector";
 import { activeTemplate, compareIndicator } from "@/store/states";
 import { analysisGroup, dataLayer } from "../../support/layers";
 import { bootExpert, TIMEOUT } from "../../support/template";
@@ -133,6 +135,38 @@ describe("expert template - compare mode", () => {
       })
       .toBeGreaterThan(1);
     expect(ctx.query(".v-alert")).toBeNull();
+  });
+
+  test("hydrates compare geometry without fitting the shared view", async () => {
+    const main = ctx.query("eox-map#main");
+    const compare = ctx.query("eox-map#compare");
+    const view = main.map.getView();
+    await expect.poll(() => compare.map.getView()).toBe(view);
+
+    const source = new VectorSource();
+    const layer = new VectorLayer({ source });
+    const geometry = JSON.stringify({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [5, 5] },
+      properties: {},
+    });
+    const onFeatures = vi.fn();
+    compare.addEventListener("addfeatures", onFeatures);
+    const fit = vi.spyOn(view, "fit");
+    try {
+      compare.parseTextToFeature(geometry, layer, compare, true, false);
+      expect(source.getFeatures()).toHaveLength(1);
+      expect(onFeatures).toHaveBeenCalledOnce();
+      expect(fit).not.toHaveBeenCalled();
+      expect(view.fit).toBe(fit);
+
+      compare.parseTextToFeature(geometry, layer, compare, true, false, true);
+      expect(fit).toHaveBeenCalledOnce();
+    } finally {
+      compare.removeEventListener("addfeatures", onFeatures);
+      fit.mockRestore();
+      view.cancelAnimations();
+    }
   });
 
   test("closing compare leaves the main map where the user left it", async () => {
