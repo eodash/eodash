@@ -3,6 +3,7 @@ import {
   parquetMetadataAsync,
   parquetRead as hyParquetRead,
 } from "hyparquet";
+import log from "loglevel";
 import { findParquetMirror } from "../helpers/assets.js";
 import { findClosestIndex } from "../helpers/datetime.js";
 import { adjustParquetItems } from "../helpers/parquet.js";
@@ -45,16 +46,18 @@ export const createParquetCollection = ({
     if (!href) {
       return undefined;
     }
-    const file = await asyncBufferFromUrl({
-      url: href,
-      byteLength:
-        mirror?.["file:size"] ?? (await fetchByteLength(href, fetchFn)),
-      fetch: fetchFn,
+    const statedSize = mirror?.["file:size"];
+    if (!statedSize) {
+      return openParquet(href, await fetchByteLength(href, fetchFn), fetchFn);
+    }
+    // a mirror rewritten after the catalog build no longer matches `file:size`
+    return openParquet(href, statedSize, fetchFn).catch(async (error) => {
+      log.warn(
+        `Stated file:size of ${href} did not open it, refetching`,
+        error,
+      );
+      return openParquet(href, await fetchByteLength(href, fetchFn), fetchFn);
     });
-    const metadata = await parquetMetadataAsync(file, {
-      initialFetchSize: FOOTER_BYTES,
-    });
-    return { file, metadata };
   });
 
   /**
@@ -194,6 +197,25 @@ export const createParquetCollection = ({
     },
   );
 };
+
+/**
+ * Opens the mirror and reads its footer.
+ *
+ * @param {string} href
+ * @param {number | undefined} byteLength
+ * @param {typeof fetch} fetchFn
+ */
+async function openParquet(href, byteLength, fetchFn) {
+  const file = await asyncBufferFromUrl({
+    url: href,
+    byteLength,
+    fetch: fetchFn,
+  });
+  const metadata = await parquetMetadataAsync(file, {
+    initialFetchSize: FOOTER_BYTES,
+  });
+  return { file, metadata };
+}
 
 /**
  * The mirror's size, for a collection that does not state `file:size`. A

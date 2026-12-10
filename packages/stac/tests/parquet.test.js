@@ -204,8 +204,10 @@ describe("parquet collection", () => {
   /**
    * A collection stating no items of its own, so anything the reader answers
    * came out of the mirror. The href is relative, the way a catalog writes it.
+   *
+   * @param {Record<string, unknown>} [mirror] extra fields on the mirror asset
    */
-  const mirrorCollection = () => {
+  const mirrorCollection = (mirror = {}) => {
     const url = `${host.url}/collection.json`;
     serveUrls(client, {
       [url]: stacCollection({
@@ -215,6 +217,7 @@ describe("parquet collection", () => {
             href: "items.parquet",
             type: "application/vnd.apache.parquet",
             roles: ["collection-mirror"],
+            ...mirror,
           },
         },
         extent: {
@@ -372,6 +375,14 @@ describe("parquet collection", () => {
       );
 
       const col = await mirrorCollection();
+
+      expect(await col.getDates()).toHaveLength(3);
+    });
+
+    test("a stale file:size falls back to the size the host reports", async () => {
+      // a mirror the provider rewrites after the catalog build no longer
+      // matches the size the catalog stated
+      const col = await mirrorCollection({ "file:size": FIXTURE.length - 21 });
 
       expect(await col.getDates()).toHaveLength(3);
     });
