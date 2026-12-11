@@ -82,6 +82,80 @@ describe("url-state-sync: layers and process parameters", () => {
     }
   });
 
+  test("resets the group checkbox and raster configuration in the panel and on the map", async () => {
+    const ctx = await bootTemplate({
+      endpoint: STAC_ENDPOINT,
+      initialUrl: `?template=expert&indicator=${INDICATOR_ID}`,
+    });
+    try {
+      const map = ctx.query("eox-map#main");
+      const layer = () => map.getLayerById(dataLayerId(map));
+      const form = () =>
+        ctx
+          .query("eox-layercontrol")
+          ?.shadowRoot?.querySelector(
+            `[data-layer="${CSS.escape(dataLayerId(map) ?? "")}"] eox-layercontrol-layer-tools`,
+          )
+          ?.shadowRoot?.querySelector(
+            "eox-layercontrol-layerconfig eox-jsonform",
+          );
+      const sourceParams = () => {
+        const tileUrl = layer()?.getSource()?.getTileUrlFunction();
+        const url = tileUrl?.([0, 0, 0], 1, map.map.getView().getProjection());
+        return url ? new URL(url).searchParams : null;
+      };
+      const group = page
+        .elementLocator(ctx.container)
+        .locator(
+          'css=eox-layercontrol [data-layer="AnalysisGroup"] > eox-layercontrol-layer-group > details > summary',
+        );
+      const groupVisibility = group.locator("label.visibility input");
+      await expect.element(groupVisibility, { timeout: TIMEOUT }).toBeChecked();
+      await expect
+        .poll(() => form()?.value?.colormap_name, { timeout: TIMEOUT })
+        .toBe("reds");
+      const defaultValues = {
+        colormap_name: "reds",
+        vminmax: { vmin: 0, vmax: 1.08e16 },
+      };
+      const defaultRescale = Number(
+        sourceParams()?.get("rescale")?.split(",")[1],
+      );
+      expect(defaultRescale).toBe(defaultValues.vminmax.vmax);
+
+      const customValues = {
+        colormap_name: "blues",
+        vminmax: { vmin: 0, vmax: 1e15 },
+      };
+      form().editor.setValue({ ...form().value, ...customValues });
+      await expect
+        .poll(() => sourceParams()?.get("colormap_name"), { timeout: TIMEOUT })
+        .toBe("blues");
+      expect(Number(sourceParams()?.get("rescale")?.split(",")[1])).toBe(
+        customValues.vminmax.vmax,
+      );
+      groupVisibility.element().click();
+      await expect.element(groupVisibility).not.toBeChecked();
+      expect(map.getLayerById("AnalysisGroup").getVisible()).toBe(false);
+
+      await userEvent.click(
+        page.getByRole("button", { name: "Reset layers to default" }),
+      );
+      await expect.element(groupVisibility, { timeout: TIMEOUT }).toBeChecked();
+      await expect
+        .poll(() => form()?.value, { timeout: TIMEOUT })
+        .toMatchObject(defaultValues);
+      expect(map.getLayerById("AnalysisGroup").getVisible()).toBe(true);
+      expect(sourceParams()?.get("colormap_name")).toBe("reds");
+      expect(Number(sourceParams()?.get("rescale")?.split(",")[1])).toBe(
+        defaultRescale,
+      );
+      expect(urlParam("layers")).toBeNull();
+    } finally {
+      ctx.app.unmount();
+    }
+  });
+
   test("keeps edited opacity across a global time change and resets without moving the view", async () => {
     const ctx = await bootTemplate({
       endpoint: STAC_ENDPOINT,
@@ -124,6 +198,35 @@ describe("url-state-sync: layers and process parameters", () => {
         .toBe(1);
       expect(mapEl.map.getView().getCenter()).toEqual(center);
       expect(urlParam("layers")).toBeNull();
+    } finally {
+      ctx.app.unmount();
+    }
+  });
+
+  test("resets a restored process without removing the draw area or reopening its URL state", async () => {
+    const ctx = await bootTemplate({
+      endpoint: STAC_ENDPOINT,
+      initialUrl: `?template=expert&indicator=${PROCESS_INDICATOR_ID}&process=${encodeParam({ example_parameter_1: 7, bbox: [20, 20, 25, 25] })}`,
+    });
+    try {
+      const process = processSlider(ctx.container, "Processes");
+      const drawArea = page
+        .elementLocator(ctx.container)
+        .locator("css=#Processes eox-jsonform eox-drawtools");
+      await expect.element(process, { timeout: TIMEOUT }).toHaveValue("7");
+      await expect.element(drawArea, { timeout: TIMEOUT }).toBeInTheDocument();
+      const bbox = () =>
+        ctx
+          .query("#Processes eox-jsonform")
+          ?.value?.bbox?.map((coordinate) => Number(coordinate.toFixed(8)));
+      await expect.poll(bbox, { timeout: TIMEOUT }).toEqual([20, 20, 25, 25]);
+      await userEvent.click(
+        page.getByRole("button", { name: "Reset process form to default" }),
+      );
+      await expect.element(process, { timeout: TIMEOUT }).toHaveValue("3");
+      await expect.element(drawArea, { timeout: TIMEOUT }).toBeInTheDocument();
+      await expect.poll(bbox, { timeout: TIMEOUT }).toEqual([0, 0, 10, 10]);
+      expect(urlParam("process")).toBeNull();
     } finally {
       ctx.app.unmount();
     }

@@ -136,6 +136,8 @@ describe("expert template - compare mode", () => {
   });
 
   test("hydrates compare geometry without fitting the shared view", async () => {
+    // This form is mounted directly, outside the process widget that registers Drawtools.
+    await import("@eox/drawtools");
     const main = ctx.query("eox-map#main");
     const compare = ctx.query("eox-map#compare");
     const view = main.map.getView();

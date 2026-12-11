@@ -48,6 +48,7 @@ const initializedCollections = new WeakMap();
  * @param {import("vue").Ref<boolean>} params.isPolling
  * @param {import("@eox/map").EOxMap | null} params.mapElement
  * @param {boolean} params.enableCompare
+ * @param {boolean} [params.resetForm] Recreate only the form from its unmodified schema.
  */
 export async function initProcess({
   selectedStac,
@@ -58,6 +59,7 @@ export async function initProcess({
   isPolling,
   enableCompare,
   mapElement,
+  resetForm = false,
 }) {
   const targetStac = selectedStac.value;
   const request = Symbol();
@@ -137,6 +139,18 @@ export async function initProcess({
     : processFormState.main;
   const isSameCollection =
     initializedCollections.get(jsonformSchema) === targetStac;
+
+  if (resetForm) {
+    // The mounted editor's schema may already contain URL defaults (and an
+    // altered oneOf branch). Applying values to it cannot restore clean defaults.
+    restored.value = null;
+    active.value = null;
+    baseline.value = extractSchemaDefaults(nextSchema);
+    jsonformSchema.value = null;
+    await nextTick();
+    if (isCurrent()) jsonformSchema.value = nextSchema;
+    return;
+  }
 
   if (!isSameCollection || !baseline.value) {
     baseline.value = extractSchemaDefaults(nextSchema);

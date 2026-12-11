@@ -29,8 +29,8 @@ export const useInitProcess = ({
   mapElement,
   enableCompare = mapElement.value?.id === "compare",
 }) => {
-  onMounted(async () => {
-    await initProcess({
+  const initialize = (resetForm = false) =>
+    initProcess({
       enableCompare,
       selectedStac,
       jsonformSchema,
@@ -39,8 +39,10 @@ export const useInitProcess = ({
       loading,
       isPolling,
       mapElement: mapElement.value,
+      resetForm,
     });
-  });
+
+  onMounted(() => initialize());
 
   useOnLayersUpdate(async (evt) => {
     const layerUpdatedKey = enableCompare
@@ -98,17 +100,10 @@ export const useInitProcess = ({
     if (evt !== layerUpdatedKey) {
       return;
     }
-    await initProcess({
-      enableCompare,
-      selectedStac,
-      jsonformSchema,
-      isProcessed,
-      processResults,
-      loading,
-      isPolling,
-      mapElement: mapElement.value,
-    });
+    await initialize();
   });
+
+  return () => initialize(true);
 };
 
 /**
@@ -122,6 +117,7 @@ export const useInitProcess = ({
  * @param {import("vue").Ref<Record<string, unknown> | null>} hydration.restored
  * @param {import("vue").Ref<import("@eox/map").EOxMap | null>} hydration.mapElement
  * @param {import("vue").Ref<import("@eodash/stac").STACCollection | null>} hydration.selectedStac
+ * @param {import("vue").Ref<boolean>} [hydration.resettingForm]
  **/
 export function useAutoExec(
   autoExec,
@@ -152,7 +148,9 @@ export function useAutoExec(
         el === jsonformEl.value &&
         collection === hydration?.selectedStac.value;
       const run = useDebounceFn((/** @type {Event | undefined} */ event) => {
-        if (isCurrent()) return event ? startProcess(event) : startProcess();
+        if (isCurrent() && !hydration?.resettingForm?.value) {
+          return event ? startProcess(event) : startProcess();
+        }
       }, 200);
 
       const wasRestored =
@@ -166,6 +164,10 @@ export function useAutoExec(
           const isUser =
             /** @type {Event & { isUser?: boolean }} */ (event).isUser === true;
           // JSONForm includes drawtools edits in its user provenance and excludes hydration.
+          if (hydration?.resettingForm?.value) {
+            if (!isUser) return;
+            hydration.resettingForm.value = false;
+          }
           if (!wasRestored || isUser) run(isUser ? event : undefined);
         },
         { signal },

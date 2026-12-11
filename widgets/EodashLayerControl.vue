@@ -2,7 +2,7 @@
   <span class="d-flex flex-column">
     <eox-layercontrol
       v-if="showControls"
-      :key="mapElement"
+      :key="layerControlRevision"
       :style="cssVars"
       :for="mapElement"
       .tools="tools"
@@ -46,14 +46,19 @@
 <script setup>
 import "color-legend-element";
 import "@eox/timecontrol";
-import { computed, onBeforeUnmount } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { datetime, mapEl, mapCompareEl } from "@/store/states";
 import { assignLayers } from "@/store/actions";
 import { registerProjections } from "@/eodashSTAC/projection";
 import { eodashCollections, eodashCompareCollections } from "@/store/stac";
 import { clearLayerCustomizations, layerPanelState } from "@/utils/states";
 import { findReaderByLayerId } from "@eodash/stac/helpers";
-import { ANALYSIS_GROUP, buildIndicatorLayers } from "@/eodashSTAC/layers";
+import {
+  ANALYSIS_GROUP,
+  CATALOG_GROUP,
+  PROCESS_GROUP,
+  buildIndicatorLayers,
+} from "@/eodashSTAC/layers";
 import { updateGeoZarrBands, updateLayerUrl } from "@/eodashSTAC/helpers";
 import { storeToRefs } from "pinia";
 import { useSTAcStore } from "@/store/stac";
@@ -159,6 +164,8 @@ const showControls = computed(() => {
 const eodashCols =
   props.map === "second" ? eodashCompareCollections : eodashCollections;
 const mapElement = props.map === "second" ? mapCompareEl : mapEl;
+const layerControlRevision = ref(0);
+watch(mapElement, () => layerControlRevision.value++);
 
 const isSecondMap = computed(() => props.map === "second");
 
@@ -239,8 +246,22 @@ const resetLayersCustomization = async () => {
       timeOrItem: ctx.timeOrItem,
     });
     if (getMapLayerContext(isSecondMap.value).stac !== ctx.stac) return;
-    await assignLayers(ctx.mapElement, layers, ctx.updateEvent);
-    for (const layerDef of getFlatLayers(ctx.mapElement.layers ?? [])) {
+    // Reusing an OL layer with the same definition does not reset runtime
+    // changes to its source or style. Keep unrelated catalog and process layers.
+    const retainedLayers = ctx.mapElement.layers.filter(
+      ({ properties }) =>
+        properties?.id === CATALOG_GROUP || properties?.id === PROCESS_GROUP,
+    );
+    const processLayers = retainedLayers.filter(
+      ({ properties }) => properties?.id === PROCESS_GROUP,
+    );
+    await assignLayers(ctx.mapElement, retainedLayers);
+    await assignLayers(
+      ctx.mapElement,
+      [...layers, ...processLayers],
+      ctx.updateEvent,
+    );
+    for (const layerDef of getFlatLayers(layers)) {
       const id = layerDef?.properties?.id;
       if (!id) continue;
       const olLayer = ctx.mapElement.getLayerById?.(id);
@@ -257,6 +278,8 @@ const resetLayersCustomization = async () => {
         olLayer.setOpacity?.(defaultOp);
       }
     }
+    // LayerControl caches group visibility and editor state independently.
+    layerControlRevision.value++;
   } finally {
     ctx.panel.resetting.value = false;
   }

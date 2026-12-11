@@ -27,6 +27,7 @@
         <v-btn
           v-if="hasCustomProcessState"
           v-tooltip="'Reset process form to default'"
+          aria-label="Reset process form to default"
           :icon="[mdiRestore]"
           density="comfortable"
           size="small"
@@ -275,7 +276,7 @@ const jsonformKey = computed(() =>
   ]),
 );
 
-useInitProcess({
+const resetForm = useInitProcess({
   selectedStac: currentSelectedStac,
   mapElement,
   jsonformSchema,
@@ -401,19 +402,20 @@ const hasCustomProcessState = computed(
     Object.keys(diffFormValues(active.value, baseline.value)).length > 0,
 );
 
-const resetProcessCustomization = () => {
-  restored.value = null;
-  active.value = null;
+// Rebuilding a reset form must not auto-run it. Resume on the next user edit.
+const resettingForm = ref(false);
+watch([currentIndicator, currentPoi], () => {
+  resettingForm.value = false;
+});
 
-  if (jsonformEl.value?.editor && baseline.value) {
-    jsonformEl.value.editor.setValue(
-      JSON.parse(JSON.stringify(baseline.value)),
-    );
-  }
+const resetProcessCustomization = () => {
+  resettingForm.value = true;
+  return resetForm();
 };
 
 useAutoExec(autoExec, jsonformEl, jsonformSchema, startProcess, {
   restored,
+  resettingForm,
   mapElement,
   selectedStac: currentSelectedStac,
 });
