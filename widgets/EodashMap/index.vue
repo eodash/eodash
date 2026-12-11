@@ -116,7 +116,6 @@ import {
 import { inAndOut } from "ol/easing.js";
 import mustache from "mustache";
 import EodashMapBtns from "^/EodashMap/EodashMapBtns.vue";
-import { preserveCompareViewDuringHydration } from "./methods/compare-spatial-hydration";
 
 const props = defineProps({
   /**
@@ -383,11 +382,10 @@ onMounted(async () => {
   const store = useSTAcStore();
 
   if (props.enableCompare) {
+    mapCompareEl.value = compareMap.value;
     if (compareMap.value) {
-      preserveCompareViewDuringHydration(compareMap.value);
       /** @type {any} */ (compareMap.value).sync = "#main";
     }
-    mapCompareEl.value = compareMap.value;
     // a compare collection is only ever chosen after this, so the compare map
     // opens on the configured background
     assignGroupLayers(compareMap.value, BASE_LAYERS_GROUP, props.baseLayers);

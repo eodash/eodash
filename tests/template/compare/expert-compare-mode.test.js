@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import VectorLayer from "ol/layer/Vector";
-import VectorSource from "ol/source/Vector";
 import { activeTemplate, compareIndicator } from "@/store/states";
 import { analysisGroup, dataLayer } from "../../support/layers";
 import { bootExpert, TIMEOUT } from "../../support/template";
@@ -143,29 +141,42 @@ describe("expert template - compare mode", () => {
     const view = main.map.getView();
     await expect.poll(() => compare.map.getView()).toBe(view);
 
-    const source = new VectorSource();
-    const layer = new VectorLayer({ source });
-    const geometry = JSON.stringify({
-      type: "Feature",
-      geometry: { type: "Point", coordinates: [5, 5] },
-      properties: {},
-    });
-    const onFeatures = vi.fn();
-    compare.addEventListener("addfeatures", onFeatures);
-    const fit = vi.spyOn(view, "fit");
-    try {
-      compare.parseTextToFeature(geometry, layer, compare, true, false);
-      expect(source.getFeatures()).toHaveLength(1);
-      expect(onFeatures).toHaveBeenCalledOnce();
-      expect(fit).not.toHaveBeenCalled();
-      expect(view.fit).toBe(fit);
+    const center = [1000000, -1000000];
+    view.setCenter(center);
+    const zoom = view.getZoom();
 
-      compare.parseTextToFeature(geometry, layer, compare, true, false, true);
-      expect(fit).toHaveBeenCalledOnce();
+    const form = /** @type {import("@eox/jsonform").EOxJSONForm} */ (
+      document.createElement("eox-jsonform")
+    );
+    form.schema = {
+      type: "object",
+      properties: {
+        area: {
+          type: "array",
+          format: "bounding-box",
+          options: { drawtools: { for: "eox-map#compare" } },
+        },
+      },
+    };
+    form.value = { area: [0, 0, 10, 10] };
+    ctx.container.append(form);
+    try {
+      await expect
+        .poll(
+          () => {
+            const drawtools =
+              /** @type {import("@eox/drawtools").EOxDrawTools | null | undefined} */ (
+                form.shadowRoot?.querySelector("eox-drawtools")
+              );
+            return drawtools?.drawLayer?.getSource()?.getFeatures().length;
+          },
+          { timeout: TIMEOUT },
+        )
+        .toBe(1);
+      expect(main.map.getView().getCenter()).toEqual(center);
+      expect(main.map.getView().getZoom()).toBe(zoom);
     } finally {
-      compare.removeEventListener("addfeatures", onFeatures);
-      fit.mockRestore();
-      view.cancelAnimations();
+      form.remove();
     }
   });
 
