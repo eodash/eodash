@@ -38,17 +38,86 @@ export const isFirstLoad = ref(false);
  */
 export const hasAutoOpened = ref(false);
 
-/**
- * Current value of the layer control JSON form for the latest layer the user interacted with.
- * @type {import("vue").Ref<Record<string, any> | undefined>}
- */
-export const layerControlFormValue = ref({});
+/** @returns {import("vue").Ref<Record<string, Record<string, unknown>>>} */
+const layerFormValues = () => ref({});
+
+const createLayerPanelState = () => ({
+  // Before the first edit these are the URL deltas. Thereafter they are the
+  // latest user deltas, used both to rebuild the map and to serialize the link.
+  overrides:
+    /** @type {import("vue").Ref<import("./layer-state-helpers").LayerOverrides | null>} */ (
+      ref(null)
+    ),
+  values: layerFormValues(),
+  baseline: layerFormValues(),
+  initializedEditors: new Set(),
+  resetting: ref(false),
+});
+
+/** Visualization panel values, keyed by stable layer ID and isolated by side. */
+export const layerPanelState = {
+  main: createLayerPanelState(),
+  compare: createLayerPanelState(),
+};
+
+/** @param {boolean} isCompare */
+export function clearLayerCustomizations(isCompare) {
+  const side = isCompare ? layerPanelState.compare : layerPanelState.main;
+  side.overrides.value = null;
+  side.values.value = {};
+  side.baseline.value = {};
+  side.initializedEditors.clear();
+}
+
+/** @returns {import("vue").Ref<Record<string, unknown> | null>} */
+const processValues = () => ref(null);
+
+const createProcessFormState = () => ({
+  restored: processValues(),
+  active: processValues(),
+  baseline: processValues(),
+});
+
+/** Restored URL values, live form values, and unmodified defaults per side. */
+export const processFormState = {
+  main: createProcessFormState(),
+  compare: createProcessFormState(),
+};
 
 /**
- * Current value of the layer control JSON form for the latest layer the user interacted with.
- * @type {import("vue").Ref<Record<string, any> | undefined>}
+ * Tracks the active owner selection identifier (`indicator` or `indicator::poi`) for main and compare sides
+ * so switching indicators clears all previous visualization and processing customizations.
  */
-export const layerControlFormValueCompare = ref({});
+const selectionOwners = { main: ref(""), compare: ref("") };
+
+/** Record an incoming selection before building its layers or forms. */
+export function setSelectionOwner(
+  /** @type {boolean} */ isCompare,
+  /** @type {string} */ indicator,
+  /** @type {string} */ poi = "",
+) {
+  const owner = isCompare ? selectionOwners.compare : selectionOwners.main;
+  const next = indicator ? `${indicator}::${poi}` : "";
+  if (!next || (owner.value && owner.value !== next))
+    clearSideCustomizations(isCompare);
+  owner.value = next;
+}
+
+/**
+ * Resets all layer and process customizations for the specified side ("main" or "compare").
+ *
+ * @param {boolean} [isCompare=false]
+ */
+export function clearSideCustomizations(isCompare = false) {
+  const { restored, active, baseline } = isCompare
+    ? processFormState.compare
+    : processFormState.main;
+  restored.value = null;
+  active.value = null;
+  baseline.value = null;
+
+  clearLayerCustomizations(isCompare);
+}
 
 /**
  * STAC indicators color palette, defaults to Bank-Wong palette

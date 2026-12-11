@@ -11,7 +11,7 @@ import {
 } from "@/store/states";
 import {
   hasRestoredView,
-  layerControlFormValue,
+  layerPanelState,
   shouldZoomToExtent,
 } from "@/utils/states";
 import { updateIndicatorLayers } from "@/eodashSTAC/layers";
@@ -116,7 +116,7 @@ describe("EodashMap", () => {
     mapEl.value = null;
     mapPosition.value = [];
     tooltipAdapter.value = null;
-    layerControlFormValue.value = {};
+    layerPanelState.main.values.value = {};
     errorState.value = { message: "", details: "", severity: "error" };
     hasRestoredView.value = false;
     vi.mocked(updateIndicatorLayers).mockReset().mockResolvedValue([]);

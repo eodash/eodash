@@ -135,6 +135,53 @@ describe("expert template - compare mode", () => {
     expect(ctx.query(".v-alert")).toBeNull();
   });
 
+  test("hydrates compare geometry without fitting the shared view", async () => {
+    // This form is mounted directly, outside the process widget that registers Drawtools.
+    await import("@eox/drawtools");
+    const main = ctx.query("eox-map#main");
+    const compare = ctx.query("eox-map#compare");
+    const view = main.map.getView();
+    await expect.poll(() => compare.map.getView()).toBe(view);
+
+    const center = [1000000, -1000000];
+    view.setCenter(center);
+    const zoom = view.getZoom();
+
+    const form = /** @type {import("@eox/jsonform").EOxJSONForm} */ (
+      document.createElement("eox-jsonform")
+    );
+    form.schema = {
+      type: "object",
+      properties: {
+        area: {
+          type: "array",
+          format: "bounding-box",
+          options: { drawtools: { for: "eox-map#compare" } },
+        },
+      },
+    };
+    form.value = { area: [0, 0, 10, 10] };
+    ctx.container.append(form);
+    try {
+      await expect
+        .poll(
+          () => {
+            const drawtools =
+              /** @type {import("@eox/drawtools").EOxDrawTools | null | undefined} */ (
+                form.shadowRoot?.querySelector("eox-drawtools")
+              );
+            return drawtools?.drawLayer?.getSource()?.getFeatures().length;
+          },
+          { timeout: TIMEOUT },
+        )
+        .toBe(1);
+      expect(main.map.getView().getCenter()).toEqual(center);
+      expect(main.map.getView().getZoom()).toBe(zoom);
+    } finally {
+      form.remove();
+    }
+  });
+
   test("closing compare leaves the main map where the user left it", async () => {
     const mainMap = ctx.query("eox-map#main");
     const CENTER = [1500000, 6000000];

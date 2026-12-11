@@ -5,6 +5,7 @@ import {
 } from "@eodash/stac";
 import {
   getProjectionCode,
+  getLayerCollectionPrefix,
   sanitizeBbox,
   OBSERVATION_POINT_THEMES,
 } from "@eodash/stac/helpers";
@@ -12,9 +13,17 @@ import { assignLayers } from "@/store/actions";
 import {
   defaultBaseLayers,
   hasRestoredView,
+  layerPanelState,
   layerTimeProperties,
   shouldZoomToExtent,
 } from "@/utils/states";
+import {
+  applyRestoredLayerProperties,
+  getFlatLayers,
+  resolveDefaultLayerDatetime,
+  retainLayerDatetimeBaseline,
+  toShortLayerKey,
+} from "@/utils/layer-state-helpers";
 import { useSTAcStore } from "@/store/stac";
 import {
   registerProjections,
@@ -62,8 +71,20 @@ const GROUPS = {
  * @param {import("@eox/map").EoxLayer[]} layers - New layers for the group
  * @param {import("@/types").LayersEventBusKeys} [event] - Event name to emit after assignment
  */
-export const assignGroupLayers = (map, id, layers, event) =>
-  assignLayers(map, patchGroupLayers(map?.layers ?? [], id, layers), event);
+export const assignGroupLayers = (map, id, layers, event) => {
+  const patched = patchGroupLayers(map?.layers ?? [], id, layers);
+  const group = patched.find((layer) => layer.properties?.id === id);
+  if (group?.type === "Group") {
+    const currentGroup = map?.getLayerById?.(id);
+    const side =
+      map?.id === "compare" ? layerPanelState.compare : layerPanelState.main;
+    group.visible =
+      currentGroup?.getVisible?.() ??
+      side.overrides.value?.[id]?.visible ??
+      true;
+  }
+  return assignLayers(map, patched, event);
+};
 
 /**
  * Builds and assigns all base, data, and overlay layers for a selected indicator.
@@ -179,22 +200,110 @@ export const buildIndicatorLayers = async (
     items,
   } = await buildDataLayers(map, { readers, stac, timeOrItem, context });
 
-  await registerProjections([...projections, ...dataProjections]);
-
   const footprints = map?.layers?.find(
     (layer) => layer.type === "Group" && layer.properties?.id === CATALOG_GROUP,
   );
 
+  const fullLayers = [
+    layerGroup(BASE_LAYERS_GROUP, baseLayers),
+    ...(footprints ? [footprints] : []),
+    layerGroup(ANALYSIS_GROUP, dataLayers),
+    ...(overLayers.length ? [layerGroup(OVERLAY_GROUP, overLayers)] : []),
+  ];
+
+  const extraProjections = await applyRestoredPropertiesForMap(
+    map,
+    fullLayers,
+    readers,
+  );
+  await registerProjections([
+    ...projections,
+    ...dataProjections,
+    ...extraProjections,
+  ]);
+
   return {
-    layers: [
-      layerGroup(BASE_LAYERS_GROUP, baseLayers),
-      ...(footprints ? [footprints] : []),
-      layerGroup(ANALYSIS_GROUP, dataLayers),
-      ...(overLayers.length ? [layerGroup(OVERLAY_GROUP, overLayers)] : []),
-    ],
+    layers: fullLayers,
     items,
   };
 };
+
+/**
+ * Helper to apply restored layer properties (and per-layer datetime rebuilds) according to the map instance.
+ *
+ * @param {import("@eox/map").EOxMap | null} map
+ * @param {import("@eox/map").EoxLayer[]} layers
+ * @param {import("@eodash/stac").Reader[]} [readers]
+ * @returns {Promise<import("@eodash/stac").Projection[]>}
+ */
+async function applyRestoredPropertiesForMap(map, layers, readers = []) {
+  const side =
+    map?.id === "compare" ? layerPanelState.compare : layerPanelState.main;
+  const overrides = side.overrides.value;
+
+  /** @type {import("@eodash/stac").Projection[]} */
+  const extraProjections = [];
+
+  if (overrides && readers.length) {
+    const flatBefore = getFlatLayers(layers);
+
+    /** @type {Set<string>} */
+    const updatedCollections = new Set();
+    for (const layer of flatBefore) {
+      if (!layer.properties?.id || layer.type === "Group") continue;
+      const id = layer.properties.id;
+      const override = overrides[toShortLayerKey(id)];
+      if (
+        !override?.datetime ||
+        !layer.properties.layerDatetime ||
+        layer.properties.layerDatetime.sliceMap
+      ) {
+        continue;
+      }
+      const defaultDt = resolveDefaultLayerDatetime(layer);
+      if (override.datetime === defaultDt) {
+        continue;
+      }
+      const prefix = getLayerCollectionPrefix(id);
+      if (!prefix || updatedCollections.has(prefix)) continue;
+      const reader = readers.find((r) => r.stac?.id === prefix);
+      if (!reader?.updateLayers) continue;
+
+      updatedCollections.add(prefix);
+      if (defaultDt !== undefined) {
+        layer.properties.defaultDatetime = defaultDt;
+      }
+
+      const { layers: rebuilt, projections } = await reader.updateLayers(
+        override.datetime,
+        id,
+        layers,
+      );
+      if (rebuilt?.length) {
+        extraProjections.push(...(projections ?? []));
+        retainLayerDatetimeBaseline(rebuilt, id, defaultDt);
+        for (const nextLayer of getFlatLayers(rebuilt)) {
+          if (
+            nextLayer.properties &&
+            getLayerCollectionPrefix(nextLayer.properties.id) === prefix
+          ) {
+            nextLayer.properties.layerControlExpand = true;
+            nextLayer.properties.layerControlToolsExpand = true;
+          }
+        }
+        layers.splice(0, layers.length, ...rebuilt);
+      }
+    }
+  }
+
+  applyRestoredLayerProperties(
+    layers,
+    overrides,
+    side.baseline.value,
+    side.values.value,
+  );
+  return extraProjections;
+}
 
 /**
  * Rebuilds and assigns data layers for the given datetime or STAC item.
@@ -217,7 +326,13 @@ export const assignDataLayers = async (
     timeOrItem,
   });
 
-  await registerProjections(projections);
+  const extraProjections = await applyRestoredPropertiesForMap(
+    map,
+    layers,
+    readers,
+  );
+
+  await registerProjections([...projections, ...extraProjections]);
   await assignGroupLayers(map, ANALYSIS_GROUP, layers, event);
   return items;
 };
@@ -287,7 +402,8 @@ function patchGroupLayers(currentLayers, id, newLayers) {
 function layerGroup(id, layers) {
   return {
     type: "Group",
-    properties: { id, ...GROUPS[id]?.properties },
+    visible: true,
+    properties: { id, defaultVisible: true, ...GROUPS[id]?.properties },
     layers,
   };
 }

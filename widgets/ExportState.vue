@@ -63,8 +63,11 @@ import { copyToClipBoard } from "@/utils";
 import { ref } from "vue";
 import { getLayers as getLayerAction } from "@/store/actions";
 import { mapPosition, availableMapProjection, chartSpec } from "@/store/states";
-import { layerControlFormValue } from "@/utils/states";
+import { layerPanelState } from "@/utils/states";
+import { toShortLayerKey } from "@/utils/layer-state-helpers";
 import { flattenFormValues } from "@eodash/stac/helpers";
+
+const layerControlFormValue = layerPanelState.main.values;
 import { updateVectorLayerStyle } from "@eox/layercontrol";
 import { base64EncodeSpec } from "@eox/chart";
 import mustache from "mustache";
@@ -160,6 +163,7 @@ const getChartExportCode = () => {
  * except the ID and title
  *
  * @param {Record<string,any>[]} layers
+ * @param {Record<string, Record<string, unknown>>} [formValues]
  */
 function removeUnneededProperties(layers, formValues = {}) {
   /**
@@ -186,7 +190,9 @@ function removeUnneededProperties(layers, formValues = {}) {
     }
 
     // Flatten formValues to handle nested properties (e.g., vminmax: { vmin, vmax })
-    const flatFormValues = flattenFormValues(formValues);
+    const flatFormValues = flattenFormValues(
+      formValues[toShortLayerKey(layer.properties?.id)] ?? {},
+    );
 
     // Burn in style variables using Mustache if formValues are provided
     if (Object.keys(flatFormValues).length > 0) {

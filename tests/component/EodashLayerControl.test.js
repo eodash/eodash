@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useEventBus } from "@vueuse/core";
+import TileLayer from "ol/layer/Tile";
 import EodashLayerControl from "^/EodashLayerControl.vue";
 import { mapCompareEl, mapEl } from "@/store/states";
 import { eodashCollections, eodashCompareCollections } from "@/store/stac";
-import {
-  layerControlFormValue,
-  layerControlFormValueCompare,
-} from "@/utils/states";
+import { clearLayerCustomizations, layerPanelState } from "@/utils/states";
 import { eoxLayersKey } from "@/utils/keys";
 import { mockOlLayer, vtDefinition } from "../support/fixtures";
 import { mountAsyncComponent, stubCustomElement } from "../support/mount";
@@ -104,8 +102,8 @@ describe("EodashLayerControl", () => {
     mapCompareEl.value = null;
     eodashCollections.splice(0);
     eodashCompareCollections.splice(0);
-    layerControlFormValue.value = {};
-    layerControlFormValueCompare.value = {};
+    clearLayerCustomizations(false);
+    clearLayerCustomizations(true);
   });
 
   describe("render gating", () => {
@@ -309,13 +307,16 @@ describe("EodashLayerControl", () => {
       mapEl.value = /** @type {any} */ (mapStub());
       await mountControl({ initialState: withStac });
 
+      const layerId = "coll;:;item;:;asset;:;EPSG:3857";
       emitConfigChange({
-        layer: mockOlLayer(),
+        layer: new TileLayer({ properties: { id: layerId } }),
         jsonformValue: { flood: 30 },
       });
 
-      expect(layerControlFormValue.value).toEqual({ flood: 30 });
-      expect(layerControlFormValueCompare.value).toEqual({});
+      expect(layerPanelState.main.values.value).toEqual({
+        "coll;:;asset": { flood: 30 },
+      });
+      expect(layerPanelState.compare.values.value).toEqual({});
     });
 
     test("stores the compare form value for the second map", async () => {
@@ -325,14 +326,56 @@ describe("EodashLayerControl", () => {
         initialState: { stac: { selectedCompareStac: { id: "cmp" } } },
       });
 
+      const layerId = "cmp;:;item;:;asset;:;EPSG:3857";
       emitConfigChange({
-        layer: mockOlLayer(),
+        layer: new TileLayer({ properties: { id: layerId } }),
         jsonformValue: { flood: 30 },
       });
 
-      expect(layerControlFormValueCompare.value).toEqual({ flood: 30 });
-      expect(layerControlFormValue.value).toEqual({});
+      expect(layerPanelState.compare.values.value).toEqual({
+        "cmp;:;asset": { flood: 30 },
+      });
+      expect(layerPanelState.main.values.value).toEqual({});
     });
+
+    test.each(["first", "second"])(
+      "preserves other layer values when updating the %s map",
+      async (map) => {
+        const isCompare = map === "second";
+        if (isCompare) {
+          mapCompareEl.value = /** @type {any} */ (mapStub("compare"));
+        } else {
+          mapEl.value = /** @type {any} */ (mapStub());
+        }
+        await mountControl({
+          props: { map },
+          initialState: isCompare
+            ? { stac: { selectedCompareStac: { id: "cmp" } } }
+            : withStac,
+        });
+
+        const collectionId = isCompare ? "cmp" : "coll";
+        const firstId = `${collectionId};:;item;:;first;:;EPSG:3857`;
+        const secondId = `${collectionId};:;item;:;second;:;EPSG:3857`;
+        const firstLayer = new TileLayer({ properties: { id: firstId } });
+        const secondLayer = new TileLayer({ properties: { id: secondId } });
+        emitConfigChange({ layer: firstLayer, jsonformValue: { flood: 10 } });
+        emitConfigChange({ layer: secondLayer, jsonformValue: { flood: 20 } });
+        emitConfigChange({ layer: firstLayer, jsonformValue: { flood: 30 } });
+
+        const target = isCompare
+          ? layerPanelState.compare
+          : layerPanelState.main;
+        const other = isCompare
+          ? layerPanelState.main
+          : layerPanelState.compare;
+        expect(target.values.value).toEqual({
+          [`${collectionId};:;first`]: { flood: 30 },
+          [`${collectionId};:;second`]: { flood: 20 },
+        });
+        expect(other.values.value).toEqual({});
+      },
+    );
 
     test("routes the change through the real url-injection helper", async () => {
       mapEl.value = /** @type {any} */ (mapStub());

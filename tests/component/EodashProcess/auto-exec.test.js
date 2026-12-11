@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import EodashProcess from "^/EodashProcess/index.vue";
+import { processFormState } from "@/utils/states";
 import { mountComponent } from "../../support/mount";
 
 // useAutoExec/useInitProcess stay real (they own the option -> button/auto-run
@@ -111,6 +112,49 @@ describe("EodashProcess auto-exec option", () => {
       { interval: 400, timeout: 5000 },
     );
   });
+
+  test.each([false, true])(
+    "skips URL hydration and auto-runs on the first edit (compare=%s)",
+    async (enableCompare) => {
+      const state = enableCompare
+        ? processFormState.compare
+        : processFormState.main;
+      state.restored.value = { aoi: ["feature"] };
+      spies.state.schema = SCHEMA_AUTO;
+      try {
+        await mountComponent(EodashProcess, { props: { enableCompare } });
+        await expect.poll(() => jsonformEl()).toBeTruthy();
+        expect(execButton()).toBeFalsy();
+        expect(spies.initProcess).toHaveBeenCalledWith(
+          expect.objectContaining({ enableCompare }),
+        );
+        primeForm();
+        const form = /** @type {import("@eox/jsonform").EOxJSONForm} */ (
+          jsonformEl()
+        );
+        // A spatial field can report a distinct value after ordinary startup.
+        form.dispatchEvent(new Event("change"));
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        form.value = { aoi: ["normalized-feature"] };
+        form.dispatchEvent(new Event("change"));
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        expect(spies.handleProcesses).not.toHaveBeenCalled();
+
+        form.value = { aoi: ["edited-feature"] };
+        form.dispatchEvent(
+          Object.assign(new Event("change"), { isUser: true }),
+        );
+        await expect
+          .poll(() => spies.handleProcesses.mock.calls.length)
+          .toBe(1);
+        expect(execButton()).toBeFalsy();
+      } finally {
+        state.restored.value = null;
+        state.active.value = null;
+        state.baseline.value = null;
+      }
+    },
+  );
 
   test("does not run startProcess when a string drawtools property is empty", async () => {
     spies.state.schema = {

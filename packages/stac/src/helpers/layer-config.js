@@ -1,5 +1,6 @@
 import log from "loglevel";
 import mustache from "mustache";
+import { isGeoZarrLayer } from "./layers.js";
 import {
   applyValuesToUrl,
   extractUrlKeys,
@@ -22,6 +23,10 @@ export const createLayerConfigHelpers = () => {
     extractLayerConfig: extractLayerConfig.bind(null, values),
     applyRasterFormValue: applyRasterFormValue.bind(null, values),
     persistLayerConfig: persistLayerConfig.bind(null, values),
+    clearLayerConfig: () => {
+      delete values.style;
+      delete values.tileUrl;
+    },
   };
 };
 
@@ -50,7 +55,11 @@ function extractLayerConfig(state, style, rasterJsonform, layerConfigType) {
 
   if (style?.variables) {
     // Apply saved style variables
-    style.variables = applyStyleVariables(state, style.variables);
+    style.variables = applyStyleVariables(
+      state,
+      style.variables,
+      style.jsonform || rasterJsonform?.jsonform,
+    );
   }
 
   if (rasterJsonform) {
@@ -230,16 +239,88 @@ function restorePersistedSchema(schema, state, type) {
 }
 
 /**
+ * Seeds one built layer's editor and source without changing the reader cache.
+ * @param {import("@eox/map").EoxLayer} layer
+ * @param {Record<string, unknown>} values
+ * @returns {boolean} Whether the layer accepted the values
+ */
+export function restoreLayerConfigValue(layer, values) {
+  /** @type {(import("../types").EodashLayerConfig & {style?: import("../types").EodashStyleJson}) | undefined} */
+  const layerConfig = layer.properties?.layerConfig;
+  if (!layerConfig || layerConfig.schema?.options?.persist_state === false) {
+    return false;
+  }
+  const { schema, type } = layerConfig;
+  const state = { [type]: values };
+  layerConfig.schema = restorePersistedSchema(schema, state, type);
+  applyRasterFormValue(state, layer);
+
+  const style = "style" in layer ? layer.style : undefined;
+  if (style && typeof style === "object" && "variables" in style) {
+    style.variables = applyStyleVariables(state, style.variables, schema) ?? {};
+  }
+  if (layerConfig.style?.variables) {
+    layerConfig.style = {
+      ...layerConfig.style,
+      variables: applyStyleVariables(
+        state,
+        layerConfig.style.variables,
+        schema,
+      ),
+    };
+  }
+  return true;
+}
+
+/**
+ * Evaluates template properties defined on a schema (using mustache) against current form values.
+ *
+ * @param {Record<string, any>} schema
+ * @param {Record<string, any>} values
+ * @returns {Record<string, any>}
+ */
+function evaluateTemplateProperties(schema, values) {
+  if (!schema?.properties || !values || typeof values !== "object") {
+    return values;
+  }
+  const result = { ...values };
+  for (const [key, propDef] of Object.entries(schema.properties)) {
+    if (
+      propDef &&
+      typeof propDef === "object" &&
+      typeof propDef.template === "string" &&
+      (result[key] === undefined || result[key] === null || result[key] === "")
+    ) {
+      try {
+        result[key] = mustache.render(propDef.template, values);
+      } catch (e) {
+        log.warn(
+          `[eodash] failed to render schema template for property ${key}:`,
+          e,
+        );
+      }
+    }
+  }
+  return result;
+}
+
+/**
  * Applies persisted style variables onto a style configuration.
  *
  * @param {FormValues} state
  * @param {Record<string, any>} [variables]
+ * @param {Record<string, any>} [schema]
  * @returns {Record<string, any> | undefined}
  */
-function applyStyleVariables(state, variables) {
+function applyStyleVariables(state, variables, schema) {
   const cached = getCachedConfig(state, "style");
-  if (!cached || !variables) return variables;
-  const values = flattenFormValues(cached);
+  if (!cached || !variables || schema?.options?.persist_state === false) {
+    return variables;
+  }
+  const rawValues = schema
+    ? evaluateTemplateProperties(schema, cached)
+    : cached;
+  const values = flattenFormValues(rawValues);
   const merged = { ...variables };
   for (const key of Object.keys(merged)) {
     if (key in values) merged[key] = values[key];
@@ -248,7 +329,7 @@ function applyStyleVariables(state, variables) {
 }
 
 /**
- * Applies persisted tileUrl/style values to a layer's source params or URL.
+ * Applies persisted form values to a layer's source params, URL, or bands.
  *
  * @param {FormValues} state
  * @param {Record<string, any>} layer - Built layer object
@@ -260,6 +341,31 @@ function applyRasterFormValue(state, layer) {
 
   const type = layerConfig.type;
   if (type !== "style" && type !== "tileUrl") return;
+  const cached =
+    layerConfig.schema?.options?.persist_state === false
+      ? undefined
+      : getCachedConfig(state, type);
+
+  if (isGeoZarrLayer(layer) && type === "style") {
+    if (!cached) return;
+    const values = flattenFormValues(cached);
+    const bandsKey = getBandsProperty(layerConfig.schema)?.at(-1);
+    const bands =
+      values.variable ??
+      values.band ??
+      (typeof bandsKey === "string" ? values[bandsKey] : undefined) ??
+      values.bands;
+    if (typeof bands === "string" && bands.trim()) {
+      layer.source.bands = [bands];
+    } else if (
+      Array.isArray(bands) &&
+      bands.length > 0 &&
+      bands.every((band) => typeof band === "string" && band.trim())
+    ) {
+      layer.source.bands = [...bands];
+    }
+    return;
+  }
 
   const source = layer.source;
   if (!source) return;
@@ -272,7 +378,7 @@ function applyRasterFormValue(state, layer) {
       typeof source.url === "string" &&
       !source.url.startsWith("data:")
     ) {
-      const value = getCachedConfig(state, type);
+      const value = cached && evaluateTemplateProperties(schema, cached);
       /** @type {Record<string, any>} */
       const queryParamsToInject = {};
 
@@ -293,8 +399,10 @@ function applyRasterFormValue(state, layer) {
 
   // 2. Original raster tileUrl logic
   if (type === "tileUrl") {
-    const value = getCachedConfig(state, "tileUrl");
-    if (!value || !Object.keys(value).length) return;
+    if (!cached || !Object.keys(cached).length) return;
+    const value = layerConfig.schema
+      ? evaluateTemplateProperties(layerConfig.schema, cached)
+      : cached;
     if (source.params) {
       Object.assign(source.params, flattenFormValues(value));
       return;

@@ -19,7 +19,13 @@ import { useSTAcStore } from "@/store/stac";
 import log from "loglevel";
 import { eodashKey, eoxLayersKey } from "@/utils/keys";
 import { useEventBus, useMutationObserver } from "@vueuse/core";
-import { hasRestoredView, isFirstLoad } from "@/utils/states";
+import {
+  hasRestoredView,
+  isFirstLoad,
+  layerPanelState,
+  processFormState,
+  setSelectionOwner,
+} from "@/utils/states";
 import { setCollectionsPalette } from "@/utils";
 import { resolvePoiCollectionUrl } from "@/eodashSTAC/poi";
 import { toAbsolute } from "@eodash/stac/helpers";
@@ -27,6 +33,9 @@ import axios from "@/plugins/axios";
 import { storeToRefs } from "pinia";
 import { bboxToCenterZoom, sanitizeBbox } from "@eodash/stac/helpers";
 import { transform } from "ol/proj";
+import { decodeParam, encodeParam } from "@/utils/url-param-codec";
+import { readLayerOverrides } from "@/utils/layer-state-helpers";
+import { diffFormValues } from "@/utils/process-state-helpers";
 /**
 /** @type {import('@/types').Eodash | null}*/
 
@@ -155,6 +164,9 @@ export const useUpdateTheme = (themeName, themeDefinition = {}) => {
 /** Composable that syncs store and URLSearchParameters */
 export const useURLSearchParametersSync = () => {
   onMounted(async () => {
+    setSelectionOwner(false, "");
+    setSelectionOwner(true, "");
+
     // Analyze currently set url params when first loaded and set them in the store
     if (window.location.search) {
       const searchParams = new URLSearchParams(window.location.search);
@@ -183,6 +195,21 @@ export const useURLSearchParametersSync = () => {
         }
       }
 
+      layerPanelState.main.overrides.value = readLayerOverrides(
+        decodeParam(searchParams.get("layers")),
+      );
+      layerPanelState.compare.overrides.value = readLayerOverrides(
+        decodeParam(searchParams.get("comparelayers")),
+      );
+      processFormState.main.restored.value = searchParams.has("process")
+        ? decodeParam(searchParams.get("process"))
+        : null;
+      processFormState.compare.restored.value = searchParams.has(
+        "compareprocess",
+      )
+        ? decodeParam(searchParams.get("compareprocess"))
+        : null;
+
       for (const [key, value] of searchParams) {
         switch (key) {
           case "template": {
@@ -196,6 +223,8 @@ export const useURLSearchParametersSync = () => {
             );
             if (match) {
               log.debug("Found match, loading stac item", match);
+              const initialPoi = searchParams.get("poi") ?? "";
+              setSelectionOwner(false, value, initialPoi);
               if (searchParams.has("poi")) {
                 const indicatorUrl = toAbsolute(
                   match.href,
@@ -207,7 +236,7 @@ export const useURLSearchParametersSync = () => {
                   .get(indicatorUrl)
                   .then((resp) => resp.data);
                 indicator.value = value;
-                poi.value = searchParams.get("poi") ?? "";
+                poi.value = initialPoi;
                 const poiUrl = resolvePoiCollectionUrl(
                   indicatorStac,
                   indicatorUrl,
@@ -249,6 +278,8 @@ export const useURLSearchParametersSync = () => {
                 "Found compare match, loading compare stac item",
                 match,
               );
+              const initialComparePoi = searchParams.get("comparepoi") ?? "";
+              setSelectionOwner(true, value, initialComparePoi);
               if (searchParams.has("comparepoi")) {
                 const indicatorUrl = toAbsolute(
                   match.href,
@@ -259,7 +290,7 @@ export const useURLSearchParametersSync = () => {
                   .get(indicatorUrl)
                   .then((resp) => resp.data);
                 compareIndicator.value = value;
-                comparePoi.value = searchParams.get("comparepoi") ?? "";
+                comparePoi.value = initialComparePoi;
                 const poiUrl = resolvePoiCollectionUrl(
                   indicatorStac,
                   indicatorUrl,
@@ -310,6 +341,10 @@ export const useURLSearchParametersSync = () => {
         poi,
         comparePoi,
         selectedItem,
+        layerPanelState.main.overrides,
+        layerPanelState.compare.overrides,
+        processFormState.main.active,
+        processFormState.compare.active,
       ],
       ([
         updatedIndicator,
@@ -320,11 +355,17 @@ export const useURLSearchParametersSync = () => {
         updatedPoi,
         updatedComparePoi,
         updatedItem,
+        mainLayerDelta,
+        compareLayerDelta,
+        updatedProcessForm,
+        updatedCompareProcessForm,
       ]) => {
         if ("URLSearchParams" in window) {
           const searchParams = new URLSearchParams(window.location.search);
           if (updatedIndicator !== "") {
             searchParams.set("indicator", updatedIndicator);
+          } else if (searchParams.has("indicator")) {
+            searchParams.delete("indicator");
           }
 
           if (!updatedCompareIndicator) {
@@ -372,9 +413,61 @@ export const useURLSearchParametersSync = () => {
             searchParams.delete("item");
           }
 
-          const newRelativePathQuery =
-            window.location.pathname + "?" + searchParams.toString();
-          history.pushState(null, "", newRelativePathQuery);
+          /**
+           * Updates or removes an encoded parameter in searchParams.
+           * @param {string} param
+           * @param {unknown} data
+           * @param {boolean} [shouldKeep=true]
+           */
+          const syncEncodedParam = (param, data, shouldKeep = true) => {
+            const encoded = shouldKeep && data ? encodeParam(data) : "";
+            if (encoded) {
+              searchParams.set(param, encoded);
+            } else if (searchParams.has(param)) {
+              searchParams.delete(param);
+            }
+          };
+
+          const sides = [
+            {
+              selected: updatedIndicator,
+              layers: "layers",
+              layerDelta: mainLayerDelta,
+              process: "process",
+              form: updatedProcessForm,
+              state: processFormState.main,
+            },
+            {
+              selected: updatedCompareIndicator,
+              layers: "comparelayers",
+              layerDelta: compareLayerDelta,
+              process: "compareprocess",
+              form: updatedCompareProcessForm,
+              state: processFormState.compare,
+            },
+          ];
+          for (const {
+            selected,
+            layers,
+            layerDelta,
+            process,
+            form,
+            state,
+          } of sides) {
+            syncEncodedParam(layers, layerDelta, !!selected);
+            syncEncodedParam(
+              process,
+              form === null
+                ? state.restored.value
+                : diffFormValues(form, state.baseline.value),
+              !!selected,
+            );
+          }
+
+          const query = `?${searchParams.toString()}`;
+          if (query !== window.location.search) {
+            history.pushState(null, "", window.location.pathname + query);
+          }
         }
       },
     );

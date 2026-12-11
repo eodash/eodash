@@ -21,11 +21,14 @@ import { processCharts, processLayers, processSTAC } from "./outputs";
 import { handleLayersCustomEndpoints } from "./custom-endpoints/layers";
 import { handleChartCustomEndpoints } from "./custom-endpoints/chart";
 import { useSTAcStore } from "@/store/stac";
-import { LAYER_ID_SEPARATOR } from "@eodash/stac/helpers";
+import { LAYER_ID_SEPARATOR, toAbsolute } from "@eodash/stac/helpers";
 import axios from "@/plugins/axios";
 import { useGetSubCodeId } from "@/composables";
 import { getLayers, getCompareLayers, setDatetime } from "@/store/actions";
 import { prefillProcessDates } from "./date-defaults";
+import { processFormState } from "@/utils/states";
+import { extractSchemaDefaults } from "@/utils/process-state-helpers";
+import { applyFormOverrides } from "./form-overrides";
 
 /** @type {WeakMap<object, symbol>} */
 const initializationRequests = new WeakMap();
@@ -45,6 +48,7 @@ const initializedCollections = new WeakMap();
  * @param {import("vue").Ref<boolean>} params.isPolling
  * @param {import("@eox/map").EOxMap | null} params.mapElement
  * @param {boolean} params.enableCompare
+ * @param {boolean} [params.resetForm] Recreate only the form from its unmodified schema.
  */
 export async function initProcess({
   selectedStac,
@@ -55,19 +59,48 @@ export async function initProcess({
   isPolling,
   enableCompare,
   mapElement,
+  resetForm = false,
 }) {
   const targetStac = selectedStac.value;
   const request = Symbol();
   initializationRequests.set(jsonformSchema, request);
+  const selectedIndicator = enableCompare ? compareIndicator : indicator;
+  const selectedPoi = enableCompare ? comparePoi : poi;
+  const targetIndicator = selectedIndicator.value;
+  const targetPoi = selectedPoi.value;
   const isCurrent = () =>
     initializationRequests.get(jsonformSchema) === request &&
-    selectedStac.value === targetStac;
-  const isPoiAlive = enableCompare ? !!comparePoi.value : !!poi.value;
+    selectedStac.value === targetStac &&
+    selectedIndicator.value === targetIndicator &&
+    selectedPoi.value === targetPoi;
+  const isPoiAlive = !!targetPoi;
   let updatedJsonform = null;
-  if (targetStac?.["eodash:jsonform"]) {
-    updatedJsonform = await axios
-      .get(targetStac["eodash:jsonform"])
-      .then((resp) => resp.data);
+  const ownFormUrl = targetStac?.["eodash:jsonform"];
+  if (ownFormUrl) {
+    updatedJsonform = await axios.get(ownFormUrl).then((resp) => resp.data);
+  } else if (targetStac && isPoiAlive && targetIndicator) {
+    const store = useSTAcStore();
+    const parentLink = store.stac?.find(
+      (link) => useGetSubCodeId(link) === targetIndicator,
+    );
+    if (parentLink?.href && store.stacEndpoint) {
+      // Resolve the same URL as POI selection so the shared Axios cache can
+      // reuse the parent metadata without selecting it on either map.
+      const parentUrl = toAbsolute(parentLink.href, store.stacEndpoint);
+      /** @type {import("@eodash/stac").STACCollection | null} */
+      const parent = await axios
+        .get(parentUrl)
+        .then((resp) => resp.data)
+        .catch(() => null);
+      if (!isCurrent()) return;
+      const parentFormUrl = parent?.["eodash:jsonform"];
+      if (parentFormUrl) {
+        updatedJsonform = await axios
+          .get(toAbsolute(parentFormUrl, parentUrl))
+          .then((resp) => resp.data)
+          .catch(() => null);
+      }
+    }
   }
   if (!isCurrent()) return;
 
@@ -101,11 +134,48 @@ export async function initProcess({
     targetStac,
     datetime.value,
   );
-  const selectionStripped = getDrawToolsProperties(nextSchema).some(
+  const { baseline, active, restored } = enableCompare
+    ? processFormState.compare
+    : processFormState.main;
+  const isSameCollection =
+    initializedCollections.get(jsonformSchema) === targetStac;
+
+  if (resetForm) {
+    // The mounted editor's schema may already contain URL defaults (and an
+    // altered oneOf branch). Applying values to it cannot restore clean defaults.
+    restored.value = null;
+    active.value = null;
+    baseline.value = extractSchemaDefaults(nextSchema);
+    jsonformSchema.value = null;
+    await nextTick();
+    if (isCurrent()) jsonformSchema.value = nextSchema;
+    return;
+  }
+
+  if (!isSameCollection || !baseline.value) {
+    baseline.value = extractSchemaDefaults(nextSchema);
+  }
+
+  // Prefer edits on a rebuild of this collection; otherwise use the URL seed.
+  const schemaWithOverrides = JSON.parse(JSON.stringify(nextSchema));
+  const overrides =
+    isSameCollection && active.value && Object.keys(active.value).length
+      ? active.value
+      : restored.value;
+  const applied = applyFormOverrides(schemaWithOverrides, overrides);
+  if (!isSameCollection && restored.value) {
+    const hasOverrides = Object.keys(applied).length > 0;
+    restored.value = hasOverrides ? applied : null;
+    active.value = hasOverrides
+      ? { ...baseline.value, ...applied }
+      : { ...baseline.value };
+  }
+
+  const selectionStripped = getDrawToolsProperties(schemaWithOverrides).some(
     (property) => {
       const definition =
         /** @type {{ options?: { drawtools?: { layerId?: string } } } | boolean | undefined} */ (
-          nextSchema.properties?.[property]
+          schemaWithOverrides.properties?.[property]
         );
       const layerId =
         typeof definition === "object"
@@ -120,8 +190,9 @@ export async function initProcess({
   );
   // A redundant render notification must not clear an active process or its input.
   if (
-    initializedCollections.get(jsonformSchema) === targetStac &&
-    JSON.stringify(jsonformSchema.value) === JSON.stringify(nextSchema) &&
+    isSameCollection &&
+    JSON.stringify(jsonformSchema.value) ===
+      JSON.stringify(schemaWithOverrides) &&
     !selectionStripped
   )
     return;
@@ -137,7 +208,7 @@ export async function initProcess({
   });
   if (needsRemount) await nextTick();
   if (!isCurrent()) return;
-  jsonformSchema.value = nextSchema;
+  jsonformSchema.value = schemaWithOverrides;
   initializedCollections.set(jsonformSchema, targetStac);
 }
 

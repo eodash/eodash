@@ -1,6 +1,6 @@
 import { initProcess, updateJsonformIdentifier } from "./handling";
 import { useDebounceFn } from "@vueuse/core";
-import { nextTick, onMounted, onUnmounted, watch } from "vue";
+import { nextTick, onMounted, watch } from "vue";
 import { useOnLayersUpdate } from "@/composables";
 import { getCompareLayers, getLayers } from "@/store/actions";
 /**
@@ -16,6 +16,7 @@ import { getCompareLayers, getLayers } from "@/store/actions";
  * @param {import("vue").Ref<boolean>} params.loading
  * @param {import("vue").Ref<boolean>} params.isPolling
  * @param {import("vue").Ref<import("@eox/map").EOxMap | null>} params.mapElement
+ * @param {boolean} [params.enableCompare] Side when the map element is not yet available.
  */
 export const useInitProcess = ({
   selectedStac,
@@ -26,10 +27,11 @@ export const useInitProcess = ({
   loading,
   isPolling,
   mapElement,
+  enableCompare = mapElement.value?.id === "compare",
 }) => {
-  onMounted(async () => {
-    await initProcess({
-      enableCompare: mapElement.value?.id === "compare",
+  const initialize = (resetForm = false) =>
+    initProcess({
+      enableCompare,
       selectedStac,
       jsonformSchema,
       isProcessed,
@@ -37,11 +39,12 @@ export const useInitProcess = ({
       loading,
       isPolling,
       mapElement: mapElement.value,
+      resetForm,
     });
-  });
+
+  onMounted(() => initialize());
 
   useOnLayersUpdate(async (evt) => {
-    const enableCompare = mapElement.value?.id === "compare";
     const layerUpdatedKey = enableCompare
       ? "compareLayers:updated"
       : "layers:updated";
@@ -53,14 +56,20 @@ export const useInitProcess = ({
       // we need to update jsonform on time change in cases
       // when the feature selection layer was time-based,
       // so that it attaches to a correct new layer
+      const collection = selectedStac.value;
+      const schema = jsonformSchema.value;
       const newJsonForm = await updateJsonformIdentifier({
-        jsonformSchema: jsonformSchema.value,
+        jsonformSchema: schema,
         newLayers: enableCompare ? getCompareLayers() : getLayers(),
         enableCompare,
         mapElement: mapElement.value,
       });
 
-      if (newJsonForm) {
+      if (
+        newJsonForm &&
+        selectedStac.value === collection &&
+        jsonformSchema.value === schema
+      ) {
         // Layer rebuilds strip drawtools' selection interactions; remount
         // the form so initSelection re-attaches them.
         const selectionStripped =
@@ -82,6 +91,7 @@ export const useInitProcess = ({
         if (selectionStripped) {
           jsonformSchema.value = null;
           await nextTick();
+          if (selectedStac.value !== collection || jsonformSchema.value) return;
         }
         jsonformSchema.value = newJsonForm;
       }
@@ -90,17 +100,10 @@ export const useInitProcess = ({
     if (evt !== layerUpdatedKey) {
       return;
     }
-    await initProcess({
-      enableCompare,
-      selectedStac,
-      jsonformSchema,
-      isProcessed,
-      processResults,
-      loading,
-      isPolling,
-      mapElement: mapElement.value,
-    });
+    await initialize();
   });
+
+  return () => initialize(true);
 };
 
 /**
@@ -109,50 +112,72 @@ export const useInitProcess = ({
  * @param {import("vue").Ref<boolean>} autoExec
  * @param {import("vue").Ref<import("@eox/jsonform").EOxJSONForm | null>} jsonformEl
  * @param {import("vue").Ref<Record<string,any> | null>} jsonformSchema
- * @param {() => Promise<void>} startProcess
+ * @param {(event?: Event) => Promise<unknown>} startProcess
+ * @param {object} [hydration] Selection and restored state when used with URL hydration.
+ * @param {import("vue").Ref<Record<string, unknown> | null>} hydration.restored
+ * @param {import("vue").Ref<import("@eox/map").EOxMap | null>} hydration.mapElement
+ * @param {import("vue").Ref<import("@eodash/stac").STACCollection | null>} hydration.selectedStac
+ * @param {import("vue").Ref<boolean>} [hydration.resettingForm]
  **/
 export function useAutoExec(
   autoExec,
   jsonformEl,
   jsonformSchema,
   startProcess,
+  hydration,
 ) {
-  const onJsonFormChange = useDebounceFn(() => startProcess(), 200);
-
-  watch(jsonformSchema, (updatedSchema) => {
-    autoExec.value = updatedSchema?.options?.["execute"] || false;
+  watch(jsonformSchema, (schema) => {
+    autoExec.value = schema?.options?.["execute"] || false;
   });
 
-  // Re-attach listener whenever the element or autoExec changes
-  const stop = watch(
-    [autoExec, jsonformEl],
-    async ([exec, el], [_prevExec, prevEl]) => {
-      // Cleanup if previous element existed
-      if (prevEl) {
-        prevEl.removeEventListener("change", onJsonFormChange);
-      }
-      // Add if enabled and we have an element
-      if (exec && el) {
-        // remove listener before adding to avoid duplicates in case of element change
-        el.removeEventListener("change", onJsonFormChange);
-        el.addEventListener("change", onJsonFormChange);
-        if (el.editor?.ready) {
-          onJsonFormChange();
-        } else {
-          await nextTick();
-          if (el.editor?.ready) {
-            onJsonFormChange();
-          }
+  watch(
+    [
+      autoExec,
+      jsonformEl,
+      () => hydration?.mapElement.value,
+      () => hydration?.selectedStac.value,
+    ],
+    async ([exec, el, , collection], [wasExec, previousEl], onCleanup) => {
+      if (!exec || !el) return;
+
+      const controller = new AbortController();
+      const { signal } = controller;
+      const isCurrent = () =>
+        !signal.aborted &&
+        autoExec.value &&
+        el === jsonformEl.value &&
+        collection === hydration?.selectedStac.value;
+      const run = useDebounceFn((/** @type {Event | undefined} */ event) => {
+        if (isCurrent() && !hydration?.resettingForm?.value) {
+          return event ? startProcess(event) : startProcess();
         }
+      }, 200);
+
+      const wasRestored =
+        Object.keys(hydration?.restored.value ?? {}).length > 0;
+      onCleanup(() => controller.abort());
+
+      el.addEventListener(
+        "change",
+        (event) => {
+          if (!isCurrent() || event.composedPath()[0] !== el) return;
+          const isUser =
+            /** @type {Event & { isUser?: boolean }} */ (event).isUser === true;
+          // JSONForm includes drawtools edits in its user provenance and excludes hydration.
+          if (hydration?.resettingForm?.value) {
+            if (!isUser) return;
+            hydration.resettingForm.value = false;
+          }
+          if (!wasRestored || isUser) run(isUser ? event : undefined);
+        },
+        { signal },
+      );
+
+      if (!wasRestored && (!wasExec || el !== previousEl)) {
+        if (!el.editor?.ready) await nextTick();
+        if (isCurrent() && el.editor?.ready) run(undefined);
       }
     },
     { immediate: true },
   );
-
-  onUnmounted(() => {
-    if (jsonformEl.value) {
-      jsonformEl.value.removeEventListener("change", onJsonFormChange);
-    }
-    stop();
-  });
 }

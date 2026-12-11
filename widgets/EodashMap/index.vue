@@ -100,8 +100,7 @@ import {
 import { useDisplay, useLayout } from "vuetify";
 import {
   defaultBaseLayers,
-  layerControlFormValue,
-  layerControlFormValueCompare,
+  layerPanelState,
   shouldZoomToExtent,
 } from "@/utils/states";
 import {
@@ -378,8 +377,15 @@ onMounted(async () => {
   defaultBaseLayers.value = structuredClone(toRaw(props.baseLayers));
   shouldZoomToExtent.value = props.zoomToExtent;
 
+  // the URL restore can resolve either side of this mount, so the map renders
+  // whatever is already selected
+  const store = useSTAcStore();
+
   if (props.enableCompare) {
     mapCompareEl.value = compareMap.value;
+    if (compareMap.value) {
+      /** @type {any} */ (compareMap.value).sync = "#main";
+    }
     // a compare collection is only ever chosen after this, so the compare map
     // opens on the configured background
     assignGroupLayers(compareMap.value, BASE_LAYERS_GROUP, props.baseLayers);
@@ -388,26 +394,21 @@ onMounted(async () => {
       compareTooltipProperties,
       true,
     );
+
+    if (compareMap.value && store.selectedCompareStac) {
+      await updateIndicatorLayers(compareMap.value, {
+        readers: eodashCompareCollections,
+        stac: store.selectedCompareStac,
+        timeOrItem: store.selectedCompareItem ?? datetime.value,
+        event: "compareLayers:updated",
+      });
+    }
   }
 
   // After the initial mount and "jump", set the animation duration for subsequent flyTo calls
   nextTick(() => {
     animationOptions.value.duration = 1200;
   });
-
-  // the URL restore can resolve either side of this mount, so the map renders
-  // whatever is already selected
-  const store = useSTAcStore();
-
-  if (props.enableCompare && compareMap.value && store.selectedCompareStac) {
-    /** @type {any} */ (compareMap.value).sync = eoxMap.value;
-    await updateIndicatorLayers(compareMap.value, {
-      readers: eodashCompareCollections,
-      stac: store.selectedCompareStac,
-      timeOrItem: store.selectedCompareItem ?? datetime.value,
-      event: "compareLayers:updated",
-    });
-  }
 
   if (!store.selectedStac) {
     assignGroupLayers(eoxMap.value, BASE_LAYERS_GROUP, props.baseLayers);
@@ -420,6 +421,11 @@ onMounted(async () => {
     timeOrItem: store.selectedItem ?? datetime.value,
     event: "layers:updated",
   });
+
+  // Re-sync compare map after main map has configured its projection and view
+  if (props.enableCompare && compareMap.value) {
+    /** @type {any} */ (compareMap.value).sync = "#main";
+  }
 });
 
 // sync map loading with the global loading state
@@ -446,18 +452,19 @@ const compareTooltipStyles = computed(() => ({
 const tooltipPropertyTransform = (map) => {
   const tooltipProps =
     map === "main" ? tooltipProperties : compareTooltipProperties;
-  const layerControlFormVal =
-    map == "main" ? layerControlFormValue : layerControlFormValueCompare;
+  const layerControlFormVal = layerPanelState[map].values;
   /**
    * @param {{key:string; value:string}} param
    * @returns {{key:string; value?:string} | undefined}
    */
   return (param) => {
+    const mergedFormVal = Object.assign(
+      {},
+      ...Object.values(layerControlFormVal.value),
+    );
     /** @type {typeof tooltipProps.value} */
     const updatedProperties = JSON.parse(
-      mustache.render(JSON.stringify(tooltipProps.value), {
-        ...(layerControlFormVal.value ?? {}),
-      }),
+      mustache.render(JSON.stringify(tooltipProps.value), mergedFormVal),
     );
 
     const tooltipProp = updatedProperties?.find(

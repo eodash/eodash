@@ -16,31 +16,47 @@
       </EodashChart>
     </div>
     <div
-      v-if="showExecBtn || (processResults.length && isProcessed && !isAsync)"
+      v-if="
+        showExecBtn ||
+        (processResults.length && isProcessed && !isAsync) ||
+        hasCustomProcessState
+      "
       class="eodash-process-actions"
     >
-      <v-btn
-        v-if="showExecBtn"
-        :loading="loading"
-        style="margin-right: 8px"
-        :append-icon="[mdiCogPlayOutline]"
-        density="comfortable"
-        size="small"
-        @click="startProcess"
-      >
-        Execute
-      </v-btn>
-      <v-btn
-        v-if="processResults.length && isProcessed && !isAsync"
-        color="primary"
-        style="margin-right: 8px"
-        :append-icon="[mdiDownloadCircleOutline]"
-        size="small"
-        density="comfortable"
-        @click="downloadResults"
-      >
-        Download
-      </v-btn>
+      <div>
+        <v-btn
+          v-if="hasCustomProcessState"
+          v-tooltip="'Reset process form to default'"
+          aria-label="Reset process form to default"
+          :icon="[mdiRestore]"
+          density="comfortable"
+          size="small"
+          variant="text"
+          @click="resetProcessCustomization"
+        />
+      </div>
+      <div class="eodash-process-run-actions">
+        <v-btn
+          v-if="showExecBtn"
+          :loading="loading"
+          :append-icon="[mdiCogPlayOutline]"
+          density="comfortable"
+          size="small"
+          @click="startProcess"
+        >
+          Execute
+        </v-btn>
+        <v-btn
+          v-if="processResults.length && isProcessed && !isAsync"
+          color="primary"
+          :append-icon="[mdiDownloadCircleOutline]"
+          size="small"
+          density="comfortable"
+          @click="downloadResults"
+        >
+          Download
+        </v-btn>
+      </div>
     </div>
   </div>
 </template>
@@ -51,7 +67,7 @@ import "@eox/jsonform";
 import { useSTAcStore } from "@/store/stac";
 import { useEodashActivity } from "@/composables/useActivity";
 import { storeToRefs } from "pinia";
-import { computed, ref, useTemplateRef, watch } from "vue";
+import { computed, onUnmounted, ref, useTemplateRef, watch } from "vue";
 import ProcessList from "./ProcessList.vue";
 import EodashChart from "../EodashChart.vue";
 import { handleProcesses } from "./methods/handling";
@@ -59,9 +75,9 @@ import { useInitProcess, useAutoExec } from "./methods/composables";
 import { updateJobsStatus } from "./methods/async";
 import {
   compareIndicator,
+  comparePoi,
   indicator,
   poi,
-  comparePoi,
   mapCompareEl,
   mapEl,
   chartSpec,
@@ -70,7 +86,17 @@ import {
 } from "@/store/states";
 import { download, getDrawToolsProperties } from "./methods/utils";
 import { compareJobs, jobs } from "./states";
-import { mdiCogPlayOutline, mdiDownloadCircleOutline } from "@mdi/js";
+import { processFormState } from "@/utils/states";
+import {
+  diffFormValues,
+  extractSchemaDefaults,
+  sanitizeFormValue,
+} from "@/utils/process-state-helpers";
+import {
+  mdiCogPlayOutline,
+  mdiDownloadCircleOutline,
+  mdiRestore,
+} from "@mdi/js";
 
 const { enableCompare, vegaEmbedOptions } = defineProps({
   enableCompare: {
@@ -87,6 +113,11 @@ const { enableCompare, vegaEmbedOptions } = defineProps({
 });
 
 const emitActivity = useEodashActivity();
+
+const { restored, active, baseline } = enableCompare
+  ? processFormState.compare
+  : processFormState.main;
+
 const isProcessed = ref(false);
 
 /** @type {import("vue").Ref<Record<string,any>|null>} */
@@ -97,19 +128,39 @@ const jsonformEl =
     useTemplateRef("jsonformEl")
   );
 
-/** @type {Event | null} */
-let lastUserChangeEvent = null;
-const onFormChange = (/** @type {Event & { isUser?: boolean }} */ e) => {
-  if (autoExec.value && e.isUser === true) lastUserChangeEvent = e;
-};
-watch(jsonformEl, (el, prevEl) => {
-  if (prevEl) prevEl.removeEventListener("change", onFormChange);
-  lastUserChangeEvent = null;
-  if (el) el.addEventListener("change", onFormChange);
-});
+/** @type {(() => void) | null} */
+let activeFormListenerCleanup = null;
 
 // Inject custom styles into the eox-jsonform shadow DOM to make eox-drawtools inline
 watch(jsonformEl, (el) => {
+  if (activeFormListenerCleanup) {
+    activeFormListenerCleanup();
+    activeFormListenerCleanup = null;
+  }
+  if (el) {
+    if (!baseline.value && jsonformSchema.value) {
+      baseline.value = extractSchemaDefaults(jsonformSchema.value);
+    }
+
+    const onFormChange = () => {
+      const sanitized = sanitizeFormValue(el.value || {});
+      if (sanitized && typeof sanitized === "object") {
+        // Fill in any non-spatial baseline defaults not present in the schema.
+        if (
+          (!baseline.value || Object.keys(baseline.value).length === 0) &&
+          (!restored.value || Object.keys(restored.value).length === 0)
+        ) {
+          baseline.value = { ...sanitized };
+        }
+        active.value = { ...sanitized };
+      }
+    };
+
+    el.addEventListener("change", onFormChange);
+    activeFormListenerCleanup = () => {
+      el.removeEventListener("change", onFormChange);
+    };
+  }
   if (el && el.shadowRoot) {
     const styleId = "eodash-drawtools-inline-style";
     if (!el.shadowRoot.getElementById(styleId)) {
@@ -213,16 +264,19 @@ const { selectedStac, selectedCompareStac } = storeToRefs(useSTAcStore());
 const currentSelectedStac = enableCompare ? selectedCompareStac : selectedStac;
 const mapElement = enableCompare ? mapCompareEl : mapEl;
 const currentIndicator = enableCompare ? compareIndicator : indicator;
+const currentPoi = enableCompare ? comparePoi : poi;
 const currentJobs = enableCompare ? compareJobs : jobs;
 
-const jsonformKey = computed(
-  () =>
-    currentIndicator.value +
-    mapElement.value?.id +
-    JSON.stringify(jsonformSchema.value),
+const jsonformKey = computed(() =>
+  JSON.stringify([
+    currentIndicator.value,
+    currentPoi.value,
+    mapElement.value?.id,
+    jsonformSchema.value,
+  ]),
 );
 
-useInitProcess({
+const resetForm = useInitProcess({
   selectedStac: currentSelectedStac,
   mapElement,
   jsonformSchema,
@@ -231,6 +285,7 @@ useInitProcess({
   processResults,
   loading,
   isPolling,
+  enableCompare,
 });
 
 /** @param {Event} [event] */
@@ -262,18 +317,19 @@ const downloadResults = (event) => {
   });
 };
 
-/** @param {(Event & { isUser?: boolean }) | undefined} [event] */
-const startProcess = async (event) => {
-  const triggerEvent = event?.type === "click" ? event : lastUserChangeEvent;
-  lastUserChangeEvent = null;
-
+/** @param {Event} [triggerEvent] */
+const startProcess = async (triggerEvent) => {
   const drawToolsProperties = getDrawToolsProperties(jsonformSchema.value);
 
   const anyDrawtoolPropertyEmpty = drawToolsProperties.some(
     (drawToolsProperty) => {
-      //@ts-expect-error jsonfrom.value is not typed
+      //@ts-expect-error jsonform.value is not typed
       const val = jsonformEl.value?.value?.[drawToolsProperty];
-      return !val || (Array.isArray(val) && !val.length);
+      return (
+        !val ||
+        (Array.isArray(val) && !val.length) ||
+        (typeof val === "string" && val.trim() === "")
+      );
     },
   );
 
@@ -281,12 +337,13 @@ const startProcess = async (event) => {
     isProcessed.value = false;
     const usedChartSpec = enableCompare ? compareChartSpec : chartSpec;
     usedChartSpec.value = null;
-    return;
+    return false;
   }
-  const errors = jsonformEl.value?.editor.validate();
-  if (errors?.length) {
+  const errors = jsonformEl.value?.editor?.validate();
+  if (!errors) return false;
+  if (errors.length) {
     console.warn("[eodash] Form validation failed", errors);
-    return;
+    return false;
   }
 
   if (triggerEvent) {
@@ -322,12 +379,12 @@ const startProcess = async (event) => {
   isProcessed.value = true;
   if (isAsync.value) updateJobsStatus(currentJobs, currentIndicator.value);
 
-  const currentPoi = enableCompare ? comparePoi.value : poi.value;
-  if (triggerEvent && currentPoi && currentPoi !== previousPoi) {
+  const nextPoi = currentPoi.value;
+  if (triggerEvent && nextPoi && nextPoi !== previousPoi) {
     emitActivity(
       "poi-change",
       {
-        poi: currentPoi,
+        poi: nextPoi,
         previousPoi: previousPoi || null,
         indicator: currentIndicator.value,
         mapId: mapElement.value?.id,
@@ -336,8 +393,39 @@ const startProcess = async (event) => {
       enableCompare ? "compare" : "primary",
     );
   }
+  return true;
 };
-useAutoExec(autoExec, jsonformEl, jsonformSchema, startProcess);
+
+const hasCustomProcessState = computed(
+  () =>
+    (restored.value && Object.keys(restored.value).length > 0) ||
+    Object.keys(diffFormValues(active.value, baseline.value)).length > 0,
+);
+
+// Rebuilding a reset form must not auto-run it. Resume on the next user edit.
+const resettingForm = ref(false);
+watch([currentIndicator, currentPoi], () => {
+  resettingForm.value = false;
+});
+
+const resetProcessCustomization = () => {
+  resettingForm.value = true;
+  return resetForm();
+};
+
+useAutoExec(autoExec, jsonformEl, jsonformSchema, startProcess, {
+  restored,
+  resettingForm,
+  mapElement,
+  selectedStac: currentSelectedStac,
+});
+
+onUnmounted(() => {
+  if (activeFormListenerCleanup) {
+    activeFormListenerCleanup();
+    activeFormListenerCleanup = null;
+  }
+});
 </script>
 <style>
 eox-jsonform {
@@ -380,10 +468,19 @@ eox-jsonform {
 }
 
 .eodash-process-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   text-align: right;
   padding: 4px 12px;
   flex-shrink: 0;
   border-top: 1px solid rgba(0, 0, 0, 0.1);
   background: inherit;
+}
+
+.eodash-process-run-actions {
+  display: flex;
+  gap: 8px;
+  margin-right: 8px;
 }
 </style>

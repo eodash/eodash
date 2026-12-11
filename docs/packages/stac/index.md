@@ -92,6 +92,18 @@ Layers built from a style with a `jsonform`, a `legend`, or an `eodash:rasterfor
 
 When a user edits the form, report the new value back using `persistLayerConfig` (typically from eox-layercontrol's `layerConfig:change` event handler). The reader retains these values so user configurations persist across datetime changes.
 
+Call `reader.clearLayerConfig()` to discard the saved style and tile URL form values for that reader. This does not modify existing map layers. Rebuild and reassign the layers to apply the defaults to the map and its forms.
+
+To restore saved values on a single layer definition before assigning it to the map, use `restoreLayerConfigValue(layer, values)` from `@eodash/stac/helpers`. It updates the form defaults and the layer source or style without changing the collection reader's saved values. For GeoZarr layers, this includes applying the saved band selection to the source before the layer is added to the map. Forms with `persist_state: false` are left untouched.
+
+### Collection Lookup by Layer
+
+These functions are available from `@eodash/stac/helpers`. `EoxLayer` refers to an eox-map layer definition, not an OpenLayers instance.
+
+- `getLayerCollectionPrefix(layerOrId: EoxLayer | string | undefined): string` returns the part of the ID before the first `;:;`, the whole ID if it has no separator, or `""` if no string ID is available.
+- `findLayersByLayerPrefix(layers: EoxLayer[], referenceLayer: EoxLayer | undefined): EoxLayer[]` finds layers with the same collection prefix, including layers inside nested groups. It returns an empty array if `referenceLayer` is `undefined` and throws if a supplied reference layer lacks a `;:;` separator in its ID.
+- `findReaderByLayerId(readers: Reader[], layerOrId?: EoxLayer | string): Reader | undefined` returns the first reader whose `stac.id` matches the layer's collection prefix, or `undefined` if none matches. The returned reader retains the element type of `readers`.
+
 ### Mosaic Layer
 
 Readers created with a `rasterEndpoint` for a collection with render presets also provide `buildMosaicLayer`. It renders the whole collection as one layer through the raster endpoint's collection mosaic, using the first render extension field preset. It accepts TileJSON queries to narrow it, mainly `datetime` range and/or a cql2 `filter`:

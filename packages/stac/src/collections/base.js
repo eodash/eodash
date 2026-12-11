@@ -81,6 +81,11 @@ export const createCollectionBase = ({
      */
     persistLayerConfig: layerConfigHelpers.persistLayerConfig,
 
+    /**
+     * Clears persisted layer configuration editor state.
+     */
+    clearLayerConfig: layerConfigHelpers.clearLayerConfig,
+
     ...(rasterEndpoint &&
       resolveRenders(stac, defaultContext?.renders) && {
         /**
