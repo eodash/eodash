@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import "@eox/map";
 import registerProjectionDefinition from "@eox/map/src/helpers/register-projection";
 import { switchGlobe } from "^/EodashMap/methods/btns";
-import { availableMapProjection, isGlobe, mapEl } from "@/store/states";
+import { useSTAcStore } from "@/store/stac";
+import {
+  availableMapProjection,
+  isGlobe,
+  mapCompareEl,
+  mapEl,
+} from "@/store/states";
 
 const POLAR = "EPSG:3031";
 registerProjectionDefinition(
@@ -11,31 +17,62 @@ registerProjectionDefinition(
     "+datum=WGS84 +units=m +no_defs",
 );
 
+/** @param {string} id */
+const createMap = (id) => {
+  /** @type {any} */
+  const map = document.createElement("eox-map");
+  map.id = id;
+  document.body.append(map);
+  return map;
+};
+
+/** @param {any} map */
+const projectionOf = (map) => map.map.getView().getProjection().getCode();
+
+// Leaving 3D only: entering builds a globe, which eox-map owns and tests.
 describe("switchGlobe", () => {
   /** @type {any} */
   let map;
+  /** @type {any} */
+  let compare;
 
   beforeEach(() => {
-    map = document.createElement("eox-map");
-    map.id = "main";
-    document.body.append(map);
+    map = createMap("main");
+    compare = createMap("compare");
     mapEl.value = map;
+    mapCompareEl.value = compare;
+    isGlobe.value = true;
+    availableMapProjection.value = POLAR;
   });
 
   afterEach(() => {
     isGlobe.value = false;
     availableMapProjection.value = "";
+    useSTAcStore().selectedCompareStac = null;
     mapEl.value = null;
+    mapCompareEl.value = null;
     map.remove();
+    compare.remove();
   });
 
   test("leaving 3D restores the selected collection's projection", () => {
-    isGlobe.value = true;
-    availableMapProjection.value = POLAR;
+    switchGlobe();
+
+    expect(projectionOf(map)).toBe(POLAR);
+    expect(isGlobe.value).toBe(false);
+  });
+
+  test("leaving 3D switches the compare map too while it shows a collection", () => {
+    useSTAcStore().selectedCompareStac = /** @type {any} */ ({ id: "cmp" });
 
     switchGlobe();
 
-    expect(map.map.getView().getProjection().getCode()).toBe(POLAR);
-    expect(isGlobe.value).toBe(false);
+    expect([map, compare].map(projectionOf)).toEqual([POLAR, POLAR]);
+  });
+
+  test("leaving 3D leaves a compare map without a collection alone", () => {
+    switchGlobe();
+
+    expect(projectionOf(compare)).toBe("EPSG:3857");
   });
 });

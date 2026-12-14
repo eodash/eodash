@@ -144,6 +144,8 @@ export const createLayersFromLinks = async (
         params: {
           LAYERS: wmsLink["wms:layers"],
           TILED: true,
+          // OL sends it by default, the globe only sends params set here
+          TRANSPARENT: true,
         },
       },
     };

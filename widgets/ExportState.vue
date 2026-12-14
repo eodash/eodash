@@ -60,9 +60,14 @@
 import { mdiClipboardCheckOutline, mdiContentCopy } from "@mdi/js";
 import PopUp from "./PopUp.vue";
 import { copyToClipBoard } from "@/utils";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { getLayers as getLayerAction } from "@/store/actions";
-import { mapPosition, availableMapProjection, chartSpec } from "@/store/states";
+import {
+  mapPosition,
+  availableMapProjection,
+  chartSpec,
+  isGlobe,
+} from "@/store/states";
 import { layerControlFormValue } from "@/utils/states";
 import { flattenFormValues } from "@eodash/stac/helpers";
 import { updateVectorLayerStyle } from "@eox/layercontrol";
@@ -115,10 +120,14 @@ const copyBtns = [
   },
 ];
 
+const projection = computed(() =>
+  isGlobe.value ? "globe" : availableMapProjection.value,
+);
+
 const getMapStepCode = () => {
   const [x, y, z] = mapPosition.value;
   const preTag = "### <!" + "--{ layers=";
-  const endTag = `zoom="${z}" center=[${[x, y]}] projection="${availableMapProjection.value}" animationOptions={duration:500}}-->
+  const endTag = `zoom="${z}" center=[${[x, y]}] projection="${projection.value}" animationOptions={duration:500}}-->
 #### Tour step title
 Text describing the current step of the tour and why it is interesting what the map shows currently
 `;
@@ -129,7 +138,7 @@ const getMapEntryCode = () => {
   const preTag =
     "## Map Example <!" +
     '--{as="eox-map" style="width: 100%; height: 500px;" layers=';
-  const endTag = `zoom="${z}" center=[${[x, y]}] projection="${availableMapProjection.value}" }-->`;
+  const endTag = `zoom="${z}" center=[${[x, y]}] projection="${projection.value}" }-->`;
   return `${preTag}'${JSON.stringify(removeUnneededProperties(props.getLayers(), layerControlFormValue.value))}' ${endTag}`;
 };
 

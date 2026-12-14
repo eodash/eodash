@@ -9,6 +9,7 @@ import {
   availableMapProjection,
   compareIndicator,
   isGlobe,
+  mapCompareEl,
   mapEl,
 } from "@/store/states";
 import { easeOut } from "ol/easing.js";
@@ -18,14 +19,21 @@ export const switchGlobe = () => {
   if (!mapEl.value) {
     return;
   }
-  if (isGlobe.value) {
-    // exit using the selected collection's projection
-    mapEl.value.projection = availableMapProjection.value || "EPSG:3857";
-    restoreBaseLayers2D(mapEl.value);
-  } else {
-    // before entering, so the globe never builds the dropped layers
-    assignGlobeBaseLayers(mapEl.value);
-    mapEl.value.projection = "globe";
+  // the compare map joins while it shows a collection
+  const maps =
+    mapCompareEl.value && useSTAcStore().selectedCompareStac
+      ? [mapEl.value, mapCompareEl.value]
+      : [mapEl.value];
+  for (const map of maps) {
+    if (isGlobe.value) {
+      // exit using the selected collection's projection
+      map.projection = availableMapProjection.value || "EPSG:3857";
+      restoreBaseLayers2D(map);
+    } else {
+      // before entering, so the globe never builds the dropped layers
+      assignGlobeBaseLayers(map);
+      map.projection = "globe";
+    }
   }
   isGlobe.value = !isGlobe.value;
 };

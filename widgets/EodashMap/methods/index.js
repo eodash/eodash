@@ -46,13 +46,11 @@ export const useHandleMapMoveEnd = (mapElement, mapPosition) => {
     }
   };
 
-  /** @type {import("ol/events").ListenerFunction} */
+  // in 3D too: eox-map syncs the camera into the view, centre and zoom included
+  /** @param {unknown} [evt] the OL move event, passed on to the activity */
   const handleMoveEnd = (evt) => {
-    const map = /** @type {import("ol").Map | undefined} */ (
-      /** @type {any} */ (evt).map
-    );
     const lonlat = mapElement.value?.lonLatCenter;
-    const z = map?.getView().getZoom();
+    const z = mapElement.value?.map.getView().getZoom();
     if (
       lonlat &&
       !Number.isNaN(lonlat[0]) &&
@@ -64,19 +62,8 @@ export const useHandleMapMoveEnd = (mapElement, mapPosition) => {
     }
   };
 
-  const handleGlobeMoveEnd = () => {
-    const camera = mapElement.value?.globe?.planet?.camera;
-    const lonLat = camera?.getLonLat();
-    if (!lonLat) return;
-    const { lon, lat, height } = lonLat;
-    // eox-map's altitude-to-zoom formula, so `mapPosition` holds a zoom in 3D too
-    const zoom =
-      Math.log2(21_050_000 / height) +
-      (mapElement.value?.globeConfig?.useHighLOD ? 1 : 2);
-    if (![lon, lat, zoom].some(Number.isNaN)) {
-      updatePosition(lon, lat, zoom);
-    }
-  };
+  // og passes the camera, not an event
+  const handleCameraMoveEnd = () => handleMoveEnd();
 
   /** @type {{ events: { off: Function } } | null} */
   let subscribedCamera = null;
@@ -86,15 +73,15 @@ export const useHandleMapMoveEnd = (mapElement, mapPosition) => {
     const camera = mapElement.value?.globe?.planet?.camera;
     if (camera) {
       if (subscribedCamera === camera) return;
-      camera.events.on("moveend", handleGlobeMoveEnd);
+      camera.events.on("moveend", handleCameraMoveEnd);
       subscribedCamera = camera;
-      handleGlobeMoveEnd();
+      handleMoveEnd();
       return;
     }
     if (retries > 0) setTimeout(() => subscribeGlobe(retries - 1), 50);
   };
   const unsubscribeGlobe = () => {
-    subscribedCamera?.events.off("moveend", handleGlobeMoveEnd);
+    subscribedCamera?.events.off("moveend", handleCameraMoveEnd);
     subscribedCamera = null;
   };
 
@@ -103,10 +90,9 @@ export const useHandleMapMoveEnd = (mapElement, mapPosition) => {
   );
 
   onMounted(() => {
-    const map = mapElement.value?.map;
-    map?.on("moveend", handleMoveEnd);
+    mapElement.value?.map?.on("moveend", handleMoveEnd);
     // Seed mapPosition from the initial view
-    handleMoveEnd(/** @type {any} */ ({ map }));
+    handleMoveEnd();
   });
 
   onUnmounted(() => {

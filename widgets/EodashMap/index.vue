@@ -13,6 +13,7 @@
         .center="initialCenter"
         .zoom="initialZoom"
         .controls="controls"
+        .globeConfig="globeConfig"
       >
         <eox-map-tooltip
           :style="mainTooltipStyles"
@@ -24,6 +25,7 @@
         slot="second"
         ref="compareMap"
         class="fill-height fill-width overflow-none"
+        .globeConfig="globeConfig"
       >
         <eox-map-tooltip
           :style="compareTooltipStyles"
@@ -87,6 +89,7 @@ import {
   mapCompareEl,
   indicator,
   compareIndicator,
+  isGlobe,
   poi,
   tooltipAdapter,
 } from "@/store/states";
@@ -116,6 +119,7 @@ import {
 import { inAndOut } from "ol/easing.js";
 import mustache from "mustache";
 import EodashMapBtns from "^/EodashMap/EodashMapBtns.vue";
+import { switchGlobe } from "^/EodashMap/methods/btns";
 
 const props = defineProps({
   /**
@@ -174,6 +178,17 @@ const props = defineProps({
   enableScaleLine: {
     type: Boolean,
     default: true,
+  },
+  /** Globe appearance in 3D: terrain, level of detail, atmosphere and stars. */
+  globeConfig: {
+    /** @type {import("vue").PropType<import("@eox/map").GlobeConfig>} */
+    type: Object,
+    default: () => ({
+      terrain: true,
+      useHighLOD: false,
+      atmosphere: false,
+      stars: true,
+    }),
   },
   /** Grid position of the floating button toolbar. `x` accepts responsive `"mobile/tablet/desktop"` column notation. */
   btnsPosition: {
@@ -280,6 +295,10 @@ const btnsProps = computed(() => ({
 if (btnsProps.value.enableGlobe) {
   await import("@eox/map/src/plugins/globe");
 }
+// A template switch mounts a new map in 2D: start in 2D, then re-enter the
+// globe once the layers are set, so the 2D base layers are kept for the exit.
+const reenterGlobe = isGlobe.value && btnsProps.value.enableGlobe;
+isGlobe.value = false;
 // Prepare containers for scale line and cursor coordinates
 const scaleLineRef = useTemplateRef("scale-line");
 const cursorCoordsRef = useTemplateRef("cursor-coords");
@@ -372,13 +391,11 @@ onMounted(async () => {
   }
   // assign map Element state to eox map
   mapEl.value = eoxMap.value;
-  // enable terrain
-  mapEl.value.globeConfig.terrain = true;
   defaultBaseLayers.value = structuredClone(toRaw(props.baseLayers));
   shouldZoomToExtent.value = props.zoomToExtent;
 
+  mapCompareEl.value = props.enableCompare ? compareMap.value : null;
   if (props.enableCompare) {
-    mapCompareEl.value = compareMap.value;
     // a compare collection is only ever chosen after this, so the compare map
     // opens on the configured background
     assignGroupLayers(compareMap.value, BASE_LAYERS_GROUP, props.baseLayers);
@@ -408,17 +425,20 @@ onMounted(async () => {
     });
   }
 
-  if (!store.selectedStac) {
+  if (store.selectedStac) {
+    await updateIndicatorLayers(eoxMap.value, {
+      readers: eodashCollections,
+      stac: store.selectedStac,
+      timeOrItem: store.selectedItem ?? datetime.value,
+      event: "layers:updated",
+    });
+  } else {
     assignGroupLayers(eoxMap.value, BASE_LAYERS_GROUP, props.baseLayers);
-    return;
   }
 
-  await updateIndicatorLayers(eoxMap.value, {
-    readers: eodashCollections,
-    stac: store.selectedStac,
-    timeOrItem: store.selectedItem ?? datetime.value,
-    event: "layers:updated",
-  });
+  if (reenterGlobe) {
+    switchGlobe();
+  }
 });
 
 // sync map loading with the global loading state

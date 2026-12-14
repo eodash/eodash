@@ -76,7 +76,7 @@ export function renderItemsFeatures(
       {
         type: "select",
         options: {
-          id: "stac-items",
+          id: "stac-items-click",
           condition: "click",
           active: true,
           tooltip: false,
@@ -97,7 +97,7 @@ export function renderItemsFeatures(
     return;
   }
   // should be fixed in eox-map upstream
-  for (const id of ["stac-items", "stac-item-hover"]) {
+  for (const id of ["stac-items-click", "stac-item-hover"]) {
     if (currentMap.selectInteractions?.[id]) currentMap.removeSelect(id);
   }
   assignGroupLayers(currentMap, CATALOG_GROUP, [stacItemsLayer]);
@@ -237,7 +237,7 @@ export function useRenderOnFeatureClick(
   );
   /** @param {CustomEvent & { isUser?: boolean }} evt */
   const handler = (evt) => {
-    if (evt.detail.originalEvent.type !== "click") {
+    if (evt.detail.id !== "stac-items-click") {
       return;
     }
     const itemId = evt.detail?.feature?.getId();

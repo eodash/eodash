@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import "@eox/map";
+import "@eox/map/src/plugins/globe";
 import registerProjectionDefinition from "@eox/map/src/helpers/register-projection";
 import {
   assignGlobeBaseLayers,
@@ -22,6 +23,7 @@ registerProjectionDefinition(
 );
 
 const ANTARCTICA = [-180, -90, 180, -60];
+const GLOBE_TIMEOUT = 5000;
 
 /**
  * A map stub standing in for eox-map: `zoomToCollection` only reads the view
@@ -146,8 +148,8 @@ describe("globe base layers", () => {
   /** @type {any} */
   let map;
 
-  const baseIds = () =>
-    map.layers
+  const baseIds = (m = map) =>
+    m.layers
       .find(
         (/** @type {any} */ group) =>
           group.properties?.id === BASE_LAYERS_GROUP,
@@ -202,7 +204,30 @@ describe("globe base layers", () => {
     expect(shows(POLAR_ID)).toBe(false);
   });
 
-  test("an indicator picked in 3D does not bring the polar base layer", async () => {
+  test("each map gets its own base layers back, e.g. main and compare", async () => {
+    const compare = /** @type {any} */ (document.createElement("eox-map"));
+    document.body.append(compare);
+    compare.layers = [
+      {
+        type: "Group",
+        properties: { id: BASE_LAYERS_GROUP },
+        layers: [baseLayers(true)[0]],
+      },
+    ];
+
+    await assignGlobeBaseLayers(map);
+    await assignGlobeBaseLayers(compare);
+    await restoreBaseLayers2D(map);
+    await restoreBaseLayers2D(compare);
+
+    expect([baseIds(), baseIds(compare)]).toEqual([
+      [WORLD_ID, POLAR_ID],
+      [WORLD_ID],
+    ]);
+    compare.remove();
+  });
+
+  test("a map given a collection follows 3D: enters without the polar base layer, leaves with it", async () => {
     isGlobe.value = true;
     const arctic = stacCollection({
       id: "arctic",
@@ -226,10 +251,23 @@ describe("globe base layers", () => {
       ],
     });
 
+    // a hidden map, e.g. compare, misses the 3D switch and follows `isGlobe` here
     await updateIndicatorLayers(map, { readers: [], stac: arctic });
 
     expect(baseIds()).toHaveLength(1);
     expect(baseIds()[0]).toContain(WORLD_ID);
+    await expect
+      .poll(() => map.globeEnabled, { timeout: GLOBE_TIMEOUT })
+      .toBe(true);
+
+    // the teardown waits for an exit flight the unsized test map never finishes
+    const disable = vi.spyOn(window.eoxMapGlobe, "disable");
+    isGlobe.value = false;
+    await updateIndicatorLayers(map, { readers: [], stac: arctic });
+
+    expect(baseIds()).toHaveLength(2);
+    await expect.poll(() => disable).toHaveBeenCalledWith(map);
+    disable.mockRestore();
   });
 });
 

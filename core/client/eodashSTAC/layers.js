@@ -16,7 +16,7 @@ import {
   shouldZoomToExtent,
 } from "@/utils/states";
 import { useSTAcStore } from "@/store/stac";
-import { isGlobe } from "@/store/states";
+import { availableMapProjection, isGlobe } from "@/store/states";
 import {
   registerProjections,
   setMapProjFromCol,
@@ -35,11 +35,11 @@ export const OVERLAY_GROUP = "OverlayGroup";
 const GLOBE_PROJECTIONS = ["EPSG:3857", "EPSG:4326", "CRS:84"];
 
 /**
- * The main map's base layers before the globe dropped the ones that do not
- * cover it, restored when leaving the globe.
- * @type {import("@eox/map").EoxLayer[]}
+ * Each map's base layers before the globe dropped the ones that do not cover
+ * it, restored when leaving the globe.
+ * @type {WeakMap<import("@eox/map").EOxMap, import("@eox/map").EoxLayer[]>}
  */
-let baseLayers2D = [];
+const baseLayers2D = new WeakMap();
 
 /**
  * @typedef {object} LayerGroupDefinition
@@ -81,22 +81,22 @@ export const assignGroupLayers = (map, id, layers, event) =>
  * Drops the base layers that do not cover the globe, keeping them for
  * {@link restoreBaseLayers2D}.
  *
- * @param {import("@eox/map").EOxMap} map - Main map instance
+ * @param {import("@eox/map").EOxMap} map - Main or compare map instance
  */
 export const assignGlobeBaseLayers = (map) =>
   assignGroupLayers(
     map,
     BASE_LAYERS_GROUP,
-    globeBaseLayers(groupLayers(map.layers, BASE_LAYERS_GROUP)),
+    globeBaseLayers(map, groupLayers(map.layers, BASE_LAYERS_GROUP)),
   );
 
 /**
  * Brings back the base layers the globe dropped.
  *
- * @param {import("@eox/map").EOxMap} map - Main map instance
+ * @param {import("@eox/map").EOxMap} map - Main or compare map instance
  */
 export const restoreBaseLayers2D = (map) =>
-  assignGroupLayers(map, BASE_LAYERS_GROUP, baseLayers2D);
+  assignGroupLayers(map, BASE_LAYERS_GROUP, baseLayers2D.get(map) ?? []);
 
 /**
  * Builds and assigns all base, data, and overlay layers for a selected indicator.
@@ -129,15 +129,21 @@ export const updateIndicatorLayers = async (
   // here, not in `buildIndicatorLayers`: the timelapse builds layers in 3D too
   await assignLayers(
     map,
-    isGlobe.value && map?.id === "main"
+    isGlobe.value && map
       ? patchGroupLayers(
           layers,
           BASE_LAYERS_GROUP,
-          globeBaseLayers(groupLayers(layers, BASE_LAYERS_GROUP)),
+          globeBaseLayers(map, groupLayers(layers, BASE_LAYERS_GROUP)),
         )
       : layers,
     event,
   );
+  // a hidden map can miss a 3D switch, e.g. compare
+  if (map && (map.projection === "globe") !== isGlobe.value) {
+    map.projection = isGlobe.value
+      ? "globe"
+      : availableMapProjection.value || "EPSG:3857";
+  }
   zoomToCollection(map, stac);
 
   return items;
@@ -340,12 +346,16 @@ function layerGroup(id, layers) {
  * Keeps `baseLayers` for leaving the globe and returns the ones in a world
  * projection, with one of them visible.
  *
+ * @param {import("@eox/map").EOxMap} map - The map the base layers belong to
  * @param {import("@eox/map").EoxLayer[]} baseLayers
  * @returns {import("@eox/map").EoxLayer[]}
  */
-function globeBaseLayers(baseLayers) {
+function globeBaseLayers(map, baseLayers) {
   // a copy: eox-map keeps writing visibility into the definitions it was given
-  baseLayers2D = normalizeBaseLayers(baseLayers, defaultBaseLayers.value);
+  baseLayers2D.set(
+    map,
+    normalizeBaseLayers(baseLayers, defaultBaseLayers.value),
+  );
   return normalizeBaseLayers(
     baseLayers.filter((layer) =>
       GLOBE_PROJECTIONS.includes(

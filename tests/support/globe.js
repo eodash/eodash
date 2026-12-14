@@ -8,15 +8,15 @@ import { TIMEOUT } from "./template";
 const EXIT_FLIGHT_MS = 1500;
 
 /**
- * The map button that toggles the globe. Found by its tooltip text, which is
- * hidden until hover and so absent from the accessible name.
- * @param {Element} root
- * @param {string} label "switch to 3D" or "switch to 2D"
+ * A map button, found by its tooltip text: icon buttons have no accessible name.
+ * @param {string} label e.g. "switch to 3D" or "Compare mode"
+ * @param {ParentNode} [root]
+ * @returns {HTMLElement | undefined}
  */
-export const globeButton = (root, label) =>
-  [...root.querySelectorAll("button")].find((button) =>
-    button.textContent?.includes(label),
-  );
+export const mapButton = (label, root = document) =>
+  /** @type {HTMLElement[]} */ ([
+    ...root.querySelectorAll(".map-buttons button"),
+  ]).find((button) => button.textContent?.includes(label));
 
 /**
  * Wait until `check` returns a truthy value and return it. Unlike `expect.poll`,
@@ -75,7 +75,7 @@ export const leftGlobe = (mapEl) =>
 export async function enterGlobe(root, mapEl) {
   // the button mounts once an indicator is selected
   const button = await until(
-    () => globeButton(root, "switch to 3D"),
+    () => mapButton("switch to 3D", root),
     "3D button",
   );
   await userEvent.click(button);
@@ -89,7 +89,7 @@ export async function enterGlobe(root, mapEl) {
  * @param {any} mapEl
  */
 export async function leaveGlobe(root, mapEl) {
-  const button = globeButton(root, "switch to 2D");
+  const button = mapButton("switch to 2D", root);
   if (!button) throw new Error("no 2D button");
   await userEvent.click(button);
   await until(
