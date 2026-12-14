@@ -526,4 +526,155 @@ describe("EodashChart panel sizing stability (Issue #538)", () => {
       eoxChart.shadowRoot.querySelector(".vega-actions .vega-fullscreen"),
     ).toBeNull();
   });
+
+  test("preserves natural canvas width and local horizontal scroll on wide multi-view vconcat/hconcat specs without squishing", async () => {
+    areChartsSeparateLayout.value = false;
+    chartData.value = {};
+    chartSpec.value = /** @type {import("vega-embed").VisualizationSpec} */ ({
+      $schema: "https://vega.github.io/schema/vega-lite/v5.json",
+      background: "white",
+      padding: 5,
+      autosize: "pad",
+      data: {
+        values: [
+          {
+            total_price: "4073622.346039497",
+            total_solar_pot: 2345.8593813423295,
+            Brownfield_Total: 0.44,
+            build_area: 839.09,
+            sealed_area: 3574.886635601965,
+            area: 21854.197135405026,
+            solar_pot_djf: 0.01595563492282951,
+            solar_pot_jja: 0.03573741520720347,
+            solar_pot_mam: 0.03541182381981656,
+            solar_pot_son: 0.020236492415968848,
+          },
+        ],
+      },
+      vconcat: [
+        {
+          title: "Property Snapshot",
+          spacing: 10,
+          hconcat: [
+            {
+              width: 130,
+              mark: "text",
+              encoding: {
+                text: {
+                  field: "total_price",
+                  type: "quantitative",
+                  format: ".3s",
+                },
+              },
+              title: ["Estimated", "Plot Price (EUR)"],
+            },
+            {
+              width: 130,
+              mark: "text",
+              encoding: {
+                text: {
+                  field: "Brownfield_Total",
+                  type: "quantitative",
+                  format: ".0%",
+                },
+              },
+              title: ["Brownfield", "Probability"],
+            },
+            {
+              width: 130,
+              mark: "text",
+              encoding: {
+                text: {
+                  field: "total_solar_pot",
+                  type: "quantitative",
+                  format: ".0f",
+                },
+              },
+              title: ["Estimated Solar", "Yield (MWh/year)"],
+            },
+          ],
+        },
+        {
+          spacing: 20,
+          resolve: { scale: { color: "independent" } },
+          hconcat: [
+            {
+              title: "Area Usage (m2)",
+              width: 180,
+              height: 70,
+              transform: [
+                {
+                  fold: ["area", "sealed_area", "build_area"],
+                  as: ["Type", "m2"],
+                },
+              ],
+              mark: { type: "bar", cornerRadiusEnd: 3 },
+              encoding: {
+                x: { field: "Type", type: "nominal" },
+                y: { field: "m2", type: "quantitative", axis: null },
+              },
+            },
+            {
+              title: "Solar Yield (kWh/m2)",
+              width: 230,
+              height: 70,
+              transform: [
+                {
+                  fold: [
+                    "solar_pot_djf",
+                    "solar_pot_mam",
+                    "solar_pot_jja",
+                    "solar_pot_son",
+                  ],
+                  as: ["Season", "MWh"],
+                },
+              ],
+              mark: { type: "bar", cornerRadiusEnd: 3 },
+              encoding: {
+                x: { field: "Season", type: "nominal" },
+                y: { field: "MWh", type: "quantitative", axis: null },
+              },
+            },
+          ],
+        },
+      ],
+      config: {
+        view: { stroke: "transparent" },
+        title: { fontSize: 11, anchor: "middle", dy: -5 },
+        axis: { domain: false, ticks: false, labelFontSize: 10 },
+      },
+    });
+
+    await mountComponent(ChartPanelHarness, {
+      props: {
+        mode: "process",
+        viewportWidth: "1280px",
+        viewportHeight: "860px",
+      },
+    });
+
+    await expect.poll(() => getVegaCanvas()?.width ?? 0).toBeGreaterThan(400);
+    await waitFrames(8);
+
+    const chartFrame = /** @type {HTMLElement} */ (
+      document.querySelector(".chart-frame")
+    );
+    const processContent = /** @type {HTMLElement} */ (
+      document.querySelector(".eodash-process-content")
+    );
+    const canvas = /** @type {HTMLCanvasElement} */ (getVegaCanvas());
+
+    const naturalWidth = parseFloat(canvas.style.width);
+    expect(naturalWidth).toBeGreaterThan(chartFrame.clientWidth);
+    // Canvas rendered box width must match Vega's natural style width (1:1, zero horizontal squishing)
+    expect(Math.round(canvas.getBoundingClientRect().width)).toBe(
+      Math.round(naturalWidth),
+    );
+    // Horizontal scrolling happens locally inside .chart-frame while .eodash-process-content stays locked
+    expect(getComputedStyle(chartFrame).overflowX).toBe("auto");
+    expect(chartFrame.scrollWidth).toBeGreaterThan(chartFrame.clientWidth);
+    expect(processContent.scrollWidth).toBeLessThanOrEqual(
+      processContent.clientWidth,
+    );
+  });
 });

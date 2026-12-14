@@ -5,6 +5,7 @@
     :class="{
       'fit-x-layout': isFitX,
       'intrinsic-height-layout': isIntrinsicHeight,
+      'intrinsic-width-layout': isIntrinsicWidth,
       maximized: areChartsSeparateLayout,
       'fit-x-maximized': isFitX && areChartsSeparateLayout,
     }"
@@ -25,6 +26,7 @@
       :class="{
         'fit-x-layout': isFitX,
         'intrinsic-height-layout': isIntrinsicHeight,
+        'intrinsic-width-layout': isIntrinsicWidth,
       }"
       :style="{ paddingBottom: hasBindings ? '25px' : '0px' }"
     >
@@ -38,6 +40,7 @@
         :class="{
           'fit-x-layout': isFitX,
           'intrinsic-height-layout': isIntrinsicHeight,
+          'intrinsic-width-layout': isIntrinsicWidth,
         }"
         .opt="effectiveVegaEmbedOptions"
         @click:item="onDateChartClick"
@@ -85,19 +88,28 @@ const EODASH_CHART_SHADOW_STYLE = `
   }
   :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) {
     display: block !important;
-    width: 100% !important;
     height: 100% !important;
-    overflow: hidden !important;
+    overflow-y: hidden !important;
   }
   :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) #vis,
   :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .chart-container,
   :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed,
   :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed .chart-wrapper {
-    width: 100% !important;
     height: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
-    overflow: hidden !important;
+    overflow-y: hidden !important;
+  }
+  :host(:not(.intrinsic-width-layout):not(.fit-x-layout)) {
+    width: 100% !important;
+    overflow-x: hidden !important;
+  }
+  :host(:not(.intrinsic-width-layout):not(.fit-x-layout)) #vis,
+  :host(:not(.intrinsic-width-layout):not(.fit-x-layout)) .chart-container,
+  :host(:not(.intrinsic-width-layout):not(.fit-x-layout)) .vega-embed,
+  :host(:not(.intrinsic-width-layout):not(.fit-x-layout)) .vega-embed .chart-wrapper {
+    width: 100% !important;
+    overflow-x: hidden !important;
   }
   :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed > canvas,
   :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed > svg,
@@ -105,12 +117,17 @@ const EODASH_CHART_SHADOW_STYLE = `
   :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed > .chart-wrapper > svg {
     max-height: 100% !important;
   }
+  :host(:not(.intrinsic-width-layout)) .vega-embed > canvas,
+  :host(:not(.intrinsic-width-layout)) .vega-embed > svg,
+  :host(:not(.intrinsic-width-layout)) .vega-embed > .chart-wrapper > canvas,
+  :host(:not(.intrinsic-width-layout)) .vega-embed > .chart-wrapper > svg {
+    max-width: 100% !important;
+  }
   .vega-embed > canvas,
   .vega-embed > svg,
   .vega-embed > .chart-wrapper > canvas,
   .vega-embed > .chart-wrapper > svg {
     display: block !important;
-    max-width: 100% !important;
   }
   .vega-embed .vega-actions {
     right: 0 !important;
@@ -242,6 +259,19 @@ const isFitX = computed(() => {
   return fitX && isImageChart.value;
 });
 
+const isMultiView = computed(() => {
+  const spec = usedChartSpec.value;
+  if (!spec || typeof spec !== "object") return false;
+  const record = /** @type {Record<string, unknown>} */ (spec);
+  return (
+    "vconcat" in record ||
+    "hconcat" in record ||
+    "concat" in record ||
+    "facet" in record ||
+    "repeat" in record
+  );
+});
+
 /**
  * Multi-view compositions (vconcat/hconcat/concat/facet/repeat) and explicit numeric or step
  * heights cannot use `height: "container"` without Vega-Lite dropping `.fit-y`.
@@ -258,13 +288,26 @@ const isIntrinsicHeight = computed(() => {
   ) {
     return true;
   }
-  return (
-    "vconcat" in record ||
-    "hconcat" in record ||
-    "concat" in record ||
-    "facet" in record ||
-    "repeat" in record
-  );
+  return isMultiView.value;
+});
+
+/**
+ * Specs with explicit non-container width or multi-view compositions without `width: "container"`
+ * render at their natural pixel width and scroll horizontally instead of compressing `<canvas>`.
+ */
+const isIntrinsicWidth = computed(() => {
+  if (isFitX.value) return false;
+  const spec = usedChartSpec.value;
+  if (!spec || typeof spec !== "object") return false;
+  const record = /** @type {Record<string, unknown>} */ (spec);
+  if (
+    typeof record.width === "number" ||
+    record.width === "step" ||
+    (typeof record.width === "object" && record.width !== null)
+  ) {
+    return true;
+  }
+  return isMultiView.value && record.width !== "container";
 });
 
 const hasBindings = computed(() => {
@@ -515,10 +558,17 @@ watch(
         JSON.parse(JSON.stringify(newSpec))
       );
 
-    // Force the chart to be fully responsive to its CSS container width
-    adjustedSpec.width = "container";
-
     const specRecord = /** @type {Record<string, unknown>} */ (newSpec);
+    if (
+      typeof specRecord.width === "number" ||
+      specRecord.width === "step" ||
+      (typeof specRecord.width === "object" && specRecord.width !== null)
+    ) {
+      adjustedSpec.width = specRecord.width;
+    } else if (!isIntrinsicWidth.value) {
+      adjustedSpec.width = "container";
+    }
+
     if (isFitX.value) {
       adjustedSpec.height = dynamicFitHeight.value;
     } else if (
@@ -595,15 +645,10 @@ const chartStyles = computed(() => {
       width: "100%",
     };
   }
-  if (isIntrinsicHeight.value) {
-    return {
-      height: "auto",
-      width: "100%",
-    };
-  }
   return {
-    height: "100%",
-    width: "100%",
+    height: isIntrinsicHeight.value ? "auto" : "100%",
+    width: isIntrinsicWidth.value ? "max-content" : "100%",
+    ...(isIntrinsicWidth.value ? { minWidth: "100%" } : {}),
   };
 });
 
@@ -678,12 +723,23 @@ function toggleLayout() {
   contain: size layout;
   box-sizing: border-box;
 }
-.chart-frame.fit-x-layout,
-.chart-frame.intrinsic-height-layout {
+.chart-frame.fit-x-layout {
   height: auto !important;
   flex: none;
   min-height: 180px;
   overflow: visible;
+  contain: none;
+}
+.chart-frame.intrinsic-height-layout {
+  height: auto !important;
+  flex: none;
+  min-height: 0;
+  overflow-y: hidden;
+  contain: none;
+}
+.chart-frame.intrinsic-width-layout {
+  overflow-x: auto;
+  scrollbar-width: thin;
   contain: none;
 }
 .eodash-chart-wrapper.fit-x-maximized .chart-frame {
@@ -708,6 +764,11 @@ eox-chart.fit-x-layout {
 eox-chart.intrinsic-height-layout {
   flex: none;
   height: auto !important;
+  overflow: visible;
+}
+eox-chart.intrinsic-width-layout {
+  width: max-content !important;
+  min-width: 100%;
   overflow: visible;
 }
 
