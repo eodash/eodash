@@ -201,7 +201,12 @@ export async function dragRangeMinToMax(id) {
  * @param {string} title
  */
 export async function chooseIndicator(title) {
-  await userEvent.click(page.getByRole("button", { name: "Select indicator" }));
+  // a fresh boot opens the popup by itself
+  if (!document.querySelector("eox-itemfilter")) {
+    await userEvent.click(
+      page.getByRole("button", { name: "Select indicator" }),
+    );
+  }
   // inside the popup: the panels, layer control and stac info repeat the title
   const popup = await until(
     () => document.querySelector("eox-itemfilter"),
