@@ -362,19 +362,23 @@ eox-jsonform {
 
 .eodash-process-content {
   flex-grow: 1;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
 }
 
-.eodash-process-content > .eodash-chart-wrapper:not(.fit-x-layout) {
+.eodash-process-content
+  > .eodash-chart-wrapper:not(.fit-x-layout):not(.intrinsic-height-layout) {
   height: auto;
   flex: 1 1 0;
   min-height: 180px;
 }
 
-.eodash-process-content > .eodash-chart-wrapper.fit-x-layout {
+.eodash-process-content > .eodash-chart-wrapper.fit-x-layout,
+.eodash-process-content > .eodash-chart-wrapper.intrinsic-height-layout {
   height: auto !important;
   flex: none;
 }

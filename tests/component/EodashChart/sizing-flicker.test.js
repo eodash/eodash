@@ -1,0 +1,495 @@
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { defineComponent, h } from "vue";
+import "@eox/layout";
+import EodashChart from "^/EodashChart.vue";
+import {
+  areChartsSeparateLayout,
+  chartData,
+  chartSpec,
+  compareChartData,
+  compareChartSpec,
+} from "@/store/states";
+import { mountComponent } from "../../support/mount";
+import sithickChartDef from "../../support/assets/sithick_chartdef.json";
+import sithickResult from "../../support/assets/sithick_result.json";
+
+/**
+ * Build the sithick Vega-Lite spec with inline API response data matching
+ * `processCharts()` output for single-JSON process responses.
+ * @returns {import("vega-embed").VisualizationSpec}
+ */
+function buildSithickSpec() {
+  const clone = JSON.parse(JSON.stringify(sithickChartDef));
+  clone.data.values = [sithickResult];
+  return clone;
+}
+
+/**
+ * Wait for `count` animation frames so ResizeObserver and Vega async runs settle.
+ * @param {number} count
+ * @returns {Promise<void>}
+ */
+function waitFrames(count) {
+  return new Promise((resolve) => {
+    /** @param {number} remaining */
+    const step = (remaining) => {
+      if (remaining <= 0) {
+        resolve();
+        return;
+      }
+      requestAnimationFrame(() => step(remaining - 1));
+    };
+    step(count);
+  });
+}
+
+/** @returns {(HTMLElement & { shadowRoot: ShadowRoot | null }) | null} */
+const getEoxChart = () =>
+  /** @type {(HTMLElement & { shadowRoot: ShadowRoot | null }) | null} */ (
+    document.querySelector("eox-chart")
+  );
+
+/** @returns {HTMLCanvasElement | null} */
+const getVegaCanvas = () =>
+  getEoxChart()?.shadowRoot?.querySelector("canvas") ?? null;
+
+/**
+ * Host layout replicating DashboardLayout.vue + EodashProcess / fullscreen `.bg-surface`
+ * containers around a real `<EodashChart />` and `<eox-chart />`.
+ */
+const ChartPanelHarness = defineComponent({
+  name: "ChartPanelHarness",
+  props: {
+    mode: {
+      /** @type {import("vue").PropType<"fullscreen" | "process">} */
+      type: String,
+      required: true,
+    },
+    viewportWidth: {
+      type: String,
+      default: "1200px",
+    },
+    viewportHeight: {
+      type: String,
+      default: "702px",
+    },
+  },
+  setup(props) {
+    return () =>
+      h(
+        "div",
+        {
+          id: "sizing-harness-vp",
+          style: {
+            width: props.viewportWidth,
+            height: props.viewportHeight,
+            overflow: "hidden",
+          },
+        },
+        [
+          h(
+            "style",
+            `
+            .harness-layout .panel { position: relative; overflow: auto; }
+            .harness-layout .bg-surface { max-height: 100%; overflow: auto; scrollbar-width: thin; }
+            .harness-layout .bg-surface:has(.eodash-process-container) { height: calc(100% - 30px); overflow: hidden; }
+            .harness-layout .eodash-process-container { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+            .harness-layout .eodash-process-content > .eodash-chart-wrapper:not(.fit-x-layout):not(.intrinsic-height-layout) { height: auto; flex: 1 1 0; min-height: 180px; }
+            .harness-layout .eodash-process-content > .eodash-chart-wrapper.fit-x-layout,
+            .harness-layout .eodash-process-content > .eodash-chart-wrapper.intrinsic-height-layout { height: auto !important; flex: none; }
+            `,
+          ),
+          h(
+            "eox-layout",
+            {
+              class: "harness-layout",
+              gap: "16",
+              style: {
+                padding: "16px",
+                overflow: "hidden",
+                height: "100%",
+                width: "100%",
+              },
+            },
+            [
+              props.mode === "fullscreen"
+                ? h(
+                    "eox-layout-item",
+                    {
+                      id: "harness-fs-panel",
+                      class: "panel",
+                      x: "0",
+                      y: "0",
+                      w: "12",
+                      h: "8",
+                    },
+                    [
+                      h(
+                        "div",
+                        {
+                          class: "bg-surface",
+                        },
+                        [h(EodashChart)],
+                      ),
+                    ],
+                  )
+                : h(
+                    "eox-layout-item",
+                    {
+                      id: "harness-proc-panel",
+                      class: "panel",
+                      x: "9",
+                      y: "6",
+                      w: "3",
+                      h: "6",
+                    },
+                    [
+                      h(
+                        "div",
+                        {
+                          class: "bg-surface",
+                        },
+                        [
+                          h(
+                            "div",
+                            {
+                              class: "eodash-process-container",
+                            },
+                            [
+                              h(
+                                "div",
+                                {
+                                  class: "eodash-process-content",
+                                  style: {
+                                    flexGrow: "1",
+                                    minHeight: "0",
+                                    overflowY: "auto",
+                                    overflowX: "hidden",
+                                    scrollbarGutter: "stable",
+                                    display: "flex",
+                                    flexDirection: "column",
+                                  },
+                                },
+                                [
+                                  h(
+                                    "div",
+                                    {
+                                      style: {
+                                        height: "72px",
+                                        flexShrink: "0",
+                                      },
+                                    },
+                                    "Form Controls",
+                                  ),
+                                  h(EodashChart),
+                                ],
+                              ),
+                              h(
+                                "div",
+                                {
+                                  class: "eodash-process-actions",
+                                  style: { height: "36px", flexShrink: "0" },
+                                },
+                                "Actions",
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+            ],
+          ),
+        ],
+      );
+  },
+});
+
+describe("EodashChart panel sizing stability (Issue #538)", () => {
+  /** @type {number} */
+  let windowResizeEvents = 0;
+  const countResize = () => {
+    windowResizeEvents += 1;
+  };
+
+  beforeEach(() => {
+    chartData.value = null;
+    compareChartData.value = null;
+    chartSpec.value = null;
+    compareChartSpec.value = null;
+    areChartsSeparateLayout.value = false;
+    windowResizeEvents = 0;
+    window.addEventListener("resize", countResize);
+  });
+
+  afterEach(() => {
+    window.removeEventListener("resize", countResize);
+  });
+
+  test("renders sithick chart in fullscreen panel without overflow or resize oscillation across fractional sizes", async () => {
+    areChartsSeparateLayout.value = true;
+    chartData.value = {};
+    chartSpec.value = buildSithickSpec();
+
+    await mountComponent(ChartPanelHarness, {
+      props: {
+        mode: "fullscreen",
+        viewportWidth: "1200.6px",
+        viewportHeight: "701.4px",
+      },
+    });
+
+    await expect.poll(() => getVegaCanvas()?.height ?? 0).toBeGreaterThan(0);
+
+    const bgSurface = /** @type {HTMLElement} */ (
+      document.querySelector("#harness-fs-panel .bg-surface")
+    );
+    const chartFrame = /** @type {HTMLElement} */ (
+      document.querySelector(".chart-frame")
+    );
+    const vp = /** @type {HTMLElement} */ (
+      document.getElementById("sizing-harness-vp")
+    );
+
+    expect(getComputedStyle(bgSurface).overflow).toBe("hidden");
+    expect(getComputedStyle(chartFrame).contain).toContain("size");
+
+    for (const [width, height] of [
+      ["1201.35px", "702.65px"],
+      ["1205.75px", "707.33px"],
+      ["1211.5px", "711.8px"],
+    ]) {
+      vp.style.width = width;
+      vp.style.height = height;
+      await waitFrames(6);
+
+      const canvas = /** @type {HTMLCanvasElement} */ (getVegaCanvas());
+      const settledHeight = canvas.style.height;
+      const settledWidth = canvas.style.width;
+      const eventsBefore = windowResizeEvents;
+
+      await waitFrames(8);
+
+      expect(canvas.style.height).toBe(settledHeight);
+      expect(canvas.style.width).toBe(settledWidth);
+      expect(bgSurface.scrollHeight).toBeLessThanOrEqual(
+        bgSurface.clientHeight,
+      );
+      expect(bgSurface.scrollWidth).toBeLessThanOrEqual(bgSurface.clientWidth);
+      expect(windowResizeEvents - eventsBefore).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test("renders sithick chart inside EodashProcess normal panel without horizontal overflow or height oscillation", async () => {
+    areChartsSeparateLayout.value = false;
+    chartData.value = {};
+    chartSpec.value = buildSithickSpec();
+
+    await mountComponent(ChartPanelHarness, {
+      props: {
+        mode: "process",
+        viewportWidth: "1366.4px",
+        viewportHeight: "864.6px",
+      },
+    });
+
+    await expect.poll(() => getVegaCanvas()?.height ?? 0).toBeGreaterThan(0);
+
+    const processContent = /** @type {HTMLElement} */ (
+      document.querySelector(".eodash-process-content")
+    );
+    const vp = /** @type {HTMLElement} */ (
+      document.getElementById("sizing-harness-vp")
+    );
+
+    expect(getComputedStyle(processContent).overflowX).toBe("hidden");
+    expect(getComputedStyle(processContent).scrollbarGutter).toContain(
+      "stable",
+    );
+
+    for (const [width, height] of [
+      ["1280.6px", "768.4px"],
+      ["1403.75px", "901.35px"],
+    ]) {
+      vp.style.width = width;
+      vp.style.height = height;
+      await waitFrames(6);
+
+      const canvas = /** @type {HTMLCanvasElement} */ (getVegaCanvas());
+      const settledHeight = canvas.style.height;
+      const eventsBefore = windowResizeEvents;
+
+      await waitFrames(8);
+
+      expect(canvas.style.height).toBe(settledHeight);
+      expect(processContent.scrollWidth).toBeLessThanOrEqual(
+        processContent.clientWidth,
+      );
+      expect(windowResizeEvents - eventsBefore).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test("mounts Vega UI parameter bindings outside view.container() without overflowing chart-wrapper and forwards activity", async () => {
+    areChartsSeparateLayout.value = true;
+    chartData.value = {};
+    const specWithBindings =
+      /** @type {import("vega-embed").VisualizationSpec & { params?: unknown[] }} */ (
+        buildSithickSpec()
+      );
+    specWithBindings.params = [
+      {
+        name: "metric_choice",
+        value: "mean",
+        bind: {
+          input: "select",
+          options: ["mean", "max"],
+          labels: ["Mean Sea Ice Thickness", "Maximum Sea Ice Thickness"],
+          name: "Statistic: ",
+        },
+      },
+      {
+        name: "scenario_choice",
+        value: "baseline",
+        bind: {
+          input: "select",
+          options: ["baseline", "projected"],
+          labels: ["Observed Baseline", "Projected Forecast"],
+          name: "Series: ",
+        },
+      },
+    ];
+    chartSpec.value = specWithBindings;
+
+    /** @type {CustomEvent[]} */
+    const activities = [];
+    /** @param {Event} e */
+    const onActivity = (e) => activities.push(/** @type {CustomEvent} */ (e));
+    document.addEventListener("eox:activity", onActivity);
+
+    try {
+      await mountComponent(ChartPanelHarness, {
+        props: {
+          mode: "fullscreen",
+          viewportWidth: "1200px",
+          viewportHeight: "702px",
+        },
+      });
+
+      await expect.poll(() => getVegaCanvas()?.height ?? 0).toBeGreaterThan(0);
+      await expect
+        .poll(
+          () =>
+            document.querySelectorAll(".eodash-chart-bindings select").length,
+        )
+        .toBe(2);
+
+      const bgSurface = /** @type {HTMLElement} */ (
+        document.querySelector("#harness-fs-panel .bg-surface")
+      );
+      const innerChartWrapper = /** @type {HTMLElement} */ (
+        getEoxChart()?.shadowRoot?.querySelector(".chart-wrapper")
+      );
+
+      await waitFrames(6);
+
+      // Inner Vega container must only hold the canvas with zero overflowing bindings
+      expect(innerChartWrapper.scrollHeight).toBeLessThanOrEqual(
+        innerChartWrapper.clientHeight,
+      );
+      expect(bgSurface.scrollHeight).toBeLessThanOrEqual(
+        bgSurface.clientHeight,
+      );
+
+      // Verify binding change forwards standardized eox:activity
+      const selectEl = /** @type {HTMLSelectElement} */ (
+        document.querySelector(".eodash-chart-bindings select")
+      );
+      selectEl.value = "max";
+      const changeEvt = new Event("change", { bubbles: true });
+      Object.defineProperty(changeEvt, "isUser", { value: true });
+      selectEl.dispatchEvent(changeEvt);
+
+      expect(activities.length).toBe(1);
+      expect(activities[0].detail).toMatchObject({
+        element: "eox-chart",
+        action: "change:binding",
+        payload: {
+          name: "metric_choice",
+          value: "max",
+        },
+      });
+    } finally {
+      document.removeEventListener("eox:activity", onActivity);
+    }
+  });
+
+  test("prevents runaway vertical growth on non-fit-y and vconcat specs", async () => {
+    areChartsSeparateLayout.value = false;
+    chartData.value = {};
+
+    // 1. Line chart with autosize: 'fit-x' keeps container height bounded to chart-frame
+    chartSpec.value = /** @type {import("vega-embed").VisualizationSpec} */ ({
+      ...buildSithickSpec(),
+      autosize: "fit-x",
+    });
+
+    await mountComponent(ChartPanelHarness, {
+      props: {
+        mode: "process",
+        viewportWidth: "1280px",
+        viewportHeight: "800px",
+      },
+    });
+
+    await expect.poll(() => getVegaCanvas()?.height ?? 0).toBeGreaterThan(0);
+    await waitFrames(10);
+
+    const frame = /** @type {HTMLElement} */ (
+      document.querySelector(".chart-frame")
+    );
+    const canvas = /** @type {HTMLCanvasElement} */ (getVegaCanvas());
+    const initialFitXStyleHeight = canvas.style.height;
+    await waitFrames(10);
+    expect(canvas.style.height).toBe(initialFitXStyleHeight);
+    expect(canvas.getBoundingClientRect().height).toBeLessThanOrEqual(
+      frame.clientHeight + 1,
+    );
+
+    // 2. Multi-view vconcat spec switches to intrinsic-height-layout without forcing height: 'container'
+    chartSpec.value = /** @type {import("vega-embed").VisualizationSpec} */ ({
+      $schema: "https://vega.github.io/schema/vega-lite/v5.json",
+      data: { values: sithickResult.sithick },
+      vconcat: [
+        {
+          height: 110,
+          mark: "line",
+          encoding: {
+            x: { field: "datetime", type: "temporal" },
+            y: { field: "mean", type: "quantitative" },
+          },
+        },
+        {
+          height: 90,
+          mark: "area",
+          encoding: {
+            x: { field: "datetime", type: "temporal" },
+            y: { field: "max", type: "quantitative" },
+          },
+        },
+      ],
+    });
+
+    await expect
+      .poll(() =>
+        document
+          .querySelector(".eodash-chart-wrapper")
+          ?.classList.contains("intrinsic-height-layout"),
+      )
+      .toBe(true);
+    await waitFrames(10);
+
+    const vconcatHeightFirst = getVegaCanvas()?.style.height;
+    await waitFrames(8);
+    expect(getVegaCanvas()?.style.height).toBe(vconcatHeightFirst);
+  });
+});
