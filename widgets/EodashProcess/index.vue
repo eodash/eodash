@@ -52,6 +52,7 @@ import "@eox/chart";
 import "@eox/drawtools";
 import "@eox/jsonform";
 import { useSTAcStore } from "@/store/stac";
+import { useEodashActivity } from "@/composables/useActivity";
 import { storeToRefs } from "pinia";
 import { computed, ref, useTemplateRef, watch } from "vue";
 import ProcessList from "./ProcessList.vue";
@@ -62,6 +63,8 @@ import { updateJobsStatus } from "./methods/async";
 import {
   compareIndicator,
   indicator,
+  poi,
+  comparePoi,
   mapCompareEl,
   mapEl,
   chartSpec,
@@ -87,6 +90,7 @@ const { enableCompare, vegaEmbedOptions } = defineProps({
   },
 });
 
+const emitActivity = useEodashActivity();
 const isProcessed = ref(false);
 
 /** @type {import("vue").Ref<Record<string,any>|null>} */
@@ -96,6 +100,17 @@ const jsonformEl =
   /** @type {Readonly<import("vue").ShallowRef<import("@eox/jsonform").EOxJSONForm | null>>} */ (
     useTemplateRef("jsonformEl")
   );
+
+/** @type {Event | null} */
+let lastUserChangeEvent = null;
+const onFormChange = (/** @type {Event & { isUser?: boolean }} */ e) => {
+  if (autoExec.value && e.isUser === true) lastUserChangeEvent = e;
+};
+watch(jsonformEl, (el, prevEl) => {
+  if (prevEl) prevEl.removeEventListener("change", onFormChange);
+  lastUserChangeEvent = null;
+  if (el) el.addEventListener("change", onFormChange);
+});
 
 // Inject custom styles into the eox-jsonform shadow DOM to make eox-drawtools inline
 watch(jsonformEl, (el) => {
@@ -222,11 +237,22 @@ useInitProcess({
   isPolling,
 });
 
-const downloadResults = () => {
-  processResults.value.forEach((result) => {
-    if (!result) {
-      return;
-    }
+/** @param {Event} [event] */
+const downloadResults = (event) => {
+  const results = processResults.value.filter(Boolean);
+  if (results.length) {
+    emitActivity(
+      "process-download",
+      {
+        indicator: currentIndicator.value,
+        source: "download-button",
+        fileCount: results.length,
+      },
+      event,
+      enableCompare ? "compare" : "primary",
+    );
+  }
+  results.forEach((result) => {
     let fileName = "";
     if (typeof result === "string") {
       fileName = result.includes("/")
@@ -240,7 +266,11 @@ const downloadResults = () => {
   });
 };
 
-const startProcess = async () => {
+/** @param {(Event & { isUser?: boolean }) | undefined} [event] */
+const startProcess = async (event) => {
+  const triggerEvent = event?.type === "click" ? event : lastUserChangeEvent;
+  lastUserChangeEvent = null;
+
   const drawToolsProperties = getDrawToolsProperties(jsonformSchema.value);
 
   const anyDrawtoolPropertyEmpty = drawToolsProperties.some(
@@ -263,7 +293,24 @@ const startProcess = async () => {
     return;
   }
 
+  if (triggerEvent) {
+    emitActivity(
+      "process-execute",
+      {
+        processId: currentSelectedStac.value?.id,
+        indicator: currentIndicator.value,
+        parameters: jsonformEl.value?.value,
+        source:
+          triggerEvent.type === "click" ? "execute-button" : "auto-execute",
+      },
+      triggerEvent,
+      enableCompare ? "compare" : "primary",
+    );
+  }
+
   processResults.value = [];
+
+  const previousPoi = enableCompare ? comparePoi.value : poi.value;
 
   await handleProcesses({
     jobs: currentJobs,
@@ -278,6 +325,21 @@ const startProcess = async () => {
 
   isProcessed.value = true;
   if (isAsync.value) updateJobsStatus(currentJobs, currentIndicator.value);
+
+  const currentPoi = enableCompare ? comparePoi.value : poi.value;
+  if (triggerEvent && currentPoi && currentPoi !== previousPoi) {
+    emitActivity(
+      "poi-change",
+      {
+        poi: currentPoi,
+        previousPoi: previousPoi || null,
+        indicator: currentIndicator.value,
+        mapId: mapElement.value?.id,
+      },
+      triggerEvent,
+      enableCompare ? "compare" : "primary",
+    );
+  }
 };
 useAutoExec(autoExec, jsonformEl, jsonformSchema, startProcess);
 </script>

@@ -1,5 +1,5 @@
 <template>
-  <PopUp v-model="dialog">
+  <PopUp v-model="dialog" :closable="false">
     <v-card style="max-height: 498px">
       <v-card-title class="bg-primary" style="max-height: 49px">
         <h5 class="text-h5">Storytelling map configuration</h5>

@@ -343,6 +343,8 @@ export const useURLSearchParametersSync = () => {
 
           if (updatedDatetime) {
             searchParams.set("datetime", updatedDatetime.split("T")?.[0] ?? "");
+          } else {
+            searchParams.delete("datetime");
           }
           if (updatedTemplate) {
             searchParams.set("template", updatedTemplate);

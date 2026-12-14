@@ -31,7 +31,8 @@
         :style="chartStyles"
         :class="{ 'fit-x-layout': isFitX }"
         .opt="vegaEmbedOptions"
-        @click:item="onChartClick"
+        @click:item="onDateChartClick"
+        @eox:activity="onChildActivity"
       />
     </div>
   </div>
@@ -50,6 +51,7 @@ import {
 } from "vue";
 import { onChartClick } from "./EodashProcess/methods/handling";
 import {
+  datetime,
   chartData,
   compareChartData,
   chartSpec,
@@ -58,6 +60,47 @@ import {
 } from "@/store/states";
 import { getOverlayParent } from "@/utils";
 import { mdiArrowCollapse, mdiArrowExpand } from "@mdi/js";
+import {
+  useEodashActivity,
+  createTransientSuppressor,
+} from "@/composables/useActivity";
+
+const emitActivity = useEodashActivity();
+const chartSuppressor = createTransientSuppressor(
+  (event, datum) =>
+    event.detail.element === "eox-chart" &&
+    event.detail.action === "click:item" &&
+    event.detail.payload === datum,
+);
+
+/** @param {CustomEvent<{element?: string; action?: string; payload?: object}>} event */
+const onChildActivity = (event) => chartSuppressor.intercept(event);
+
+/** @param {Parameters<typeof onChartClick>[0] & Event & {isUser?: boolean}} event */
+const onDateChartClick = async (event) => {
+  const previousDatetime = datetime.value;
+  // The existing handler validates the datum and assigns datetime synchronously
+  // before awaiting layer updates. Capture that result, not a later store change.
+  const update = onChartClick(event);
+  const selectedDatetime = datetime.value;
+  const context = enableCompare ? "compare" : "primary";
+  if (event.isUser === true && selectedDatetime !== previousDatetime) {
+    chartSuppressor.mark(event.detail);
+  }
+  await update;
+  if (event.isUser === true && selectedDatetime !== previousDatetime) {
+    emitActivity(
+      "date-change",
+      {
+        source: "chart",
+        datetime: selectedDatetime,
+        previousDatetime,
+      },
+      event,
+      context,
+    );
+  }
+};
 
 const { enableCompare, vegaEmbedOptions } = defineProps({
   enableCompare: {

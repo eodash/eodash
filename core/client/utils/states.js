@@ -34,6 +34,11 @@ export const layerTimeProperties = reactive({
 export const isFirstLoad = ref(false);
 
 /**
+ * Whether the initial auto-open check for the indicator selection modal has already run.
+ */
+export const hasAutoOpened = ref(false);
+
+/**
  * Current value of the layer control JSON form for the latest layer the user interacted with.
  * @type {import("vue").Ref<Record<string, any> | undefined>}
  */
