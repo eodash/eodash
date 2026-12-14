@@ -17,7 +17,10 @@ vi.mock("^/EodashProcess/ProcessList.vue", () => ({
 
 const NOTE = "Processing is available in the 2D map.";
 
-const container = () => document.querySelector(".eodash-process-container");
+// the root stays for activity events; the form inside it is hidden
+const content = () => document.querySelector(".eodash-process-content");
+// not `toBeVisible`: the mocked form has no size, which counts as invisible
+const shown = () => content()?.checkVisibility();
 
 describe("EodashProcess in 3D", () => {
   afterEach(() => {
@@ -29,18 +32,18 @@ describe("EodashProcess in 3D", () => {
     const { screen } = await mountComponent(EodashProcess);
 
     await expect.element(screen.getByText(NOTE)).toBeVisible();
-    expect(container()).not.toBeVisible();
+    expect(shown()).toBe(false);
   });
 
   test("brings the same form back when leaving 3D", async () => {
     isGlobe.value = true;
     const { screen } = await mountComponent(EodashProcess);
-    const form = container();
+    const form = content();
 
     isGlobe.value = false;
 
     await expect.element(screen.getByText(NOTE)).not.toBeInTheDocument();
-    expect(container()).toBe(form);
-    expect(form).toBeVisible();
+    expect(content()).toBe(form);
+    expect(shown()).toBe(true);
   });
 });

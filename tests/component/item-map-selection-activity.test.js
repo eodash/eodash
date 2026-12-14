@@ -49,7 +49,7 @@ describe("item selection through the map entry point", () => {
     mapElement.dispatchEvent(
       Object.assign(
         new CustomEvent("select", {
-          detail: { originalEvent, feature },
+          detail: { id: "stac-items-click", originalEvent, feature },
         }),
         { isUser: true },
       ),
@@ -67,7 +67,7 @@ describe("item selection through the map entry point", () => {
     mapElement.dispatchEvent(
       Object.assign(
         new CustomEvent("select", {
-          detail: { originalEvent, feature },
+          detail: { id: "stac-items-click", originalEvent, feature },
         }),
         { isUser: false },
       ),
@@ -77,7 +77,7 @@ describe("item selection through the map entry point", () => {
     expect(activity).toHaveBeenCalledTimes(4);
     mapElement.dispatchEvent(
       new CustomEvent("select", {
-        detail: { originalEvent, feature },
+        detail: { id: "stac-items-click", originalEvent, feature },
       }),
     );
     expect(translated).toHaveBeenCalledOnce();
