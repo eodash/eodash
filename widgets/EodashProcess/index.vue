@@ -81,7 +81,12 @@ const { enableCompare, vegaEmbedOptions } = defineProps({
     /** @type {import("vue").PropType<import("vega-embed").EmbedOptions>} */
     type: Object,
     default() {
-      return { actions: true };
+      return {
+        actions:
+          /** @type {import("vega-embed").Actions & { fullscreen?: boolean }} */ ({
+            fullscreen: false,
+          }),
+      };
     },
   },
 });

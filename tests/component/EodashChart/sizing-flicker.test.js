@@ -492,4 +492,38 @@ describe("EodashChart panel sizing stability (Issue #538)", () => {
     await waitFrames(8);
     expect(getVegaCanvas()?.style.height).toBe(vconcatHeightFirst);
   });
+
+  test("preserves chart options summary icon dimensions and disables Vega fullscreen action", async () => {
+    chartData.value = {};
+    chartSpec.value = buildSithickSpec();
+
+    await mountComponent(EodashChart, {
+      props: {
+        vegaEmbedOptions: { actions: true },
+      },
+    });
+
+    await expect.poll(() => getVegaCanvas()?.height ?? 0).toBeGreaterThan(0);
+
+    const eoxChart =
+      /** @type {HTMLElement & { opt?: Record<string, unknown>; shadowRoot: ShadowRoot }} */ (
+        getEoxChart()
+      );
+    expect(eoxChart.opt).toEqual({ actions: { fullscreen: false } });
+
+    const summary = /** @type {HTMLElement} */ (
+      eoxChart.shadowRoot.querySelector("summary")
+    );
+    const summarySvg = /** @type {SVGElement} */ (
+      eoxChart.shadowRoot.querySelector("summary svg")
+    );
+
+    expect(summary.getBoundingClientRect().width).toBe(26);
+    expect(summary.getBoundingClientRect().height).toBe(26);
+    expect(summarySvg.getBoundingClientRect().width).toBe(14);
+    expect(summarySvg.getBoundingClientRect().height).toBe(14);
+    expect(
+      eoxChart.shadowRoot.querySelector(".vega-actions .vega-fullscreen"),
+    ).toBeNull();
+  });
 });

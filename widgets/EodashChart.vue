@@ -99,17 +99,31 @@ const EODASH_CHART_SHADOW_STYLE = `
     padding: 0 !important;
     overflow: hidden !important;
   }
-  :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed canvas,
-  :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed svg {
+  :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed > canvas,
+  :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed > svg,
+  :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed > .chart-wrapper > canvas,
+  :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed > .chart-wrapper > svg {
     max-height: 100% !important;
   }
-  .vega-embed canvas,
-  .vega-embed svg {
+  .vega-embed > canvas,
+  .vega-embed > svg,
+  .vega-embed > .chart-wrapper > canvas,
+  .vega-embed > .chart-wrapper > svg {
     display: block !important;
     max-width: 100% !important;
   }
   .vega-embed .vega-actions {
     right: 0 !important;
+  }
+  .vega-embed .vega-actions::before {
+    right: 5px !important;
+  }
+  .vega-embed .vega-actions::after {
+    right: 6px !important;
+  }
+  .vega-embed .vega-actions .vega-fullscreen,
+  .vega-embed > .vega-fullscreen-close {
+    display: none !important;
   }
   .vega-bindings:empty {
     display: none !important;
@@ -162,7 +176,12 @@ const { enableCompare, vegaEmbedOptions } = defineProps({
     /** @type {import("vue").PropType<import("vega-embed").EmbedOptions>} */
     type: Object,
     default() {
-      return { actions: true };
+      return {
+        actions:
+          /** @type {import("vega-embed").Actions & { fullscreen?: boolean }} */ ({
+            fullscreen: false,
+          }),
+      };
     },
   },
 });
@@ -286,18 +305,54 @@ const eoxChartRef =
     useTemplateRef("eoxChartRef")
   );
 
+/**
+ * Disable Vega's built-in fullscreen menu item across all eodash charts so users rely on
+ * eodash's own maximize toggle (which preserves tooltips and dashboard interactions).
+ * @param {import("vega-embed").EmbedOptions} options
+ * @returns {import("vega-embed").EmbedOptions}
+ */
+function normalizeEmbedActions(options) {
+  if (options.actions === true) {
+    return {
+      ...options,
+      actions:
+        /** @type {import("vega-embed").Actions & { fullscreen?: boolean }} */ ({
+          fullscreen: false,
+        }),
+    };
+  }
+  if (typeof options.actions === "object" && options.actions !== null) {
+    const currentActions =
+      /** @type {import("vega-embed").Actions & { fullscreen?: boolean }} */ (
+        options.actions
+      );
+    if (currentActions.fullscreen !== false) {
+      return {
+        ...options,
+        actions:
+          /** @type {import("vega-embed").Actions & { fullscreen?: boolean }} */ ({
+            ...currentActions,
+            fullscreen: false,
+          }),
+      };
+    }
+  }
+  return options;
+}
+
 const effectiveVegaEmbedOptions = computed(() => {
+  const normalizedOptions = normalizeEmbedActions(vegaEmbedOptions);
   if (
     hasBindings.value &&
     bindingsEl.value &&
-    vegaEmbedOptions.bind === undefined
+    normalizedOptions.bind === undefined
   ) {
     return {
-      ...vegaEmbedOptions,
+      ...normalizedOptions,
       bind: bindingsEl.value,
     };
   }
-  return vegaEmbedOptions;
+  return normalizedOptions;
 });
 
 watch(
