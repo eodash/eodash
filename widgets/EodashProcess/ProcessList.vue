@@ -47,7 +47,7 @@
               color="primary"
               :icon="[mdiDownloadBox]"
               variant="text"
-              @click="downloadPreviousResults(item, currentStac)"
+              @click="onDownloadPrevious(item, $event)"
             >
             </v-btn>
           </td>
@@ -90,6 +90,7 @@ import {
   getJobStatusUrl,
 } from "./methods/async";
 import { useOnLayersUpdate } from "@/composables";
+import { useEodashActivity } from "@/composables/useActivity";
 import { compareJobs, jobs } from "./states";
 const { enableCompare, mapElement } = defineProps({
   enableCompare: {
@@ -102,10 +103,31 @@ const { enableCompare, mapElement } = defineProps({
     default: () => null,
   },
 });
+const emitActivity = useEodashActivity();
 const { selectedStac, selectedCompareStac } = toRefs(useSTAcStore());
 const currentJobs = enableCompare ? compareJobs : jobs;
 const currentIndicator = enableCompare ? compareIndicator : indicator;
 const currentStac = enableCompare ? selectedCompareStac : selectedStac;
+
+/**
+ * @param {import("./types").AsyncJob} item
+ * @param {Event} [event]
+ */
+const onDownloadPrevious = (item, event) => {
+  emitActivity(
+    "process-download",
+    {
+      jobId: item.jobID,
+      indicator: currentIndicator.value,
+      source: "job-list",
+    },
+    event,
+    enableCompare ? "compare" : "primary",
+  );
+  if (currentStac.value) {
+    downloadPreviousResults(item, currentStac.value);
+  }
+};
 
 onMounted(() => {
   updateJobsStatus(currentJobs, currentIndicator.value);

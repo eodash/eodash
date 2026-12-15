@@ -54,9 +54,11 @@ describe("global date snap", () => {
       const click = (id) => query(id).click();
 
       // Select the indicator the way the toolbar does.
-      await userEvent.click(
-        page.getByRole("button", { name: "Select indicator" }),
-      );
+      if (!document.querySelector("eox-itemfilter")) {
+        await userEvent.click(
+          page.getByRole("button", { name: "Select indicator" }),
+        );
+      }
       await userEvent.click(page.getByText(INDICATOR, { exact: true }));
       await waitUntil(
         () => isOnMap(() => Boolean(getLayerId())),

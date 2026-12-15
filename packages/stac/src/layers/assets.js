@@ -244,7 +244,7 @@ export async function createLayersFromAssets(
       if (extraProperties) {
         layer.properties = { ...layer.properties, ...extraProperties };
       }
-      extractRoles(layer.properties, assets[assetName]);
+      extractRoles(layer, assets[assetName]);
       addTooltipInteraction(layer, style);
       jsonArray.push(layer);
       if (shouldMergeAssets) break;
@@ -275,6 +275,16 @@ export async function createLayersFromAssets(
       }
 
       log.debug("Creating WebGLTile layer from GeoZarr", assetLayerId);
+      const assetProjection =
+        getProjection(assets[assetName]) ||
+        getProjection(stacObject) ||
+        getProjection(collection);
+      if (assetProjection) {
+        projections.push(assetProjection);
+      }
+      const projection = assetProjection
+        ? getProjectionCode(assetProjection)
+        : undefined;
 
       const geoZarrLayerDatetime = getGeoZarrLayerDatetime(
         assets[assetName],
@@ -299,13 +309,14 @@ export async function createLayersFromAssets(
           type: "GeoZarr",
           url: assets[assetName].href,
           bands: defaultBands,
+          ...(projection && { projection }),
         },
         ...(style ? { style } : {}),
       };
       if (extraProperties) {
         layer.properties = { ...layer.properties, ...extraProperties };
       }
-      extractRoles(layer.properties, assets[assetName]);
+      extractRoles(layer, assets[assetName]);
       jsonArray.push(layer);
     }
   }
@@ -367,7 +378,7 @@ export async function createLayersFromAssets(
         interactions: [],
       };
       layer.properties = { ...layer.properties, ...(extraProperties ?? {}) };
-      extractRoles(layer.properties, assets[assetName]);
+      extractRoles(layer, assets[assetName]);
       addTooltipInteraction(layer, style);
       applyRasterFormValue(layer);
       jsonArray.push(layer);
@@ -421,7 +432,7 @@ export async function createLayersFromAssets(
         interactions: [],
       };
       layer.properties = { ...layer.properties, ...(extraProperties ?? {}) };
-      extractRoles(layer.properties, assets[assetName]);
+      extractRoles(layer, assets[assetName]);
       addTooltipInteraction(layer, style);
       applyRasterFormValue(layer);
       jsonArray.push(layer);

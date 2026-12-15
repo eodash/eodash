@@ -209,7 +209,12 @@ describe("explore template - catalog", () => {
     mapWrites = 0;
     ctx.query("eox-map").dispatchEvent(
       new CustomEvent("select", {
-        detail: { originalEvent: { type: "click" }, feature: findFeature() },
+        // eox-map always sends the map event it selected on
+        detail: {
+          id: "stac-items-click",
+          feature: findFeature(),
+          originalEvent: { type: "click" },
+        },
       }),
     );
 

@@ -122,17 +122,30 @@ export const useSTAcStore = defineStore("stac", () => {
   const tileMatrixSetRegistry = ref(null);
 
   /**
+   * Custom theme styles for observation points from the eodash configuration
+   * @type {import("vue").Ref<import("@eodash/stac/types").ObservationPointsThemes | null | undefined>}
+   */
+  const observationPointThemes = ref(null);
+
+  /**
    * Initializes the store by assigning the STAC endpoint.
    * @param {import("@/types").StacEndpoint} endpoint
    * @param {Record<string, Record<string, import("@eodash/stac").Render>>} [renders] - `options.renders` from the eodash configuration
    * @param {boolean} [withLayerExtent] - `options.layerExtent` from the eodash configuration
+   * @param {import("@eodash/stac/types").ObservationPointsThemes | null} [customThemes] - `options.observationPointThemes` from the eodash configuration
    */
-  function init(endpoint, renders, withLayerExtent = false) {
+  function init(
+    endpoint,
+    renders,
+    withLayerExtent = false,
+    customThemes = null,
+  ) {
     if (!endpoint) {
       throw new Error("STAC endpoint is not defined");
     }
     Object.assign(configRenders, renders);
     layerExtent.value = withLayerExtent;
+    observationPointThemes.value = customThemes;
 
     if (typeof endpoint === "string") {
       stacEndpoint.value = endpoint;
@@ -259,19 +272,21 @@ export const useSTAcStore = defineStore("stac", () => {
             getProjectionCode(getProjection(resp.data)) || "EPSG:3857",
         },
       );
-      selectedItem.value = /** @type {any} */ (stacItem) ?? undefined;
-      selectedStac.value = resp.data;
-      // set indicator and poi
-      indicator.value = isPoi
+      const nextIndicator = isPoi
         ? indicator.value
-        : useGetSubCodeId(selectedStac.value);
-      poi.value = isPoi ? (selectedStac.value?.id ?? "") : "";
-
-      // no time of its own means the collection's most recent data. Selecting
-      // an indicator clears `datetime` so that it lands here.
-      if (!datetime.value) {
+        : useGetSubCodeId(resp.data);
+      const indicatorChanged =
+        indicator.value !== "" && indicator.value !== nextIndicator;
+      // A comparison keeps the shared date when the primary indicator changes.
+      // The first selection can still use a datetime restored from the URL.
+      if (!datetime.value || (indicatorChanged && !compareIndicator.value)) {
         datetime.value = getLatestDatetime(resp.data).toISOString();
       }
+
+      selectedItem.value = /** @type {any} */ (stacItem) ?? undefined;
+      selectedStac.value = resp.data;
+      indicator.value = nextIndicator;
+      poi.value = isPoi ? (selectedStac.value?.id ?? "") : "";
 
       await updateIndicatorLayers(mapEl.value, {
         readers: eodashCollections,
@@ -348,6 +363,7 @@ export const useSTAcStore = defineStore("stac", () => {
   async function resetSelectedCompareSTAC() {
     eodashCompareCollections.splice(0, eodashCompareCollections.length);
     selectedCompareStac.value = null;
+    compareIndicator.value = "";
     comparePoi.value = "";
   }
 
@@ -390,6 +406,7 @@ export const useSTAcStore = defineStore("stac", () => {
     loadColormapRegistry,
     tileMatrixSetRegistry,
     loadTileMatrixSetRegistry,
+    observationPointThemes,
   };
 });
 

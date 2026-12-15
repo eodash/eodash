@@ -1,7 +1,7 @@
 <template>
   <div ref="rootRef" class="map-buttons d-flex flex-column align-end">
     <button
-      v-if="enableZoom && !isGlobe"
+      v-if="enableZoom"
       class="primary small circle small-elevate"
       @click="onMapZoomIn"
     >
@@ -11,7 +11,7 @@
       <div class="tooltip left">Zoom in</div>
     </button>
     <button
-      v-if="enableZoom && !isGlobe"
+      v-if="enableZoom"
       class="primary small circle small-elevate"
       @click="onMapZoomOut"
     >
@@ -23,7 +23,7 @@
     <button
       v-if="exportMap"
       class="primary small circle small-elevate"
-      @click="showMapState = !showMapState"
+      @click="toggleMapState"
     >
       <i class="small">
         <svg viewBox="0 0 24 24"><path :d="mdiMapPlus"></path></svg>
@@ -37,17 +37,19 @@
       :options="projectionOptions"
     />
     <button
-      v-if="compareIndicators && !isGlobe"
+      v-if="compareIndicators || isInCompareMode"
       class="primary small circle small-elevate"
-      @click="onCompareClick(compareIndicators)"
+      @click="openCompare"
     >
       <i class="small">
         <svg viewBox="0 0 24 24"><path :d="compareIcon"></path></svg>
       </i>
-      <div class="tooltip left">Compare mode</div>
+      <div class="tooltip left">
+        {{ isInCompareMode ? "Close comparison" : "Compare mode" }}
+      </div>
     </button>
     <button
-      v-if="enableGlobe && !isInCompareMode"
+      v-if="enableGlobe"
       class="primary small circle small-elevate"
       @click="switchGlobe"
     >
@@ -63,7 +65,7 @@
     <button
       v-if="enableFeedback && eodash?.brand?.feedback"
       class="primary small circle small-elevate"
-      @click="showFeedback = !showFeedback"
+      @click="toggleFeedback"
     >
       <i class="small"
         ><svg viewBox="0 0 24 24">
@@ -83,7 +85,7 @@
       ></eox-feedback>
     </div>
     <button
-      v-if="mapEl && !isGlobe && enableSearch"
+      v-if="mapEl && enableSearch"
       class="primary small circle small-elevate"
     >
       <eox-geosearch
@@ -101,7 +103,7 @@
       ></eox-geosearch>
     </button>
     <button
-      v-if="enableGeolocation"
+      v-if="enableGeolocation && !isGlobe"
       class="primary small circle small-elevate"
       @click="onGeolocationClick"
     >
@@ -113,7 +115,7 @@
     <button
       v-if="backToPOIs && (poi || comparePoi)"
       class="primary small circle small-elevate"
-      @click="loadPOiIndicator()"
+      @click="backToPois"
     >
       <i class="small">
         <svg viewBox="0 0 24 24">
@@ -124,15 +126,15 @@
     </button>
     <PopUp
       v-model="showCompareIndicators"
-      :maxWidth="popupWidth"
+      :max-width="popupMaxWidth"
       :width="popupWidth"
-      :max-height="popupHeight"
+      :max-height="popupMaxHeight"
       :height="popupHeight"
     >
       <EodashItemFilter
         v-bind="itemFilterConfig"
         :enableCompare="true"
-        @select="onSelectCompareIndicator(compareIndicators)"
+        @select="handleSelectCompareIndicator"
       />
     </PopUp>
     <v-alert
@@ -159,15 +161,18 @@
 </template>
 <script setup>
 import { useTransparentPanel, useEodash } from "@/composables";
+import { useEodashActivity } from "@/composables/useActivity";
 import {
   activeTemplate,
+  compareIndicator,
   comparePoi,
   isGlobe,
   mapEl,
+  mapCompareEl,
   mapPosition,
   poi,
 } from "@/store/states";
-import { useMosaicState, normalizeGlobeZoom } from "@/eodashSTAC/mosaic";
+import { useMosaicState } from "@/eodashSTAC/mosaic";
 import {
   mdiCompare,
   mdiCompareRemove,
@@ -182,6 +187,8 @@ import {
 import ExportState from "^/ExportState.vue";
 import EodashProjectionSwitcher from "^/EodashMap/EodashProjectionSwitcher.vue";
 import { computed, ref } from "vue";
+import { storeToRefs } from "pinia";
+import { useSTAcStore } from "@/store/stac";
 import PopUp from "^/PopUp.vue";
 import EodashItemFilter from "^/EodashItemFilter.vue";
 import { useDisplay } from "vuetify";
@@ -269,17 +276,109 @@ const {
 });
 
 const { smAndDown } = useDisplay();
-const popupWidth = computed(() => (smAndDown.value ? "80%" : "70%"));
-const popupHeight = computed(() => (smAndDown.value ? "90%" : "70%"));
+const popupWidth = computed(() => (smAndDown.value ? "95%" : "90%"));
+const popupHeight = computed(() => (smAndDown.value ? "92%" : "90%"));
+const popupMaxWidth = computed(() => (smAndDown.value ? "95vw" : "1400px"));
+const popupMaxHeight = computed(() => (smAndDown.value ? "92vh" : "90vh"));
 
+const { selectedCompareStac } = storeToRefs(useSTAcStore());
 const showMapState = ref(false);
 const showFeedback = ref(false);
+const emitActivity = useEodashActivity();
+
+/** @param {Event} event */
+const backToPois = (event) => {
+  const previousPoi = poi.value;
+  const previousComparePoi = comparePoi.value;
+  loadPOiIndicator();
+  if (previousPoi) {
+    emitActivity(
+      "poi-change",
+      { poi: null, previousPoi, mapId: mapEl.value?.id },
+      event,
+      "primary",
+    );
+  }
+  if (previousComparePoi) {
+    emitActivity(
+      "poi-change",
+      {
+        poi: null,
+        previousPoi: previousComparePoi,
+        mapId: mapCompareEl.value?.id,
+      },
+      event,
+      "compare",
+    );
+  }
+};
+
+/**
+ * @param {string} id
+ * @param {Event} event
+ * @param {import("@/composables/useActivity").ActivityContext} [context]
+ */
+const reportPanelOpened = (id, event, context = "primary") => {
+  const mapElement = context === "compare" ? mapCompareEl.value : mapEl.value;
+  emitActivity(
+    "map-button-open",
+    { id, mapId: mapElement?.id },
+    event,
+    context,
+  );
+};
+/** @param {Event} event */
+const toggleMapState = (event) => {
+  showMapState.value = !showMapState.value;
+  if (showMapState.value) reportPanelOpened("export-map", event);
+};
+/** @param {Event} event */
+const toggleFeedback = (event) => {
+  showFeedback.value = !showFeedback.value;
+  if (showFeedback.value) reportPanelOpened("feedback", event);
+};
+/** @param {Event} [event] */
+const handleSelectCompareIndicator = (event) => {
+  const previousTemplate = activeTemplate.value;
+  onSelectCompareIndicator(compareIndicators);
+  if (previousTemplate !== activeTemplate.value) {
+    emitActivity(
+      "template-change",
+      {
+        template: activeTemplate.value,
+        previousTemplate,
+      },
+      event,
+      "compare",
+    );
+  }
+};
+/** @param {Event} event */
+const openCompare = (event) => {
+  const previousTemplate = activeTemplate.value;
+  onCompareClick(compareIndicators);
+  if (previousTemplate !== activeTemplate.value) {
+    emitActivity(
+      "template-change",
+      {
+        template: activeTemplate.value,
+        previousTemplate,
+      },
+      event,
+      "primary",
+    );
+  }
+  if (showCompareIndicators.value)
+    reportPanelOpened("compare-indicators", event, "compare");
+};
 const isInCompareMode = computed(
   () =>
+    !!selectedCompareStac.value ||
+    !!compareIndicator.value ||
     activeTemplate.value ===
-    ((typeof compareIndicators === "object" &&
-      compareIndicators?.compareTemplate) ||
-      "compare"),
+      ((typeof compareIndicators === "object" &&
+        compareIndicators?.compareTemplate) ||
+        "compare"),
 );
 const compareIcon = computed(() =>
   isInCompareMode.value ? mdiCompareRemove : mdiCompare,
@@ -321,8 +420,7 @@ const showItemViewHint = computed(
 
 const showZoomHint = computed(() => {
   if (!latestLayer.value || isItemView.value) return false;
-  const rawZ = mapPosition.value?.[2] ?? 4;
-  return normalizeGlobeZoom(rawZ) < visibilityThreshold.value;
+  return (mapPosition.value?.[2] ?? 4) < visibilityThreshold.value;
 });
 
 const showNoDataHint = computed(

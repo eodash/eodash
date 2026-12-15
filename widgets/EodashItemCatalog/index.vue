@@ -63,6 +63,7 @@
       .styleOverride="itemfilterStyleOverride"
       :externalFilter="externalFilterHandler"
       @select="onSelectItem"
+      @eox:activity="onActivity"
       @filter="onFilter"
       @mouseenter:result="onMouseEnterResult"
       @mouseleave:result="onMouseLeaveResult"
@@ -74,17 +75,11 @@
 </template>
 
 <script setup>
-import {
-  computed,
-  nextTick,
-  onUnmounted,
-  ref,
-  useTemplateRef,
-  watch,
-} from "vue";
+import { computed, onUnmounted, ref, useTemplateRef, watch } from "vue";
 import { storeToRefs } from "pinia";
 
 import { useSTAcStore } from "@/store/stac";
+import { useSelectionActivity } from "@/composables/useSelectionActivity";
 import {
   createExternalFilter,
   createSubtitleProperty,
@@ -106,7 +101,7 @@ import {
 } from "./methods/handlers";
 import { mdiViewDashboard } from "@mdi/js";
 import EodashLayoutSwitcher from "^/EodashLayoutSwitcher.vue";
-import { indicator, mapCompareEl, mapEl, mapPosition } from "@/store/states";
+import { indicator, mapCompareEl, mapEl } from "@/store/states";
 import axios from "@/plugins/axios";
 import { layerTimeProperties } from "@/utils/states";
 import {
@@ -300,13 +295,8 @@ const mapElement = props.enableCompare ? mapCompareEl : mapEl;
 const catalogEndpoint = computed(
   () => props.stacEndpoint || store.stacEndpoint,
 );
-const {
-  isItemView,
-  latestLayer,
-  visibilityThreshold,
-  returnToOverview,
-  mosaicEndpoint,
-} = useMosaicState();
+const { isItemView, latestLayer, returnToOverview, mosaicEndpoint } =
+  useMosaicState();
 
 const isMosaicEnabled = computed(
   () => props.useMosaic && !!mosaicEndpoint.value,
@@ -426,13 +416,6 @@ watch(activeSelectedItem, (item) => {
       props.stacItemsStyle,
       props.stacItemsInteractionStyle,
     );
-    nextTick(() => {
-      const z = mapPosition.value[2] ?? 0;
-      const layer = mapEl.value?.getLayerById(
-        /** @type {string} */ (latestLayer.value?.properties?.id),
-      );
-      layer?.setVisible(z >= visibilityThreshold.value);
-    });
   }
 });
 
@@ -487,15 +470,23 @@ const onFilter = createOnFilterHandler({
     : null,
 });
 
-/**
- * @param {CustomEvent} evt
- */
-const onSelectItem = createOnSelectHandler(
+const { select: reportSelection, onActivity } = useSelectionActivity(
+  "item-change",
+  () => (props.enableCompare ? "compare" : "primary"),
+);
+const selectItem = createOnSelectHandler(
   store,
   props.enableCompare,
   mapElement,
   catalogEndpoint,
 );
+/** @param {CustomEvent<import('@eodash/stac').STACItem | null>} evt */
+const onSelectItem = (evt) => {
+  const currentItem = activeSelectedItem.value;
+  const selection = evt.detail?.id === currentItem?.id ? null : evt.detail;
+  reportSelection(evt, selection);
+  return selectItem(evt);
+};
 
 useRenderItemsFeatures(
   currentItems,
@@ -504,7 +495,7 @@ useRenderItemsFeatures(
   props.stacItemsStyle,
   props.stacItemsInteractionStyle,
 );
-useSearchOnMapMove(itemfilterEl, props.bboxFilter, mapElement);
+useSearchOnMapMove(itemfilterEl, props.bboxFilter);
 useRenderOnFeatureClick(itemfilterEl, mapElement, onSelectItem);
 useInitMosaic(
   props.useMosaic ? mosaicEndpoint.value : null,

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { activeTemplate, compareIndicator } from "@/store/states";
+import { mapButton } from "../../support/globe";
 import { analysisGroup, dataLayer } from "../../support/layers";
 import { bootExpert, TIMEOUT } from "../../support/template";
 
@@ -21,14 +22,6 @@ describe("expert template - compare mode", () => {
   let mapWrites = 0;
   let compareMapWrites = 0;
 
-  /** The map button whose tooltip text matches (icon buttons have no name). */
-  const btnByTooltip = (/** @type {string} */ text) =>
-    /** @type {HTMLElement | undefined} */ (
-      [...document.querySelectorAll(".map-buttons button")].find((b) =>
-        b.textContent?.includes(text),
-      )
-    );
-
   beforeAll(async () => {
     ctx = await bootExpert({ endpoint: STAC_ENDPOINT });
     ctx
@@ -47,9 +40,6 @@ describe("expert template - compare mode", () => {
   });
 
   test("selecting a main indicator reveals the compare button", async () => {
-    await userEvent.click(
-      page.getByRole("button", { name: "Select indicator" }),
-    );
     await expect
       .poll(() => document.querySelector("eox-itemfilter"), {
         timeout: TIMEOUT,
@@ -62,7 +52,7 @@ describe("expert template - compare mode", () => {
       .poll(() => ctx.store.selectedStac?.id, { timeout: TIMEOUT })
       .toBe(MAIN_ID);
     await expect
-      .poll(() => btnByTooltip("Compare mode"), { timeout: TIMEOUT })
+      .poll(() => mapButton("Compare mode"), { timeout: TIMEOUT })
       .toBeTruthy();
 
     // the render lands after the store settles
@@ -79,7 +69,7 @@ describe("expert template - compare mode", () => {
       })
       .toBe(0);
 
-    const btn = btnByTooltip("Compare mode");
+    const btn = mapButton("Compare mode");
     if (!btn) throw new Error("compare button not shown");
     await userEvent.click(btn);
 
@@ -148,8 +138,8 @@ describe("expert template - compare mode", () => {
     mainMap.map.getView().setCenter(CENTER);
     await moved;
 
-    const btn = btnByTooltip("Compare mode");
-    if (!btn) throw new Error("compare button not shown");
+    const btn = mapButton("Close comparison");
+    if (!btn) throw new Error("compare close button not shown");
     await userEvent.click(btn);
 
     await expect

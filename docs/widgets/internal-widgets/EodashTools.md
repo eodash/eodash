@@ -1,6 +1,6 @@
 # EodashTools
 
-A compact toolbar row. It renders an "Select indicator" button that opens a full-screen dialog containing an `EodashItemFilter`, and an `EodashLayoutSwitcher` icon. Both elements are individually toggleable. `itemFilterConfig` is forwarded verbatim as props to the embedded `EodashItemFilter`, so all filter customization is handled there.
+A compact toolbar row. It renders a "Select indicator" button that opens a full-screen dialog containing an `EodashItemFilter`, and an `EodashLayoutSwitcher` icon. Both elements are individually toggleable. By default (`autoOpenModal: true`), the indicator selection dialog automatically opens once on initial startup when no indicator is active or specified in the URL. `itemFilterConfig` is forwarded verbatim as props to the embedded `EodashItemFilter`, so all filter customization is handled there.
 
 ## Example
 
@@ -19,6 +19,7 @@ Default toolbar with indicator selector and layout switcher:
       showIndicatorsBtn: true,
       showLayoutSwitcher: true,
       layoutTarget: "lite",
+      autoOpenModal: true,
     },
   },
 }

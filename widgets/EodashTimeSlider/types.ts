@@ -1,7 +1,7 @@
 import type { ItemFilterFilters } from "@/types";
 
 export interface TimelineSelectionEventDetail {
-  date: [string, string];
+  date: [Date | string, Date | string];
   instances: {
     // this is inaccurate, the type should include all possible sources and layers,
     layer: import("ol/layer/Layer").default;

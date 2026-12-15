@@ -4,6 +4,7 @@ import EodashMapBtns from "^/EodashMap/EodashMapBtns.vue";
 import {
   activeTemplate,
   availableMapProjection,
+  compareIndicator,
   comparePoi,
   isGlobe,
   mapEl,
@@ -59,7 +60,6 @@ const mosaicState = vi.hoisted(() => ({
 }));
 vi.mock("@/eodashSTAC/mosaic", () => ({
   useMosaicState: () => mosaicState,
-  normalizeGlobeZoom: (/** @type {number} */ z) => z,
 }));
 
 const stubs = { ExportState: true, PopUp: true, EodashItemFilter: true };
@@ -92,6 +92,7 @@ describe("EodashMapBtns", () => {
     availableMapProjection.value = "EPSG:3857";
     poi.value = "";
     comparePoi.value = "";
+    compareIndicator.value = "";
     mapPosition.value = [0, 0, 10];
     mosaicState.latestLayer.value = null;
     mosaicState.isItemView.value = false;
@@ -131,24 +132,21 @@ describe("EodashMapBtns", () => {
       expect(btnByTooltip("Show your location")).toBeTruthy();
     });
 
-    test("shows the geolocation button when enableGeolocation is true", async () => {
-      await mountBtns({ props: { btns: { enableGeolocation: true } } });
-
-      expect(btnByTooltip("Show your location")).toBeTruthy();
-    });
-
     test("hides the zoom buttons when enableZoom is false", async () => {
       await mountBtns({ props: { enableZoom: false } });
 
       expect(btnByTooltip("Zoom in")).toBeFalsy();
     });
 
-    test("hides zoom, compare and shows the 2D label in globe mode", async () => {
+    test("keeps zoom and compare, hides projection and geolocation, and shows the 2D label in globe mode", async () => {
       isGlobe.value = true;
       await mountBtns();
 
-      expect(btnByTooltip("Zoom in")).toBeFalsy();
-      expect(btnByTooltip("Compare mode")).toBeFalsy();
+      expect(btnByTooltip("Zoom in")).toBeTruthy();
+      expect(btnByTooltip("Compare mode")).toBeTruthy();
+      // its projection write would leave the globe behind eodash's back
+      expect(btnByTooltip("Change map projection")).toBeFalsy();
+      expect(btnByTooltip("Show your location")).toBeFalsy();
       expect(btnByTooltip("switch to 2D")).toBeTruthy();
     });
 
@@ -165,11 +163,11 @@ describe("EodashMapBtns", () => {
       expect(btnByTooltip("switch to")).toBeFalsy();
     });
 
-    test("hides the globe button in compare mode", async () => {
+    test("shows the globe button in compare mode", async () => {
       activeTemplate.value = "compare";
       await mountBtns();
 
-      expect(btnByTooltip("switch to")).toBeFalsy();
+      expect(btnByTooltip("switch to 3D")).toBeTruthy();
     });
 
     test("hides back-to-POIs without a poi or comparePoi", async () => {
@@ -273,10 +271,48 @@ describe("EodashMapBtns", () => {
     });
   });
 
+  describe("deep-linked comparison controls", () => {
+    test.each([true, false])(
+      "can close an expert comparison when the picker is enabled: %s",
+      async (compareIndicators) => {
+        activeTemplate.value = "expert";
+        compareIndicator.value = "comparison-indicator";
+        await mountBtns({ props: { compareIndicators } });
+
+        const button = btnByTooltip("Close comparison");
+        expect(button?.querySelector("svg path")?.getAttribute("d")).toBe(
+          mdiCompareRemove,
+        );
+        button?.click();
+        expect(btns.onCompareClick).toHaveBeenCalledWith(compareIndicators);
+      },
+    );
+
+    test("shows the close control for a loaded comparison without an indicator parameter", async () => {
+      activeTemplate.value = "expert";
+      await mountBtns({
+        props: { compareIndicators: false },
+        initialState: {
+          stac: { selectedCompareStac: { id: "loaded-comparison" } },
+        },
+      });
+
+      expect(btnByTooltip("Close comparison")).toBeTruthy();
+    });
+
+    test("hides comparison controls when disabled and no comparison is active", async () => {
+      activeTemplate.value = "expert";
+      await mountBtns({ props: { compareIndicators: false } });
+
+      expect(btnByTooltip("Compare mode")).toBeFalsy();
+      expect(btnByTooltip("Close comparison")).toBeFalsy();
+    });
+  });
+
   describe("compare icon", () => {
     /** @returns {string | null | undefined} */
     const compareIconPath = () =>
-      btnByTooltip("Compare mode")
+      (btnByTooltip("Compare mode") ?? btnByTooltip("Close comparison"))
         ?.querySelector("svg path")
         ?.getAttribute("d");
 

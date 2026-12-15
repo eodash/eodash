@@ -4,12 +4,14 @@ import { buffer, containsExtent } from "ol/extent";
 import { transformExtent } from "ol/proj";
 import { sanitizeBbox } from "@eodash/stac/helpers";
 import { datetime, indicator, poi } from "@/store/states";
+import { mapButton } from "../../support/globe";
 import {
   bootExpert,
   drawtoolsLayerId,
   selectFeature,
   selectIndicator,
   targetFeatures,
+  waitForSelection,
 } from "../../support/template";
 
 const STAC_ENDPOINT =
@@ -33,15 +35,6 @@ describe("expert template - POI selection (STAC output)", () => {
   // `eox-map` dispatches `layerschanged` once per `set layers`, so this counts
   // how many times the app wrote the map.
   let mapWrites = 0;
-
-  /**
-   * The map button whose tooltip text matches; icon buttons have no name.
-   * @param {string} text
-   */
-  const btnByTooltip = (text) =>
-    [...document.querySelectorAll(".map-buttons button")].find((b) =>
-      b.textContent?.includes(text),
-    );
 
   /**
    * Whether the map shows the whole selected collection. `zoomExtent` reads back
@@ -86,6 +79,7 @@ describe("expert template - POI selection (STAC output)", () => {
       },
       { timeout: TIMEOUT },
     );
+    await waitForSelection(ctx.container, TIMEOUT);
   });
 
   afterAll(() => ctx?.app.unmount());
@@ -150,7 +144,7 @@ describe("expert template - POI selection (STAC output)", () => {
   });
 
   test("the back button restores the indicator and its points", async () => {
-    const btn = btnByTooltip("Back to POIs");
+    const btn = mapButton("Back to POIs");
     if (!btn) throw new Error("back to POIs button not shown");
 
     mapWrites = 0;
@@ -194,11 +188,8 @@ describe("expert template - POI selection (STAC output)", () => {
       { timeout: TIMEOUT },
     );
 
-    // selectFeature dispatches the event the interaction would, so the binding
-    // a real click needs is asserted rather than exercised
-    expect(
-      ctx.query("eox-map").selectInteractions?.["SelectLayerClickInteraction"],
-    ).toBeTruthy();
+    // The layer can be ready before the replacement form attaches its listener.
+    await waitForSelection(ctx.container, TIMEOUT);
 
     const selectedId = targetFeatures(ctx.container)[1].get("id");
     selectFeature(ctx.container, 1);

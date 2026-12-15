@@ -52,10 +52,7 @@ describe("expert template", () => {
     expect(ctx.query("#eodash-layout-switcher")).toBeTruthy();
   });
 
-  test("clicking select indicator opens the item filter popup", async () => {
-    await userEvent.click(
-      page.getByRole("button", { name: "Select indicator" }),
-    );
+  test("auto-opens the item filter popup on initial boot", async () => {
     // The popup teleports to document.body, so query the document.
     await expect
       .poll(() => document.querySelector("eox-itemfilter"), {

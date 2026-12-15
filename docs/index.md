@@ -68,7 +68,7 @@ export default createEodash({
   },
 });
 ```
-See [Templates](/templates) for the built-in templates and [Configuration](/configuration) for all available options.
+See [Templates](/templates) for the built-in templates and [Configuration](/configuration) for all available options. Embedding applications can subscribe to [user activity events](/activity) without adding an analytics provider to eodash.
 
 5. Build eodash as a Single Page Application
 
