@@ -13,6 +13,7 @@
         .center="initialCenter"
         .zoom="initialZoom"
         .controls="controls"
+        .globeConfig="toRaw(globeConfig)"
       >
         <eox-map-tooltip
           :style="mainTooltipStyles"
@@ -24,6 +25,7 @@
         slot="second"
         ref="compareMap"
         class="fill-height fill-width overflow-none"
+        .globeConfig="toRaw(globeConfig)"
       >
         <eox-map-tooltip
           :style="compareTooltipStyles"
@@ -45,7 +47,7 @@
       <!-- prettier-ignore -->
       <EodashMapBtns
         :style="{
-          gridColumn: (indicator || compareIndicator || poi) && !isGlobe ? responsiveX : '12',
+          gridColumn: (indicator || compareIndicator || poi) ? responsiveX : '12',
           gridRow: responsiveY,
         }"
         :exportMap="(indicator || compareIndicator || poi) ? btnsProps.exportMap : false"
@@ -87,8 +89,8 @@ import {
   mapCompareEl,
   indicator,
   compareIndicator,
-  poi,
   isGlobe,
+  poi,
   tooltipAdapter,
 } from "@/store/states";
 import { storeToRefs } from "pinia";
@@ -117,12 +119,14 @@ import {
 import { inAndOut } from "ol/easing.js";
 import mustache from "mustache";
 import EodashMapBtns from "^/EodashMap/EodashMapBtns.vue";
+import { switchGlobe } from "^/EodashMap/methods/btns";
 
 const props = defineProps({
   /**
    * Default base layers of the map, expects a layer array that will be injected to the BaseLayers group.
    * A collection that declares its own base layers replaces these;
-   * The state `defaultBaseLayers` keeps them as the fallback for collections that do not declare it
+   * The state `defaultBaseLayers` keeps them as the fallback for collections that do not declare it.
+   * Set a layer's initial visibility with `visible` on the layer.
    */
   baseLayers: {
     /** @type {import("vue").PropType<import("@eox/map").EoxLayer[]>} */
@@ -175,6 +179,25 @@ const props = defineProps({
   enableScaleLine: {
     type: Boolean,
     default: true,
+  },
+  /**
+   * 3D Globe appearance and general configurations`:
+   * - `terrain`: Option for whether or not there will be terrain on the globe projection.
+   * - `useHighLOD`: Whether use high level of details or not
+   * - `atmosphere`: Whether to draw an atmosphere around the globe.
+   * - `stars`: Stars around the globe, `true` for the default star map, or the image
+   * URLs of six cube faces. Default star map: Solar System Scope, CC BY 4.0. @see https://www.solarsystemscope.com/textures/
+   *
+   */
+  globeConfig: {
+    /** @type {import("vue").PropType<import("@eox/map").GlobeConfig>} */
+    type: Object,
+    default: () => ({
+      terrain: true,
+      useHighLOD: false,
+      atmosphere: false,
+      stars: true,
+    }),
   },
   /** Grid position of the floating button toolbar. `x` accepts responsive `"mobile/tablet/desktop"` column notation. */
   btnsPosition: {
@@ -281,6 +304,10 @@ const btnsProps = computed(() => ({
 if (btnsProps.value.enableGlobe) {
   await import("@eox/map/src/plugins/globe");
 }
+// A template switch mounts a new map in 2D: start in 2D, then re-enter the
+// globe once the layers are set, so the 2D base layers are kept for the exit.
+const reenterGlobe = isGlobe.value && btnsProps.value.enableGlobe;
+isGlobe.value = false;
 // Prepare containers for scale line and cursor coordinates
 const scaleLineRef = useTemplateRef("scale-line");
 const cursorCoordsRef = useTemplateRef("cursor-coords");
@@ -373,13 +400,11 @@ onMounted(async () => {
   }
   // assign map Element state to eox map
   mapEl.value = eoxMap.value;
-  // enable terrain
-  mapEl.value.globeConfig.terrain = true;
   defaultBaseLayers.value = structuredClone(toRaw(props.baseLayers));
   shouldZoomToExtent.value = props.zoomToExtent;
 
+  mapCompareEl.value = props.enableCompare ? compareMap.value : null;
   if (props.enableCompare) {
-    mapCompareEl.value = compareMap.value;
     // a compare collection is only ever chosen after this, so the compare map
     // opens on the configured background
     assignGroupLayers(compareMap.value, BASE_LAYERS_GROUP, props.baseLayers);
@@ -409,17 +434,20 @@ onMounted(async () => {
     });
   }
 
-  if (!store.selectedStac) {
+  if (store.selectedStac) {
+    await updateIndicatorLayers(eoxMap.value, {
+      readers: eodashCollections,
+      stac: store.selectedStac,
+      timeOrItem: store.selectedItem ?? datetime.value,
+      event: "layers:updated",
+    });
+  } else {
     assignGroupLayers(eoxMap.value, BASE_LAYERS_GROUP, props.baseLayers);
-    return;
   }
 
-  await updateIndicatorLayers(eoxMap.value, {
-    readers: eodashCollections,
-    stac: store.selectedStac,
-    timeOrItem: store.selectedItem ?? datetime.value,
-    event: "layers:updated",
-  });
+  if (reenterGlobe) {
+    switchGlobe();
+  }
 });
 
 // sync map loading with the global loading state

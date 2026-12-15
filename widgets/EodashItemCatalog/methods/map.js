@@ -1,6 +1,6 @@
 import { useOnLayersUpdate } from "@/composables";
 import { onMounted, onUnmounted, watch } from "vue";
-import { tooltipAdapter } from "@/store/states";
+import { mapPosition, tooltipAdapter } from "@/store/states";
 import { CATALOG_GROUP, assignGroupLayers } from "@/eodashSTAC/layers";
 import { assignLayers } from "@/store/actions";
 import { createTransientSuppressor } from "@/composables/useActivity";
@@ -76,7 +76,7 @@ export function renderItemsFeatures(
       {
         type: "select",
         options: {
-          id: "stac-items",
+          id: "stac-items-click",
           condition: "click",
           active: true,
           tooltip: false,
@@ -97,41 +97,29 @@ export function renderItemsFeatures(
     return;
   }
   // should be fixed in eox-map upstream
-  for (const id of ["stac-items", "stac-item-hover"]) {
+  for (const id of ["stac-items-click", "stac-item-hover"]) {
     if (currentMap.selectInteractions?.[id]) currentMap.removeSelect(id);
   }
   assignGroupLayers(currentMap, CATALOG_GROUP, [stacItemsLayer]);
 }
 
 /**
+ * Trigger a search after the map moves. `mapPosition` follows the 2D view, the
+ * compare map (it shares that view) and the globe camera.
+ *
  * @param {import("vue").Ref<any>} itemFilter
  * @param {boolean} bboxFilter
- * @param {import("vue").Ref<import("@eox/map").EOxMap | null>} mapElement
  */
-export const useSearchOnMapMove = (itemFilter, bboxFilter, mapElement) => {
+export const useSearchOnMapMove = (itemFilter, bboxFilter) => {
   if (!bboxFilter) {
     return;
   }
   /** @type {NodeJS.Timeout} */
   let timeout;
-  const handler = () => {
+  watch(mapPosition, () => {
     clearTimeout(timeout);
-    timeout = setTimeout(() => {
-      if (mapElement.value?.projection == "globe") {
-        return;
-      }
-      itemFilter.value?.search();
-    }, 500);
-  };
-
-  watch(
-    mapElement,
-    (map, _, onCleanup) => {
-      map?.map.on("moveend", handler);
-      onCleanup(() => map?.map.un("moveend", handler));
-    },
-    { immediate: true },
-  );
+    timeout = setTimeout(() => itemFilter.value?.search(), 500);
+  });
 };
 /**
  *
@@ -249,7 +237,7 @@ export function useRenderOnFeatureClick(
   );
   /** @param {CustomEvent & { isUser?: boolean }} evt */
   const handler = (evt) => {
-    if (evt.detail.originalEvent.type !== "click") {
+    if (evt.detail.id !== "stac-items-click") {
       return;
     }
     const itemId = evt.detail?.feature?.getId();

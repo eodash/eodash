@@ -142,7 +142,7 @@ export const createOnSelectHandler = (
       return;
     }
 
-    mapElement.value?.selectInteractions["stac-items"]?.highlightById(
+    mapElement.value?.selectInteractions["stac-items-click"]?.highlightById(
       [item.id],
       {
         padding: [100, 100, 100, 100],

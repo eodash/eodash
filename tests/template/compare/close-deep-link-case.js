@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { activeTemplate } from "@/store/states";
+import { isFirstLoad } from "@/utils/states";
 import { analysisGroup } from "../../support/layers";
 import { bootTemplate, TIMEOUT } from "../../support/template";
 
@@ -71,6 +72,10 @@ export function testCloseDeepLink(template) {
         });
       const center = mainMap.map.getView().getCenter()?.slice();
       const zoom = mainMap.map.getView().getZoom();
+      // the url only follows the store once the deep link is fully restored
+      await expect
+        .poll(() => isFirstLoad.value, { timeout: TIMEOUT })
+        .toBe(true);
 
       const closeButton = [
         ...ctx.container.querySelectorAll(".map-buttons button"),
