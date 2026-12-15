@@ -1,61 +1,75 @@
 <template>
   <div ref="container" class="eodash-process-container">
-    <div class="eodash-process-content">
-      <ProcessList :map-element="mapElement" :enable-compare="enableCompare" />
-      <eox-jsonform
-        v-if="jsonformSchema"
-        :key="jsonformKey"
-        ref="jsonformEl"
-        .schema="jsonformSchema"
-      ></eox-jsonform>
-      <EodashChart
-        v-if="!areChartsSeparateLayout"
-        :vega-embed-options="vegaEmbedOptions"
-        :enable-compare="enableCompare"
-      >
-      </EodashChart>
-    </div>
-    <div
-      v-if="
-        showExecBtn ||
-        (processResults.length && isProcessed && !isAsync) ||
-        hasCustomProcessState
-      "
-      class="eodash-process-actions"
-    >
-      <div>
-        <v-btn
-          v-if="hasCustomProcessState"
-          v-tooltip="'Reset process form to default'"
-          aria-label="Reset process form to default"
-          :icon="[mdiRestore]"
-          density="comfortable"
-          size="small"
-          variant="text"
-          @click="resetProcessCustomization"
+    <p v-if="isGlobe" class="pa-4 text-body-2">
+      Processing is available in the 2D map.
+    </p>
+    <div v-show="!isGlobe">
+      <div class="eodash-process-content">
+        <ProcessList
+          :map-element="mapElement"
+          :enable-compare="enableCompare"
         />
+        <eox-jsonform
+          v-if="jsonformSchema"
+          :key="jsonformKey"
+          ref="jsonformEl"
+          .schema="jsonformSchema"
+        ></eox-jsonform>
+        <EodashChart
+          v-if="!areChartsSeparateLayout"
+          :vega-embed-options="vegaEmbedOptions"
+          :enable-compare="enableCompare"
+        >
+        </EodashChart>
       </div>
-      <div class="eodash-process-run-actions">
-        <v-btn
-          v-if="showExecBtn"
-          :loading="loading"
-          :append-icon="[mdiCogPlayOutline]"
-          density="comfortable"
-          size="small"
-          @click="startProcess"
-        >
-          Execute
-        </v-btn>
-        <v-btn
-          v-if="processResults.length && isProcessed && !isAsync"
-          color="primary"
-          :append-icon="[mdiDownloadCircleOutline]"
-          size="small"
-          density="comfortable"
-          @click="downloadResults"
-        >
-          Download
-        </v-btn>
+      <div
+        v-if="showExecBtn || (processResults.length && isProcessed && !isAsync)"
+        class="eodash-process-actions"
+      ></div>
+      <div
+        v-if="
+          showExecBtn ||
+          (processResults.length && isProcessed && !isAsync) ||
+          hasCustomProcessState
+        "
+        class="eodash-process-actions"
+      >
+        <div>
+          <v-btn
+            v-if="hasCustomProcessState"
+            v-tooltip="'Reset process form to default'"
+            aria-label="Reset process form to default"
+            :icon="[mdiRestore]"
+            density="comfortable"
+            size="small"
+            variant="text"
+            @click="resetProcessCustomization"
+          />
+        </div>
+        <div class="eodash-process-run-actions">
+          <v-btn
+            v-if="showExecBtn"
+            :loading="loading"
+            style="margin-right: 8px"
+            :append-icon="[mdiCogPlayOutline]"
+            density="comfortable"
+            size="small"
+            @click="startProcess"
+          >
+            Execute
+          </v-btn>
+          <v-btn
+            v-if="processResults.length && isProcessed && !isAsync"
+            color="primary"
+            style="margin-right: 8px"
+            :append-icon="[mdiDownloadCircleOutline]"
+            size="small"
+            density="comfortable"
+            @click="downloadResults"
+          >
+            Download
+          </v-btn>
+        </div>
       </div>
     </div>
   </div>
@@ -83,6 +97,7 @@ import {
   chartSpec,
   compareChartSpec,
   areChartsSeparateLayout,
+  isGlobe,
 } from "@/store/states";
 import { download, getDrawToolsProperties } from "./methods/utils";
 import { compareJobs, jobs } from "./states";

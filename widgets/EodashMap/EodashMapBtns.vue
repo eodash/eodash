@@ -1,7 +1,7 @@
 <template>
   <div ref="rootRef" class="map-buttons d-flex flex-column align-end">
     <button
-      v-if="enableZoom && !isGlobe"
+      v-if="enableZoom"
       class="primary small circle small-elevate"
       @click="onMapZoomIn"
     >
@@ -11,7 +11,7 @@
       <div class="tooltip left">Zoom in</div>
     </button>
     <button
-      v-if="enableZoom && !isGlobe"
+      v-if="enableZoom"
       class="primary small circle small-elevate"
       @click="onMapZoomOut"
     >
@@ -33,7 +33,7 @@
     <ExportState v-if="exportMap" v-model="showMapState" />
 
     <button
-      v-if="changeProjection && !!availableMapProjection"
+      v-if="changeProjection && !!availableMapProjection && !isGlobe"
       class="primary small circle small-elevate"
       @click="changeMapProjection(availableMapProjection)"
     >
@@ -43,7 +43,7 @@
       <div class="tooltip left">Change map projection</div>
     </button>
     <button
-      v-if="(compareIndicators || isInCompareMode) && !isGlobe"
+      v-if="compareIndicators || isInCompareMode"
       class="primary small circle small-elevate"
       @click="openCompare"
     >
@@ -55,7 +55,7 @@
       </div>
     </button>
     <button
-      v-if="enableGlobe && !isInCompareMode"
+      v-if="enableGlobe"
       class="primary small circle small-elevate"
       @click="switchGlobe"
     >
@@ -91,7 +91,7 @@
       ></eox-feedback>
     </div>
     <button
-      v-if="mapEl && !isGlobe && enableSearch"
+      v-if="mapEl && enableSearch"
       class="primary small circle small-elevate"
     >
       <eox-geosearch
@@ -109,7 +109,7 @@
       ></eox-geosearch>
     </button>
     <button
-      v-if="enableGeolocation"
+      v-if="enableGeolocation && !isGlobe"
       class="primary small circle small-elevate"
       @click="onGeolocationClick"
     >
@@ -180,7 +180,7 @@ import {
   mapPosition,
   poi,
 } from "@/store/states";
-import { useMosaicState, normalizeGlobeZoom } from "@/eodashSTAC/mosaic";
+import { useMosaicState } from "@/eodashSTAC/mosaic";
 import {
   mdiCompare,
   mdiCompareRemove,
@@ -423,8 +423,7 @@ const showItemViewHint = computed(
 
 const showZoomHint = computed(() => {
   if (!latestLayer.value || isItemView.value) return false;
-  const rawZ = mapPosition.value?.[2] ?? 4;
-  return normalizeGlobeZoom(rawZ) < visibilityThreshold.value;
+  return (mapPosition.value?.[2] ?? 4) < visibilityThreshold.value;
 });
 
 const showNoDataHint = computed(

@@ -25,6 +25,7 @@ import {
   toShortLayerKey,
 } from "@/utils/layer-state-helpers";
 import { useSTAcStore } from "@/store/stac";
+import { availableMapProjection, isGlobe } from "@/store/states";
 import {
   registerProjections,
   setMapProjFromCol,
@@ -37,6 +38,17 @@ export const CATALOG_GROUP = "CatalogGroup";
 export const ANALYSIS_GROUP = "AnalysisGroup";
 export const PROCESS_GROUP = "ProcessGroup";
 export const OVERLAY_GROUP = "OverlayGroup";
+
+// base layers in other projections, e.g. polar stereographic, cover part of
+// the globe and leave the rest white
+const GLOBE_PROJECTIONS = ["EPSG:3857", "EPSG:4326", "CRS:84"];
+
+/**
+ * Each map's base layers before the globe dropped the ones that do not cover
+ * it, restored when leaving the globe.
+ * @type {WeakMap<import("@eox/map").EOxMap, import("@eox/map").EoxLayer[]>}
+ */
+const baseLayers2D = new WeakMap();
 
 /**
  * @typedef {object} LayerGroupDefinition
@@ -87,6 +99,27 @@ export const assignGroupLayers = (map, id, layers, event) => {
 };
 
 /**
+ * Drops the base layers that do not cover the globe, keeping them for
+ * {@link restoreBaseLayers2D}.
+ *
+ * @param {import("@eox/map").EOxMap} map - Main or compare map instance
+ */
+export const assignGlobeBaseLayers = (map) =>
+  assignGroupLayers(
+    map,
+    BASE_LAYERS_GROUP,
+    globeBaseLayers(map, groupLayers(map.layers, BASE_LAYERS_GROUP)),
+  );
+
+/**
+ * Brings back the base layers the globe dropped.
+ *
+ * @param {import("@eox/map").EOxMap} map - Main or compare map instance
+ */
+export const restoreBaseLayers2D = (map) =>
+  assignGroupLayers(map, BASE_LAYERS_GROUP, baseLayers2D.get(map) ?? []);
+
+/**
  * Builds and assigns all base, data, and overlay layers for a selected indicator.
  *
  * @param {import("@eox/map").EOxMap | null} map - Map instance
@@ -114,7 +147,24 @@ export const updateIndicatorLayers = async (
     stac,
     timeOrItem,
   });
-  await assignLayers(map, layers, event);
+  // here, not in `buildIndicatorLayers`: the timelapse builds layers in 3D too
+  await assignLayers(
+    map,
+    isGlobe.value && map
+      ? patchGroupLayers(
+          layers,
+          BASE_LAYERS_GROUP,
+          globeBaseLayers(map, groupLayers(layers, BASE_LAYERS_GROUP)),
+        )
+      : layers,
+    event,
+  );
+  // a hidden map can miss a 3D switch, e.g. compare
+  if (map && (map.projection === "globe") !== isGlobe.value) {
+    map.projection = isGlobe.value
+      ? "globe"
+      : availableMapProjection.value || "EPSG:3857";
+  }
   zoomToCollection(map, stac);
 
   return items;
@@ -180,7 +230,7 @@ export const buildIndicatorLayers = async (
     {
       client: axios,
       // @ts-expect-error eox-map types this as ProjectionLike, it is a code here
-      viewProjection: getProjectionCode(map?.projection) || "EPSG:3857",
+      viewProjection: getProjectionCode(map?.OLprojection) || "EPSG:3857",
       tileMatrixSets: tileMatrixSetRegistry,
       upscalingEndpoints: supportedUpscalingEndpoints,
     },
@@ -361,7 +411,7 @@ async function buildDataLayers(map, { readers, stac, timeOrItem, context }) {
       layerExtent,
       transformExtent,
       // @ts-expect-error eox-map types this as ProjectionLike, it is a code here
-      viewProjection: getProjectionCode(map?.projection) || "EPSG:3857",
+      viewProjection: getProjectionCode(map?.OLprojection) || "EPSG:3857",
       ...layerTimeProperties,
       ...context,
     },
@@ -406,6 +456,44 @@ function layerGroup(id, layers) {
     properties: { id, defaultVisible: true, ...GROUPS[id]?.properties },
     layers,
   };
+}
+
+/**
+ * Keeps `baseLayers` for leaving the globe and returns the ones in a world
+ * projection, with one of them visible.
+ *
+ * @param {import("@eox/map").EOxMap} map - The map the base layers belong to
+ * @param {import("@eox/map").EoxLayer[]} baseLayers
+ * @returns {import("@eox/map").EoxLayer[]}
+ */
+function globeBaseLayers(map, baseLayers) {
+  // a copy: eox-map keeps writing visibility into the definitions it was given
+  baseLayers2D.set(
+    map,
+    normalizeBaseLayers(baseLayers, defaultBaseLayers.value),
+  );
+  return normalizeBaseLayers(
+    baseLayers.filter((layer) =>
+      GLOBE_PROJECTIONS.includes(
+        // @ts-expect-error eox-map types this as ProjectionLike, it is a code here
+        ("source" in layer && getProjectionCode(layer.source?.projection)) ||
+          "EPSG:3857",
+      ),
+    ),
+    defaultBaseLayers.value,
+  );
+}
+
+/**
+ * The layers of the group `id` within `layers`.
+ *
+ * @param {import("@eox/map").EoxLayer[]} layers
+ * @param {string} id
+ * @returns {import("@eox/map").EoxLayer[]}
+ */
+function groupLayers(layers, id) {
+  const group = layers.find((layer) => layer.properties?.id === id);
+  return group && "layers" in group ? group.layers : [];
 }
 
 /**

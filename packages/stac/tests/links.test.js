@@ -97,6 +97,7 @@ describe("layers from links", () => {
     expect(layer.source.params).toEqual({
       LAYERS: "L",
       TILED: true,
+      TRANSPARENT: true,
       VERSION: "1.3.0",
       STYLES: "raster",
       TIME: "2023-01-01",
