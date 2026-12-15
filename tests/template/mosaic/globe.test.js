@@ -124,6 +124,8 @@ describe("mosaic globe", () => {
         timeout: TIMEOUT,
       })
       .toBe(olUrl());
+    // the picked day, so a wrong url on both sides fails too
+    expect(olUrl()).toContain("datetime=2020-01-01");
   });
 
   test("the time range change raises no error alert", async () => {

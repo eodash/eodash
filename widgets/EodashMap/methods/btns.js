@@ -35,6 +35,11 @@ export const switchGlobe = () => {
       map.projection = "globe";
     }
   }
+  // a projection change gives each map a new view, which unlinks the compare map
+  const [main, compare] = maps;
+  if (compare) {
+    compare.sync = main.id;
+  }
   isGlobe.value = !isGlobe.value;
 };
 

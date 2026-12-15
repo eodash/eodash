@@ -75,17 +75,6 @@ describe("explore globe - catalog", () => {
     mapEl.getLayerById(FOOTPRINTS_ID)?.getSource()?.getFeatures()?.length ?? 0;
 
   /**
-   * Footprints the map was given. In 3D the hidden 2D map never loads its
-   * source, so its feature count cannot be read there.
-   */
-  const getFootprintCount = () => {
-    const url = mapEl.getLayerById(FOOTPRINTS_ID)?.getSource()?.getUrl();
-    if (!url) return 0;
-    const json = decodeURIComponent(url.slice(url.indexOf(",") + 1));
-    return JSON.parse(json).features.length;
-  };
-
-  /**
    * Footprints drawn on the globe. eox-map draws the footprint GeoJSON as a
    * native vector once its own fetch of the data url resolved.
    */
@@ -152,20 +141,21 @@ describe("explore globe - catalog", () => {
     routes["/search"] = { type: "FeatureCollection", features: [ITEMS[0]] };
     ctx.query("eox-itemfilter").search();
 
+    // the selected item-c is kept in the results, ahead of the search's item-a
     await expect
-      .poll(() => ctx.query("eox-itemfilter")?.results?.length, {
-        timeout: TIMEOUT,
-      })
-      .toBeLessThan(ITEMS.length);
+      .poll(
+        () =>
+          ctx
+            .query("eox-itemfilter")
+            ?.results?.map((/** @type {any} */ r) => r.id),
+        { timeout: TIMEOUT },
+      )
+      .toEqual(["item-c", "item-a"]);
   });
 
   test("the footprints on the globe follow the new results", async () => {
     // the map updates the footprints in place; depends on the search above
-    const count = await until(() => {
-      const n = getFootprintCount();
-      return n > 0 && n < ITEMS.length && n;
-    }, "new footprints");
-    await expect.poll(globeFootprintCount, { timeout: TIMEOUT }).toBe(count);
+    await expect.poll(globeFootprintCount, { timeout: TIMEOUT }).toBe(2);
   });
 
   test("moving the camera searches the area in view", async () => {
