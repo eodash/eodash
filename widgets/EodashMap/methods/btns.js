@@ -19,10 +19,11 @@ export const switchGlobe = () => {
   if (!mapEl.value) {
     return;
   }
-  // the compare map joins while it shows a collection
+  const compareMap = mapCompareEl.value;
   const maps =
-    mapCompareEl.value && useSTAcStore().selectedCompareStac
-      ? [mapEl.value, mapCompareEl.value]
+    compareMap &&
+    (useSTAcStore().selectedCompareStac || compareMap.projection === "globe")
+      ? [mapEl.value, compareMap]
       : [mapEl.value];
   for (const map of maps) {
     if (isGlobe.value) {

@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import "@eox/map";
+import "@eox/map/src/plugins/globe";
 import registerProjectionDefinition from "@eox/map/src/helpers/register-projection";
 import { switchGlobe } from "^/EodashMap/methods/btns";
 import { useSTAcStore } from "@/store/stac";
@@ -29,7 +30,7 @@ const createMap = (id) => {
 /** @param {any} map */
 const projectionOf = (map) => map.map.getView().getProjection().getCode();
 
-// Leaving 3D only: entering builds a globe, which eox-map owns and tests.
+// Leaving 3D only: entering is eox-map's, which builds and tests the globe.
 describe("switchGlobe", () => {
   /** @type {any} */
   let map;
@@ -74,5 +75,18 @@ describe("switchGlobe", () => {
     switchGlobe();
 
     expect(projectionOf(compare)).toBe("EPSG:3857");
+  });
+
+  test("leaving 3D takes a closed compare map off the globe too", async () => {
+    // a compare map still on the globe after compare was closed
+    compare.projection = "globe";
+    await expect.poll(() => compare.globeEnabled).toBe(true);
+    const disable = vi.spyOn(window.eoxMapGlobe, "disable");
+
+    switchGlobe();
+
+    // the teardown waits for an exit flight the unsized test map never finishes
+    await expect.poll(() => disable).toHaveBeenCalledWith(compare);
+    disable.mockRestore();
   });
 });

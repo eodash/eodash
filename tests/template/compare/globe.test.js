@@ -5,8 +5,6 @@ import {
   chooseIndicator,
   enterGlobe,
   inGlobe,
-  leaveGlobe,
-  leftGlobe,
   mapButton,
   until,
 } from "../../support/globe";
@@ -20,7 +18,7 @@ const MAIN_TITLE = "Nitrogen Dioxide (Monthly)";
 const COMPARE_ID = "N2_CO2_mean";
 const COMPARE_TITLE = "Carbon Dioxide from OMI (daily)";
 
-// One boot, one journey: compare opened and closed while the globe is shown.
+// One boot, one journey: compare opened while the globe is shown.
 describe("expert template - compare mode in 3D", () => {
   /** @type {Awaited<ReturnType<typeof bootExpert>>} */
   let ctx;
@@ -60,21 +58,5 @@ describe("expert template - compare mode in 3D", () => {
     await expect.poll(() => inGlobe(compare), { timeout: TIMEOUT }).toBe(true);
     expect(inGlobe(ctx.query("eox-map#main"))).toBe(true);
     expect(ctx.query(".v-alert")).toBeNull();
-  });
-
-  test("after closing compare, switching to 2D leaves the hidden compare map alone", async () => {
-    const btn = mapButton("Close comparison");
-    if (!btn) throw new Error("compare close button not shown");
-    await userEvent.click(btn);
-    await expect
-      .poll(() => activeTemplate.value, { timeout: TIMEOUT })
-      .toBe("expert");
-
-    const main = ctx.query("eox-map#main");
-    await leaveGlobe(ctx.container, main);
-
-    await expect.poll(() => leftGlobe(main), { timeout: TIMEOUT }).toBe(true);
-    // it follows `isGlobe` with its next collection
-    expect(ctx.query("eox-map#compare").globeEnabled).toBe(true);
   });
 });
