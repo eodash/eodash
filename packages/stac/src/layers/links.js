@@ -459,8 +459,12 @@ export const createLayersFromLinks = async (
         format: {
           /** @type {"MVT"} */
           type: "MVT",
-          idProperty: vectorTileLink.idProperty,
-          layers: vectorTileLink.layers,
+          ...(vectorTileLink.idProperty !== undefined
+            ? { idProperty: vectorTileLink.idProperty }
+            : {}),
+          ...(vectorTileLink.layers !== undefined
+            ? { layers: vectorTileLink.layers }
+            : {}),
         },
         url: href,
         projection: projectionCode,

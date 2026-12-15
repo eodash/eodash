@@ -52,6 +52,35 @@ describe("process-state-helpers", () => {
     };
     expect(extractSchemaDefaults(schema)).toEqual({ a: 3, c: "first" });
   });
+
+  test("serializes native OL features with properties and geometry", () => {
+    const mockFeature = {
+      ol_uid: "42",
+      getId: () => "feat-1",
+      getProperties: () => ({
+        id: "feat-1",
+        cluster_id: "7",
+        _internal: true,
+        geometry: { ignored: true },
+      }),
+      getGeometry: () => ({
+        getType: () => "Point",
+        getCoordinates: () => [16.37, 48.21],
+      }),
+    };
+    expect(sanitizeFormValue(mockFeature)).toEqual({
+      type: "Feature",
+      id: "feat-1",
+      properties: {
+        id: "feat-1",
+        cluster_id: "7",
+      },
+      geometry: {
+        type: "Point",
+        coordinates: [16.37, 48.21],
+      },
+    });
+  });
 });
 
 describe("layer-state-helpers and layer-delta-helpers", () => {

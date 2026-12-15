@@ -114,7 +114,7 @@ describe("EodashProcess auto-exec option", () => {
   });
 
   test.each([false, true])(
-    "skips URL hydration and auto-runs on the first edit (compare=%s)",
+    "auto-runs once on URL hydration without activity and re-runs on user edit (compare=%s)",
     async (enableCompare) => {
       const state = enableCompare
         ? processFormState.compare
@@ -128,17 +128,26 @@ describe("EodashProcess auto-exec option", () => {
         expect(spies.initProcess).toHaveBeenCalledWith(
           expect.objectContaining({ enableCompare }),
         );
+        const root = /** @type {Element} */ (
+          document.querySelector(".eodash-process-container")
+        );
+        const activity = vi.fn();
+        root.addEventListener("eox:activity", activity);
         primeForm();
         const form = /** @type {import("@eox/jsonform").EOxJSONForm} */ (
           jsonformEl()
         );
-        // A spatial field can report a distinct value after ordinary startup.
         form.dispatchEvent(new Event("change"));
-        await new Promise((resolve) => setTimeout(resolve, 250));
+        await expect
+          .poll(() => spies.handleProcesses.mock.calls.length)
+          .toBe(1);
+        expect(activity).not.toHaveBeenCalled();
+
+        // Subsequent non-user normalization events do not re-execute.
         form.value = { aoi: ["normalized-feature"] };
         form.dispatchEvent(new Event("change"));
         await new Promise((resolve) => setTimeout(resolve, 250));
-        expect(spies.handleProcesses).not.toHaveBeenCalled();
+        expect(spies.handleProcesses).toHaveBeenCalledTimes(1);
 
         form.value = { aoi: ["edited-feature"] };
         form.dispatchEvent(
@@ -146,7 +155,7 @@ describe("EodashProcess auto-exec option", () => {
         );
         await expect
           .poll(() => spies.handleProcesses.mock.calls.length)
-          .toBe(1);
+          .toBe(2);
         expect(execButton()).toBeFalsy();
       } finally {
         state.restored.value = null;

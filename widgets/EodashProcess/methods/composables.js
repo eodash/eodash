@@ -147,11 +147,19 @@ export function useAutoExec(
         autoExec.value &&
         el === jsonformEl.value &&
         collection === hydration?.selectedStac.value;
-      const run = useDebounceFn((/** @type {Event | undefined} */ event) => {
-        if (isCurrent() && !hydration?.resettingForm?.value) {
-          return event ? startProcess(event) : startProcess();
-        }
-      }, 200);
+      let executedOnRestore = false;
+      const run = useDebounceFn(
+        async (/** @type {Event | undefined} */ event) => {
+          if (isCurrent() && !hydration?.resettingForm?.value) {
+            const ran = await (event ? startProcess(event) : startProcess());
+            if (wasRestored && !event && ran) {
+              executedOnRestore = true;
+            }
+            return ran;
+          }
+        },
+        200,
+      );
 
       const wasRestored =
         Object.keys(hydration?.restored.value ?? {}).length > 0;
@@ -168,12 +176,14 @@ export function useAutoExec(
             if (!isUser) return;
             hydration.resettingForm.value = false;
           }
-          if (!wasRestored || isUser) run(isUser ? event : undefined);
+          if (!wasRestored || isUser || !executedOnRestore) {
+            run(isUser ? event : undefined);
+          }
         },
         { signal },
       );
 
-      if (!wasRestored && (!wasExec || el !== previousEl)) {
+      if (!wasExec || el !== previousEl) {
         if (!el.editor?.ready) await nextTick();
         if (isCurrent() && el.editor?.ready) run(undefined);
       }

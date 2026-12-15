@@ -73,7 +73,7 @@ These four overrides are shareable with the indicator (and comparison indicator,
 
 Each layer payload is keyed by the layer's stable identifier. STAC data layers use `collection;:;link-or-asset`, omitting the item and projection; layers with standalone IDs use those IDs. A layer entry may include `visible`, `opacity`, `datetime`, or a `config` object keyed by the layer form's field names. Form overrides apply only to the matching layer and are not restored for forms with `options.persist_state: false`.
 
-A process payload is an object keyed by processing form field name, for example `{ "example_parameter_1": 7 }`. It contains inputs, not results or job status. Restoring inputs does not submit a process. Forms configured to run automatically resume auto-execution when the user edits a restored input.
+A process payload is an object keyed by processing form field name, for example `{ "example_parameter_1": 7 }`. It contains inputs, not results or job status. Manual forms (with an **Execute** button) restore their inputs without submitting the process; forms configured with `options.execute: true` (auto-execute) execute automatically once their restored inputs are hydrated.
 
 The URL only includes differences from defaults. Resetting layer or process customizations removes the corresponding overrides for that map. Selecting a different indicator clears its previous overrides, and closing comparison clears the comparison overrides without changing the main map's overrides.
 

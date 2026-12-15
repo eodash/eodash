@@ -13,12 +13,39 @@ export function sanitizeFormValue(val) {
     return val.map((v) => sanitizeFormValue(v));
   }
   if (val && typeof val === "object") {
-    // If it's a native OL feature or has getProperties/ol_uid, convert to a plain serializable form
+    // Convert native OL features into compact GeoJSON/plain feature objects
+    // while preserving non-geometry properties for matching and templates.
     if (typeof val.getProperties === "function" || val.ol_uid) {
-      const props =
+      const geom =
+        typeof val.getGeometry === "function" ? val.getGeometry() : null;
+      const geometry =
+        geom &&
+        typeof geom.getType === "function" &&
+        typeof geom.getCoordinates === "function"
+          ? {
+              type: geom.getType(),
+              coordinates: sanitizeFormValue(geom.getCoordinates()),
+            }
+          : undefined;
+      const rawProps =
         typeof val.getProperties === "function" ? val.getProperties() : {};
-      const id = val.getId?.() || props.id || props.ID || val.ol_uid;
-      return { id };
+      /** @type {Record<string, any>} */
+      const properties = {};
+      for (const [k, v] of Object.entries(rawProps)) {
+        if (k === "geometry" || k.startsWith("_") || typeof v === "function") {
+          continue;
+        }
+        properties[k] = sanitizeFormValue(v);
+      }
+      const explicitId = val.getId?.() ?? rawProps.id ?? rawProps.ID;
+      /** @type {Record<string, any>} */
+      const serialized = {
+        type: "Feature",
+        ...(explicitId !== undefined ? { id: explicitId } : {}),
+        properties,
+        ...(geometry ? { geometry } : {}),
+      };
+      return serialized;
     }
     /** @type {Record<string, any>} */
     const res = {};

@@ -323,8 +323,21 @@ const startProcess = async (triggerEvent) => {
 
   const anyDrawtoolPropertyEmpty = drawToolsProperties.some(
     (drawToolsProperty) => {
+      const propSchema = jsonformSchema.value?.properties?.[drawToolsProperty];
       //@ts-expect-error jsonform.value is not typed
       const val = jsonformEl.value?.value?.[drawToolsProperty];
+      const expectsOlFeature =
+        ["feature", "features"].includes(propSchema?.format) &&
+        !propSchema?.options?.featureProperty;
+      if (expectsOlFeature) {
+        const items = Array.isArray(val) ? val : val ? [val] : [];
+        if (
+          !items.length ||
+          items.some((item) => typeof item?.getProperties !== "function")
+        ) {
+          return true;
+        }
+      }
       return (
         !val ||
         (Array.isArray(val) && !val.length) ||
