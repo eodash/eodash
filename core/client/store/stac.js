@@ -237,6 +237,21 @@ export const useSTAcStore = defineStore("stac", () => {
     });
   }
 
+  const selectSelectionOwner = (
+    /** @type {boolean} */ isCompare,
+    /** @type {boolean} */ isPoi,
+    /** @type {import("@eodash/stac").STACCollection} */ stacData,
+  ) => {
+    const nextIndicatorId = isPoi
+      ? isCompare
+        ? compareIndicator.value
+        : indicator.value
+      : useGetSubCodeId(stacData);
+    const nextPoiId = isPoi ? (stacData?.id ?? "") : "";
+    setSelectionOwner(isCompare, nextIndicatorId, nextPoiId);
+    return { nextIndicatorId, nextPoiId };
+  };
+
   /**
    * Fetches the selected STAC object and assigns it to `selectedStac`.
    *
@@ -257,13 +272,11 @@ export const useSTAcStore = defineStore("stac", () => {
     }
 
     await axios.get(absoluteUrl.value).then(async (resp) => {
-      const nextIndicatorId = isPoi
-        ? indicator.value
-        : useGetSubCodeId(resp.data);
-      const nextPoiId = isPoi
-        ? useGetSubCodeId(resp.data) || resp.data?.id || ""
-        : "";
-      setSelectionOwner(false, nextIndicatorId, nextPoiId);
+      const { nextIndicatorId, nextPoiId } = selectSelectionOwner(
+        false,
+        isPoi,
+        resp.data,
+      );
 
       await updateEodashCollections(
         eodashCollections,
@@ -326,13 +339,11 @@ export const useSTAcStore = defineStore("stac", () => {
       absoluteUrl.value = constructPoiUrl(relativePath, compareIndicator.value);
     }
     await axios.get(absoluteUrl.value).then(async (resp) => {
-      const nextIndicatorId = isPOI
-        ? compareIndicator.value
-        : useGetSubCodeId(resp.data);
-      const nextPoiId = isPOI
-        ? useGetSubCodeId(resp.data) || resp.data?.id || ""
-        : "";
-      setSelectionOwner(true, nextIndicatorId, nextPoiId);
+      const { nextIndicatorId, nextPoiId } = selectSelectionOwner(
+        true,
+        isPOI,
+        resp.data,
+      );
 
       await updateEodashCollections(
         eodashCompareCollections,

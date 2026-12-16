@@ -265,6 +265,7 @@ export const buildIndicatorLayers = async (
     map,
     fullLayers,
     readers,
+    context,
   );
   await registerProjections([
     ...projections,
@@ -284,17 +285,35 @@ export const buildIndicatorLayers = async (
  * @param {import("@eox/map").EOxMap | null} map
  * @param {import("@eox/map").EoxLayer[]} layers
  * @param {import("@eodash/stac").Reader[]} [readers]
+ * @param {import("@eodash/stac").BuildContext} [context]
  * @returns {Promise<import("@eodash/stac").Projection[]>}
  */
-async function applyRestoredPropertiesForMap(map, layers, readers = []) {
+async function applyRestoredPropertiesForMap(
+  map,
+  layers,
+  readers = [],
+  context,
+) {
+  const isStateful = context?.stateful !== false;
   const side =
     map?.id === "compare" ? layerPanelState.compare : layerPanelState.main;
-  const overrides = side.overrides.value;
+  const rawOverrides = side.overrides.value;
+  /** @type {import("@/utils/layer-state-helpers").LayerOverrides | null} */
+  let overrides = rawOverrides;
+  if (!isStateful && rawOverrides) {
+    /** @type {import("@/utils/layer-state-helpers").LayerOverrides} */
+    const frameOverrides = Object.create(null);
+    for (const [key, entry] of Object.entries(rawOverrides)) {
+      const { datetime: _ignored, ...rest } = entry;
+      if (Object.keys(rest).length > 0) frameOverrides[key] = rest;
+    }
+    overrides = Object.keys(frameOverrides).length > 0 ? frameOverrides : null;
+  }
 
   /** @type {import("@eodash/stac").Projection[]} */
   const extraProjections = [];
 
-  if (overrides && readers.length) {
+  if (isStateful && overrides && readers.length) {
     const flatBefore = getFlatLayers(layers);
 
     /** @type {Set<string>} */
@@ -302,15 +321,24 @@ async function applyRestoredPropertiesForMap(map, layers, readers = []) {
     for (const layer of flatBefore) {
       if (!layer.properties?.id || layer.type === "Group") continue;
       const id = layer.properties.id;
-      const override = overrides[toShortLayerKey(id)];
+      const shortKey = toShortLayerKey(id);
+      const override = overrides[shortKey];
+      const isGeoZarrSource =
+        "source" in layer && layer.source?.type === "GeoZarr";
       if (
         !override?.datetime ||
         !layer.properties.layerDatetime ||
-        layer.properties.layerDatetime.sliceMap
+        layer.properties.layerDatetime.sliceMap ||
+        (isGeoZarrSource && !layer.properties.layerDatetime.controlValues)
       ) {
         continue;
       }
-      const defaultDt = resolveDefaultLayerDatetime(layer);
+      const defaultDt =
+        side.baselineDatetimes.value[shortKey] ??
+        resolveDefaultLayerDatetime(layer);
+      if (defaultDt !== undefined && !side.baselineDatetimes.value[shortKey]) {
+        side.baselineDatetimes.value[shortKey] = defaultDt;
+      }
       if (override.datetime === defaultDt) {
         continue;
       }
@@ -328,19 +356,11 @@ async function applyRestoredPropertiesForMap(map, layers, readers = []) {
         override.datetime,
         id,
         layers,
+        context,
       );
       if (rebuilt?.length) {
         extraProjections.push(...(projections ?? []));
-        retainLayerDatetimeBaseline(rebuilt, id, defaultDt);
-        for (const nextLayer of getFlatLayers(rebuilt)) {
-          if (
-            nextLayer.properties &&
-            getLayerCollectionPrefix(nextLayer.properties.id) === prefix
-          ) {
-            nextLayer.properties.layerControlExpand = true;
-            nextLayer.properties.layerControlToolsExpand = true;
-          }
-        }
+        retainLayerDatetimeBaseline(rebuilt, id, defaultDt, true);
         layers.splice(0, layers.length, ...rebuilt);
       }
     }
@@ -349,8 +369,9 @@ async function applyRestoredPropertiesForMap(map, layers, readers = []) {
   applyRestoredLayerProperties(
     layers,
     overrides,
-    side.baseline.value,
-    side.values.value,
+    isStateful ? side.baseline.value : undefined,
+    isStateful ? side.values.value : undefined,
+    isStateful ? side.baselineDatetimes.value : undefined,
   );
   return extraProjections;
 }

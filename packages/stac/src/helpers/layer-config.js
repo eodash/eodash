@@ -10,7 +10,7 @@ import {
 /**
  * Stored layer configuration form values keyed by editor type.
  *
- * @typedef {Partial<Record<"style" | "tileUrl", Record<string, any>>>} FormValues
+ * @typedef {Partial<Record<"style" | "tileUrl", Record<string, unknown>>>} FormValues
  */
 
 /**
@@ -116,6 +116,7 @@ function extractLayerConfig(state, style, rasterJsonform, layerConfigType) {
 function seedSchemaDefaults(schema, values) {
   if (!schema || typeof schema !== "object" || !values) return schema;
   const cloned = JSON.parse(JSON.stringify(schema));
+  const isAutofill = cloned.autofill === true;
 
   /**
    * @param {Record<string, any> | undefined} node
@@ -151,6 +152,32 @@ function seedSchemaDefaults(schema, values) {
     }
   };
   walk(cloned, new Set());
+
+  if (
+    isAutofill &&
+    cloned.properties &&
+    typeof cloned.properties === "object"
+  ) {
+    for (const [key, val] of Object.entries(values)) {
+      if (val === undefined || key in cloned.properties) continue;
+      if (key === "min" || key === "max") {
+        cloned.properties[key] = {
+          type: "number",
+          default: JSON.parse(JSON.stringify(val)),
+        };
+      } else if (typeof val === "string" || typeof val === "number") {
+        cloned.properties[key] = {
+          type: typeof val,
+          default: val,
+        };
+      } else if (Array.isArray(val)) {
+        cloned.properties[key] = {
+          type: "array",
+          default: JSON.parse(JSON.stringify(val)),
+        };
+      }
+    }
+  }
   return cloned;
 }
 
@@ -259,7 +286,11 @@ export function restoreLayerConfigValue(layer, values) {
   if (style && typeof style === "object" && "variables" in style) {
     style.variables = applyStyleVariables(state, style.variables, schema) ?? {};
   }
-  if (layerConfig.style?.variables) {
+  if (
+    layerConfig.style &&
+    typeof layerConfig.style === "object" &&
+    layerConfig.style.variables
+  ) {
     layerConfig.style = {
       ...layerConfig.style,
       variables: applyStyleVariables(
@@ -275,19 +306,26 @@ export function restoreLayerConfigValue(layer, values) {
 /**
  * Evaluates template properties defined on a schema (using mustache) against current form values.
  *
- * @param {Record<string, any>} schema
- * @param {Record<string, any>} values
- * @returns {Record<string, any>}
+ * @param {Record<string, unknown>} schema
+ * @param {Record<string, unknown>} values
+ * @returns {Record<string, unknown>}
  */
 function evaluateTemplateProperties(schema, values) {
-  if (!schema?.properties || !values || typeof values !== "object") {
+  if (
+    !schema?.properties ||
+    typeof schema.properties !== "object" ||
+    !values ||
+    typeof values !== "object"
+  ) {
     return values;
   }
+  /** @type {Record<string, unknown>} */
   const result = { ...values };
   for (const [key, propDef] of Object.entries(schema.properties)) {
     if (
       propDef &&
       typeof propDef === "object" &&
+      "template" in propDef &&
       typeof propDef.template === "string" &&
       (result[key] === undefined || result[key] === null || result[key] === "")
     ) {
@@ -308,13 +346,17 @@ function evaluateTemplateProperties(schema, values) {
  * Applies persisted style variables onto a style configuration.
  *
  * @param {FormValues} state
- * @param {Record<string, any>} [variables]
- * @param {Record<string, any>} [schema]
- * @returns {Record<string, any> | undefined}
+ * @param {Record<string, string | number>} [variables]
+ * @param {Record<string, unknown>} [schema]
+ * @returns {Record<string, string | number> | undefined}
  */
 function applyStyleVariables(state, variables, schema) {
+  const opts =
+    schema && typeof schema.options === "object" && schema.options !== null
+      ? /** @type {{ persist_state?: boolean }} */ (schema.options)
+      : undefined;
   const cached = getCachedConfig(state, "style");
-  if (!cached || !variables || schema?.options?.persist_state === false) {
+  if (!cached || !variables || opts?.persist_state === false) {
     return variables;
   }
   const rawValues = schema
@@ -323,7 +365,10 @@ function applyStyleVariables(state, variables, schema) {
   const values = flattenFormValues(rawValues);
   const merged = { ...variables };
   for (const key of Object.keys(merged)) {
-    if (key in values) merged[key] = values[key];
+    const val = values[key];
+    if (typeof val === "string" || typeof val === "number") {
+      merged[key] = val;
+    }
   }
   return merged;
 }
@@ -357,12 +402,22 @@ function applyRasterFormValue(state, layer) {
       values.bands;
     if (typeof bands === "string" && bands.trim()) {
       layer.source.bands = [bands];
+      layerConfig.band = bands;
+      layerConfig.bands = [bands];
     } else if (
       Array.isArray(bands) &&
       bands.length > 0 &&
       bands.every((band) => typeof band === "string" && band.trim())
     ) {
       layer.source.bands = [...bands];
+      layerConfig.bands = [...bands];
+      layerConfig.band = bands[0];
+    }
+    if (typeof values.min === "number" && Number.isFinite(values.min)) {
+      layerConfig.min = values.min;
+    }
+    if (typeof values.max === "number" && Number.isFinite(values.max)) {
+      layerConfig.max = values.max;
     }
     return;
   }

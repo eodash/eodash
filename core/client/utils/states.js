@@ -50,6 +50,9 @@ const createLayerPanelState = () => ({
     ),
   values: layerFormValues(),
   baseline: layerFormValues(),
+  baselineDatetimes: /** @type {import("vue").Ref<Record<string, string>>} */ (
+    ref({})
+  ),
   initializedEditors: new Set(),
   resetting: ref(false),
 });
@@ -66,7 +69,38 @@ export function clearLayerCustomizations(isCompare) {
   side.overrides.value = null;
   side.values.value = {};
   side.baseline.value = {};
+  side.baselineDatetimes.value = {};
   side.initializedEditors.clear();
+}
+
+/**
+ * Strips any per-layer `datetime` overrides so a global timeline change
+ * moves all layers to the new global date while keeping other layer overrides.
+ *
+ * @param {boolean} isCompare
+ */
+export function clearLayerDatetimeOverrides(isCompare) {
+  const side = isCompare ? layerPanelState.compare : layerPanelState.main;
+  const current = side.overrides.value;
+  if (!current) return;
+  /** @type {import("./layer-state-helpers").LayerOverrides} */
+  const next = Object.create(null);
+  let changed = false;
+  for (const [key, entry] of Object.entries(current)) {
+    if (!entry || typeof entry !== "object") continue;
+    if ("datetime" in entry) {
+      changed = true;
+      const { datetime: _dropped, ...rest } = entry;
+      if (Object.keys(rest).length > 0) {
+        next[key] = rest;
+      }
+    } else {
+      next[key] = entry;
+    }
+  }
+  if (changed) {
+    side.overrides.value = Object.keys(next).length > 0 ? next : null;
+  }
 }
 
 /** @returns {import("vue").Ref<Record<string, unknown> | null>} */

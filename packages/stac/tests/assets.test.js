@@ -116,6 +116,41 @@ describe("layers from assets", () => {
     );
 
     expect(layer.source.type).toBe("GeoZarr");
+    expect(layer.properties.layerConfig).toMatchObject({
+      type: "style",
+      autofill: true,
+      schema: { autofill: true },
+    });
+  });
+
+  test("restores autofill GeoZarr band and range values onto a built layer without an external style link", async () => {
+    const [layer] = await build(
+      makeItem({
+        assets: {
+          data: dataAsset({
+            type: "application/vnd.zarr; version=3",
+            href: "https://x.zarr",
+            bands: [{ name: "vv" }, { name: "vh" }],
+          }),
+        },
+      }),
+    );
+
+    const { restoreLayerConfigValue } =
+      await import("../src/helpers/layer-config.js");
+    expect(
+      restoreLayerConfigValue(layer, {
+        variable: "vh",
+        minmax: { min: 0.1, max: 0.8 },
+      }),
+    ).toBe(true);
+    expect(layer.source.bands).toEqual(["vh"]);
+    expect(layer.properties.layerConfig).toMatchObject({
+      band: "vh",
+      bands: ["vh"],
+      min: 0.1,
+      max: 0.8,
+    });
   });
 
   test("starts a GeoZarr layer with the bands its style's bands field defaults to", async () => {

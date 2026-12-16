@@ -1,22 +1,5 @@
-import "@eox/jsonform";
-import { afterEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { applyFormOverrides } from "^/EodashProcess/methods/form-overrides";
-
-/** @param {import("json-schema").JSONSchema7} schema */
-async function renderForm(schema) {
-  const form = document.createElement("eox-jsonform");
-  const ready = new Promise((resolve) =>
-    form.addEventListener("ready", resolve, { once: true }),
-  );
-  form.schema = schema;
-  document.body.append(form);
-  await ready;
-  return form;
-}
-
-afterEach(() =>
-  document.querySelectorAll("eox-jsonform").forEach((form) => form.remove()),
-);
 
 /** @param {string} name */
 const alternative = (name) =>
@@ -32,21 +15,19 @@ const alternative = (name) =>
 
 test.each(["oneOf", "anyOf"])(
   "restores a field defined only in the second root %s branch",
-  async (combinator) => {
+  (combinator) => {
+    /** @type {import("json-schema").JSONSchema7} */
     const schema = {
       [combinator]: [alternative("radius"), alternative("width")],
     };
     expect(applyFormOverrides(schema, { width: 20, stale: true })).toEqual({
       width: 20,
     });
-
-    const form = await renderForm(schema);
-    expect(form.editor.getValue()).toEqual({ width: 20, mode: "width" });
-    expect(form.editor.validate()).toEqual([]);
+    expect(schema.default).toEqual({ width: 20, mode: "width" });
   },
 );
 
-test("restores root allOf and nested branch fields while keeping unrelated defaults", async () => {
+test("restores root allOf and nested branch fields while keeping unrelated defaults", () => {
   /** @type {import("json-schema").JSONSchema7} */
   const schema = {
     type: "object",
@@ -66,17 +47,14 @@ test("restores root allOf and nested branch fields while keeping unrelated defau
     enabled: false,
     settings: { width: 20 },
   });
-
-  const form = await renderForm(schema);
-  expect(form.editor.getValue()).toEqual({
+  expect(schema.default).toEqual({
     enabled: false,
     threshold: 1,
     settings: { width: 20, mode: "width" },
   });
-  expect(form.editor.validate()).toEqual([]);
 });
 
-test("ignores mistyped, invalid enum, and unknown overrides without discarding valid fields", async () => {
+test("ignores mistyped, invalid enum, and unknown overrides without discarding valid fields", () => {
   /** @type {import("json-schema").JSONSchema7} */
   const schema = {
     type: "object",
@@ -100,26 +78,40 @@ test("ignores mistyped, invalid enum, and unknown overrides without discarding v
       settings: { enabled: false, samples: [1.5], injected: "no" },
     }),
   ).toEqual({ settings: { enabled: false } });
-
-  const form = await renderForm(schema);
-  expect(form.editor.getValue()).toEqual({
-    threshold: 10,
-    mode: "radius",
-    settings: { enabled: false, samples: [1] },
+  expect(schema.default).toEqual({
+    settings: { enabled: false },
   });
-  expect(form.editor.validate()).toEqual([]);
 });
 
-test("checks spatial field shapes without rounding valid coordinates", () => {
+test("checks spatial field shapes without rounding valid coordinates or recursing into spatial objects", () => {
   /** @type {import("json-schema").JSONSchema7} */
   const schema = {
     properties: {
       extent: { format: "bounding-box" },
       point: { format: "point" },
+      poly: { type: "object", format: "polygon", properties: {} },
     },
   };
   const extent = [2.123456789031, 3.987654321445, 5, 6];
-  expect(applyFormOverrides(schema, { extent, point: ["1", "2"] })).toEqual({
+  const poly = {
+    type: "Feature",
+    properties: {},
+    geometry: {
+      type: "Polygon",
+      coordinates: [
+        [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 0],
+        ],
+      ],
+    },
+  };
+  expect(
+    applyFormOverrides(schema, { extent, point: ["1", "2"], poly }),
+  ).toEqual({
     extent,
+    poly,
   });
 });

@@ -66,14 +66,15 @@ describe("EodashLayerControl activity", () => {
     async (map) => {
       const mapElement = document.createElement("eox-map");
       const targetMap = /** @type {import("@eox/map").EOxMap} */ (mapElement);
+      targetMap.layers = [];
       if (map === "second") mapCompareEl.value = targetMap;
       else mapEl.value = targetMap;
       await mountAsyncComponent(EodashLayerControl, {
         props: { map, datetimeDebounce: 10 },
         initialState: {
           stac: {
-            selectedStac: { id: "collection" },
-            selectedCompareStac: { id: "compare" },
+            selectedStac: { id: "collection", links: [] },
+            selectedCompareStac: { id: "compare", links: [] },
           },
         },
       });
@@ -152,6 +153,26 @@ describe("EodashLayerControl activity", () => {
       dispatch(el, "datetime:updated", { layer, datetime: NEXT });
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(activities).toHaveLength(5);
+
+      panel.overrides.value = { layer: { opacity: 0.5 } };
+      await expect
+        .poll(() =>
+          document.querySelector('[aria-label="Reset layers to default"]'),
+        )
+        .toBeTruthy();
+      /** @type {HTMLElement} */ (
+        document.querySelector('[aria-label="Reset layers to default"]')
+      ).click();
+      await expect.poll(() => activities.length).toBe(6);
+      expect(activities[5]).toMatchObject({
+        element: "eo-dash",
+        action: "layer-config-change",
+        payload: {
+          source: "layer-control",
+          field: "reset",
+          context: map === "second" ? "compare" : "primary",
+        },
+      });
     },
   );
 });

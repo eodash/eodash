@@ -92,13 +92,19 @@ export function readLayerOverrides(decoded) {
 }
 
 /**
- * Keep the original time baseline on layers replaced by a per-layer time change.
+ * Keep the original time baseline on layers replaced by a per-layer time change
+ * and optionally auto-expand their layer control items.
  * @param {EoxLayer[]} layers
  * @param {string} layerId
  * @param {string | undefined} defaultDatetime
+ * @param {boolean} [expandControls=false]
  */
-export function retainLayerDatetimeBaseline(layers, layerId, defaultDatetime) {
-  if (defaultDatetime === undefined) return;
+export function retainLayerDatetimeBaseline(
+  layers,
+  layerId,
+  defaultDatetime,
+  expandControls = false,
+) {
   const prefix = getLayerCollectionPrefix(layerId);
   if (!prefix) return;
   for (const layer of getFlatLayers(layers)) {
@@ -106,7 +112,13 @@ export function retainLayerDatetimeBaseline(layers, layerId, defaultDatetime) {
       layer.properties &&
       getLayerCollectionPrefix(layer.properties.id) === prefix
     ) {
-      layer.properties.defaultDatetime = defaultDatetime;
+      if (defaultDatetime !== undefined) {
+        layer.properties.defaultDatetime = defaultDatetime;
+      }
+      if (expandControls) {
+        layer.properties.layerControlExpand = true;
+        layer.properties.layerControlToolsExpand = true;
+      }
     }
   }
 }
@@ -187,12 +199,18 @@ export function resolveDefaultLayerDatetime(layerDef) {
  *
  * @param {EoxLayer[]} layers
  * @param {Record<string, Record<string, unknown>>} [baselineConfigDefaults]
+ * @param {Record<string, string>} [baselineDatetimes]
  */
-export function recordLayerBaselines(layers, baselineConfigDefaults) {
+export function recordLayerBaselines(
+  layers,
+  baselineConfigDefaults,
+  baselineDatetimes,
+) {
   const flatLayers = getFlatLayers(layers);
   for (const layer of flatLayers) {
     if (!layer.properties?.id) continue;
     const id = layer.properties.id;
+    const shortKey = toShortLayerKey(id);
 
     if (layer.properties.defaultVisible === undefined) {
       layer.properties.defaultVisible = resolveDefaultLayerVisible(layer);
@@ -201,14 +219,19 @@ export function recordLayerBaselines(layers, baselineConfigDefaults) {
       layer.properties.defaultOpacity = resolveDefaultLayerOpacity(layer);
     }
     if (layer.properties.defaultDatetime === undefined) {
-      const defaultDt = resolveDefaultLayerDatetime(layer);
+      const defaultDt =
+        baselineDatetimes?.[shortKey] ?? resolveDefaultLayerDatetime(layer);
       if (defaultDt !== undefined) {
         layer.properties.defaultDatetime = defaultDt;
+        if (baselineDatetimes && !baselineDatetimes[shortKey]) {
+          baselineDatetimes[shortKey] = defaultDt;
+        }
       }
+    } else if (baselineDatetimes && !baselineDatetimes[shortKey]) {
+      baselineDatetimes[shortKey] = layer.properties.defaultDatetime;
     }
 
     if (baselineConfigDefaults) {
-      const shortKey = toShortLayerKey(id);
       const schema = layer.properties?.layerConfig?.schema;
       if (schema && !baselineConfigDefaults[shortKey]) {
         const schemaDefaults = extractSchemaDefaults(schema);
@@ -226,6 +249,7 @@ export function recordLayerBaselines(layers, baselineConfigDefaults) {
  * @param {LayerOverrides | null} restoredState
  * @param {Record<string, Record<string, unknown>>} [baselineConfigDefaults]
  * @param {Record<string, Record<string, unknown>>} [formValues]
+ * @param {Record<string, string>} [baselineDatetimes]
  * @returns {boolean} true if any layer was modified
  */
 export function applyRestoredLayerProperties(
@@ -233,12 +257,13 @@ export function applyRestoredLayerProperties(
   restoredState,
   baselineConfigDefaults,
   formValues,
+  baselineDatetimes,
 ) {
   if (!Array.isArray(layers)) {
     return false;
   }
 
-  recordLayerBaselines(layers, baselineConfigDefaults);
+  recordLayerBaselines(layers, baselineConfigDefaults, baselineDatetimes);
 
   if (!restoredState || !Object.keys(restoredState).length) {
     return false;
@@ -283,12 +308,14 @@ export function applyRestoredLayerProperties(
       modified = true;
     }
 
-    if (
-      typeof override.datetime === "string" &&
-      layer.properties?.layerDatetime
-    ) {
-      layer.properties.layerDatetime.currentStep = override.datetime;
-      modified = true;
+    if (typeof override.datetime === "string") {
+      if (layer.properties?.layerDatetime) {
+        layer.properties.layerDatetime.currentStep = override.datetime;
+        modified = true;
+      } else if ("source" in layer && layer.source?.type === "GeoZarr") {
+        layer.properties.layerDatetime = { currentStep: override.datetime };
+        modified = true;
+      }
     }
   }
   return modified;

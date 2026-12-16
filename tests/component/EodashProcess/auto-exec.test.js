@@ -188,4 +188,52 @@ describe("EodashProcess auto-exec option", () => {
     await new Promise((r) => setTimeout(r, 300));
     expect(spies.handleProcesses).not.toHaveBeenCalled();
   });
+
+  test("executes type=geojson and type=wkt feature-selection forms and captures implicit baseline defaults cleanly", async () => {
+    const state = processFormState.main;
+    state.restored.value = null;
+    state.active.value = null;
+    state.baseline.value = null;
+    spies.state.schema = {
+      options: { execute: true },
+      type: "object",
+      properties: {
+        time: { type: "string", default: "2024-05-01" },
+        sensor: { type: "string", enum: ["S2", "S1"] },
+        aoi: {
+          type: "geojson",
+          format: "feature",
+          options: { drawtools: { layerId: "regions" } },
+        },
+      },
+    };
+    try {
+      await mountComponent(EodashProcess);
+      await expect.poll(() => jsonformEl()).toBeTruthy();
+
+      const form = /** @type {any} */ (jsonformEl());
+      form.editor = { validate: () => [] };
+      form.value = {
+        time: "2024-05-01",
+        sensor: "S2",
+        aoi: {
+          type: "Feature",
+          properties: { name: "Alpine" },
+          geometry: { type: "Point", coordinates: [11, 47] },
+        },
+      };
+
+      form.dispatchEvent(new Event("change"));
+      await expect.poll(() => spies.handleProcesses.mock.calls.length).toBe(1);
+      // Implicit default `sensor: "S2"` must be captured into baseline alongside explicit `time`
+      expect(state.baseline.value).toMatchObject({
+        time: "2024-05-01",
+        sensor: "S2",
+      });
+    } finally {
+      state.restored.value = null;
+      state.active.value = null;
+      state.baseline.value = null;
+    }
+  });
 });

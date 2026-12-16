@@ -6,6 +6,7 @@ import {
   getBboxProperty,
   getDrawToolsProperties,
 } from "./utils";
+import { PROCESS_GROUP, assignGroupLayers } from "@/eodashSTAC/layers";
 import {
   compareIndicator,
   comparePoi,
@@ -146,9 +147,29 @@ export async function initProcess({
     restored.value = null;
     active.value = null;
     baseline.value = extractSchemaDefaults(nextSchema);
-    jsonformSchema.value = null;
+    resetProcess({
+      loading,
+      isProcessed,
+      jsonformSchema,
+      isPolling,
+      processResults,
+      enableCompare,
+    });
+    if (mapElement?.layers?.some((l) => l.properties?.id === PROCESS_GROUP)) {
+      await assignGroupLayers(
+        mapElement,
+        PROCESS_GROUP,
+        [],
+        mapElement.id === "compare"
+          ? "compareProcess:updated"
+          : "process:updated",
+      );
+    }
     await nextTick();
-    if (isCurrent()) jsonformSchema.value = nextSchema;
+    if (isCurrent()) {
+      jsonformSchema.value = nextSchema;
+      initializedCollections.set(jsonformSchema, targetStac);
+    }
     return;
   }
 

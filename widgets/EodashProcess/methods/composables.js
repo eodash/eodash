@@ -3,6 +3,7 @@ import { useDebounceFn } from "@vueuse/core";
 import { nextTick, onMounted, watch } from "vue";
 import { useOnLayersUpdate } from "@/composables";
 import { getCompareLayers, getLayers } from "@/store/actions";
+import { sanitizeFormValue } from "@/utils/process-state-helpers";
 /**
  * Composable resposible of timing the Initialization of the process
  *
@@ -86,7 +87,7 @@ export const useInitProcess = ({
         if (willRemount && currentValue && typeof currentValue === "object") {
           // A time-based drawtools layer can force a new form instance. Carry
           // current values across that remount instead of restoring defaults.
-          newJsonForm.default = JSON.parse(JSON.stringify(currentValue));
+          newJsonForm.default = sanitizeFormValue(currentValue);
         }
         if (selectionStripped) {
           jsonformSchema.value = null;
@@ -117,7 +118,6 @@ export const useInitProcess = ({
  * @param {import("vue").Ref<Record<string, unknown> | null>} hydration.restored
  * @param {import("vue").Ref<import("@eox/map").EOxMap | null>} hydration.mapElement
  * @param {import("vue").Ref<import("@eodash/stac").STACCollection | null>} hydration.selectedStac
- * @param {import("vue").Ref<boolean>} [hydration.resettingForm]
  **/
 export function useAutoExec(
   autoExec,
@@ -150,7 +150,7 @@ export function useAutoExec(
       let executedOnRestore = false;
       const run = useDebounceFn(
         async (/** @type {Event | undefined} */ event) => {
-          if (isCurrent() && !hydration?.resettingForm?.value) {
+          if (isCurrent()) {
             const ran = await (event ? startProcess(event) : startProcess());
             if (wasRestored && !event && ran) {
               executedOnRestore = true;
@@ -172,10 +172,6 @@ export function useAutoExec(
           const isUser =
             /** @type {Event & { isUser?: boolean }} */ (event).isUser === true;
           // JSONForm includes drawtools edits in its user provenance and excludes hydration.
-          if (hydration?.resettingForm?.value) {
-            if (!isUser) return;
-            hydration.resettingForm.value = false;
-          }
           if (!wasRestored || isUser || !executedOnRestore) {
             run(isUser ? event : undefined);
           }

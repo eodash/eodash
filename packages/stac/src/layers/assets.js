@@ -260,7 +260,22 @@ export async function createLayersFromAssets(
         undefined,
         assetName,
       );
-      const { layerConfig, style } = extractLayerConfig(fetchedStyle);
+      let { layerConfig, style } = extractLayerConfig(fetchedStyle);
+      const isBaseOrOverlay = isBaseLayerOrOverlay(assets[assetName]);
+      if (!isBaseOrOverlay && !layerConfig) {
+        ({ layerConfig } = extractLayerConfig({
+          jsonform: {
+            type: "object",
+            title: "Layer Settings",
+            autofill: true,
+            properties: {},
+          },
+        }));
+        if (layerConfig) {
+          layerConfig.autofill = true;
+          layerConfig.style = true;
+        }
+      }
       const bandsPath = getBandsProperty(layerConfig?.schema);
       const defaultBands = getDefaultGeoZarrBands(
         assets[assetName],
@@ -269,7 +284,6 @@ export async function createLayersFromAssets(
       );
 
       let assetLayerId = createAssetID(collectionId, stacObject.id, zarrIdx[i]);
-      const isBaseOrOverlay = isBaseLayerOrOverlay(assets[assetName]);
       if (isBaseOrOverlay) {
         assetLayerId = assetName;
       }

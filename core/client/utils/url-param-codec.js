@@ -34,7 +34,7 @@ export function encodeParam(data) {
 /**
  * Decodes a URL-safe Base64 string back into a parsed JSON plain object, or null if invalid.
  *
- * @template {Record<string, any>} [T=Record<string, any>]
+ * @template {Record<string, unknown>} [T=Record<string, unknown>]
  * @param {string | null | undefined} str
  * @returns {T | null}
  */

@@ -2,20 +2,35 @@
  * Utilities for diffing and serializing process and layer config jsonform values.
  */
 
+/** @typedef {import("json-schema").JSONSchema7} FormSchema */
+
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+const isPlainRecord = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * Checks if a value looks like an OpenLayers Feature instance.
+ *
+ * @param {Record<string, unknown>} record
+ * @returns {record is { getProperties?: () => Record<string, unknown>; getGeometry?: () => { getType?: () => string; getCoordinates?: () => unknown } | null; getId?: () => string | number | undefined; ol_uid?: string | number }}
+ */
+const isOlFeatureLike = (record) =>
+  typeof record.getProperties === "function" || Boolean(record.ol_uid);
+
 /**
  * Sanitizes form values for serialization by stripping internal properties and normalizing feature objects.
  *
- * @param {any} val
- * @returns {any}
+ * @param {unknown} val
+ * @returns {unknown}
  */
 export function sanitizeFormValue(val) {
   if (Array.isArray(val)) {
     return val.map((v) => sanitizeFormValue(v));
   }
-  if (val && typeof val === "object") {
+  if (isPlainRecord(val)) {
     // Convert native OL features into compact GeoJSON/plain feature objects
     // while preserving non-geometry properties for matching and templates.
-    if (typeof val.getProperties === "function" || val.ol_uid) {
+    if (isOlFeatureLike(val)) {
       const geom =
         typeof val.getGeometry === "function" ? val.getGeometry() : null;
       const geometry =
@@ -29,7 +44,7 @@ export function sanitizeFormValue(val) {
           : undefined;
       const rawProps =
         typeof val.getProperties === "function" ? val.getProperties() : {};
-      /** @type {Record<string, any>} */
+      /** @type {Record<string, unknown>} */
       const properties = {};
       for (const [k, v] of Object.entries(rawProps)) {
         if (k === "geometry" || k.startsWith("_") || typeof v === "function") {
@@ -38,7 +53,7 @@ export function sanitizeFormValue(val) {
         properties[k] = sanitizeFormValue(v);
       }
       const explicitId = val.getId?.() ?? rawProps.id ?? rawProps.ID;
-      /** @type {Record<string, any>} */
+      /** @type {Record<string, unknown>} */
       const serialized = {
         type: "Feature",
         ...(explicitId !== undefined ? { id: explicitId } : {}),
@@ -47,7 +62,7 @@ export function sanitizeFormValue(val) {
       };
       return serialized;
     }
-    /** @type {Record<string, any>} */
+    /** @type {Record<string, unknown>} */
     const res = {};
     for (const [k, v] of Object.entries(val)) {
       if (k.startsWith("_") || typeof v === "function") continue;
@@ -61,17 +76,13 @@ export function sanitizeFormValue(val) {
 /**
  * Checks whether a value is considered an empty placeholder when comparing against an undefined baseline default.
  *
- * @param {any} val
+ * @param {unknown} val
  * @returns {boolean}
  */
 function isEmptyDefaultEquivalent(val) {
   if (val === undefined || val === null || val === "") return true;
   if (Array.isArray(val) && val.length === 0) return true;
-  if (
-    typeof val === "object" &&
-    !Array.isArray(val) &&
-    Object.keys(val).length === 0
-  ) {
+  if (isPlainRecord(val) && Object.keys(val).length === 0) {
     return true;
   }
   return false;
@@ -81,11 +92,11 @@ function isEmptyDefaultEquivalent(val) {
  * Deeply checks whether two sanitized form values are equal, applying a relative tolerance
  * for floating-point numbers (such as range slider defaults).
  *
- * @param {any} a
- * @param {any} b
+ * @param {unknown} a
+ * @param {unknown} b
  * @returns {boolean}
  */
-function areFormValuesEqual(a, b) {
+export function areFormValuesEqual(a, b) {
   if (a === b) return true;
   if (typeof a === "number" && typeof b === "number") {
     if (Number.isNaN(a) && Number.isNaN(b)) return true;
@@ -96,21 +107,12 @@ function areFormValuesEqual(a, b) {
     if (a.length !== b.length) return false;
     return a.every((item, idx) => areFormValuesEqual(item, b[idx]));
   }
-  if (
-    a &&
-    b &&
-    typeof a === "object" &&
-    typeof b === "object" &&
-    !Array.isArray(a) &&
-    !Array.isArray(b)
-  ) {
+  if (isPlainRecord(a) && isPlainRecord(b)) {
     const keysA = Object.keys(a);
     const keysB = Object.keys(b);
     if (keysA.length !== keysB.length) return false;
     return keysA.every(
-      (k) =>
-        Object.prototype.hasOwnProperty.call(b, k) &&
-        areFormValuesEqual(a[k], b[k]),
+      (k) => Object.hasOwn(b, k) && areFormValuesEqual(a[k], b[k]),
     );
   }
   return false;
@@ -119,19 +121,18 @@ function areFormValuesEqual(a, b) {
 /**
  * Computes a delta object containing only keys from `current` that differ from `baseline`.
  *
- * @param {Record<string, any> | null | undefined} current
- * @param {Record<string, any> | null | undefined} baseline
- * @returns {Record<string, any>}
+ * @param {Record<string, unknown> | null | undefined} current
+ * @param {Record<string, unknown> | null | undefined} baseline
+ * @returns {Record<string, unknown>}
  */
 export function diffFormValues(current, baseline) {
-  if (!current || typeof current !== "object") return {};
-  /** @type {Record<string, any>} */
+  if (!isPlainRecord(current)) return {};
+  /** @type {Record<string, unknown>} */
   const delta = {};
   for (const [key, val] of Object.entries(current)) {
     if (key.startsWith("_")) continue;
     const cleanVal = sanitizeFormValue(val);
-    const hasBaselineKey =
-      baseline && typeof baseline === "object" && key in baseline;
+    const hasBaselineKey = isPlainRecord(baseline) && key in baseline;
     const baseVal = hasBaselineKey
       ? sanitizeFormValue(baseline[key])
       : undefined;
@@ -150,31 +151,32 @@ export function diffFormValues(current, baseline) {
 /**
  * Extracts default values from a JSON form schema's properties (including nested objects and combinators).
  *
- * @param {Record<string, any> | null | undefined} schema
- * @returns {Record<string, any>}
+ * @param {FormSchema | Record<string, unknown> | null | undefined} schema
+ * @returns {Record<string, unknown>}
  */
 export function extractSchemaDefaults(schema) {
-  if (!schema || typeof schema !== "object") return {};
-  /** @type {Record<string, any>} */
+  if (!isPlainRecord(schema)) return {};
+  /** @type {Record<string, unknown>} */
   const defaults = {};
 
-  if (schema.default && typeof schema.default === "object") {
+  if (isPlainRecord(schema.default)) {
     Object.assign(defaults, JSON.parse(JSON.stringify(schema.default)));
   }
 
   for (const combinator of ["allOf", "oneOf", "anyOf"]) {
-    if (Array.isArray(schema[combinator]) && schema[combinator][0]) {
-      const branchDefaults = extractSchemaDefaults(schema[combinator][0]);
+    const branches = schema[combinator];
+    if (Array.isArray(branches) && isPlainRecord(branches[0])) {
+      const branchDefaults = extractSchemaDefaults(branches[0]);
       Object.assign(defaults, branchDefaults);
     }
   }
 
-  if (schema.properties && typeof schema.properties === "object") {
+  if (isPlainRecord(schema.properties)) {
     for (const [key, propDef] of Object.entries(schema.properties)) {
-      if (!propDef || typeof propDef !== "object") continue;
+      if (!isPlainRecord(propDef)) continue;
       if ("default" in propDef && propDef.default !== undefined) {
         defaults[key] = JSON.parse(JSON.stringify(propDef.default));
-      } else if (propDef.properties && typeof propDef.properties === "object") {
+      } else if (isPlainRecord(propDef.properties)) {
         const subDefaults = extractSchemaDefaults(propDef);
         if (Object.keys(subDefaults).length > 0) {
           defaults[key] = subDefaults;

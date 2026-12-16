@@ -39,12 +39,13 @@ const outputs = vi.hoisted(() => ({
   processSTAC: vi.fn(),
   applyProcessLayersToMap: vi.fn(),
   assignDataLayers: vi.fn(),
+  assignGroupLayers: vi.fn(),
 }));
 // stubbed whole: spreading the original cycles back through `@/store/stac`
 vi.mock("@/eodashSTAC/layers", () => ({
   assignDataLayers: outputs.assignDataLayers,
   updateIndicatorLayers: vi.fn(),
-  assignGroupLayers: vi.fn(),
+  assignGroupLayers: outputs.assignGroupLayers,
   PROCESS_GROUP: "ProcessGroup",
 }));
 vi.mock("^/EodashProcess/methods/outputs", () => ({
@@ -452,6 +453,43 @@ describe("initProcess", () => {
 
     expect(S_LARGE).toEqual(original);
     expect(p.jsonformSchema.value).not.toBe(S_LARGE);
+  });
+
+  test("resetForm clears process outputs, chartSpec, and PROCESS_GROUP map layers", async () => {
+    outputs.assignGroupLayers.mockClear();
+    mockFetch(S_SCALAR);
+    const map = {
+      id: "main",
+      layers: [
+        {
+          type: "Group",
+          properties: { id: "ProcessGroup" },
+          layers: [{ type: "Tile", properties: { id: "proc-out" } }],
+        },
+      ],
+      getLayerById: () => null,
+    };
+    mapEl.value = /** @type {any} */ (map);
+    chartSpec.value = { mark: "line" };
+    const p = withForm(S_SCALAR, {
+      mapElement: mapEl.value,
+      isProcessed: ref(true),
+      processResults: ref(["result.tif"]),
+      resetForm: true,
+    });
+
+    await initProcess(p);
+
+    expect(p.isProcessed.value).toBe(false);
+    expect(p.processResults.value).toEqual([]);
+    expect(chartSpec.value).toBeNull();
+    expect(outputs.assignGroupLayers).toHaveBeenCalledWith(
+      map,
+      "ProcessGroup",
+      [],
+      "process:updated",
+    );
+    expect(p.jsonformSchema.value).toEqual(S_SCALAR);
   });
 });
 

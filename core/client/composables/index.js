@@ -20,6 +20,7 @@ import log from "loglevel";
 import { eodashKey, eoxLayersKey } from "@/utils/keys";
 import { useEventBus, useMutationObserver } from "@vueuse/core";
 import {
+  clearSideCustomizations,
   hasRestoredView,
   isFirstLoad,
   layerPanelState,
@@ -210,6 +211,9 @@ export const useURLSearchParametersSync = () => {
         ? decodeParam(searchParams.get("compareprocess"))
         : null;
 
+      let loadedMain = false;
+      let loadedCompare = false;
+
       for (const [key, value] of searchParams) {
         switch (key) {
           case "template": {
@@ -222,6 +226,7 @@ export const useURLSearchParametersSync = () => {
               (link) => useGetSubCodeId(link) == value,
             );
             if (match) {
+              loadedMain = true;
               log.debug("Found match, loading stac item", match);
               const initialPoi = searchParams.get("poi") ?? "";
               setSelectionOwner(false, value, initialPoi);
@@ -274,6 +279,7 @@ export const useURLSearchParametersSync = () => {
               (link) => useGetSubCodeId(link) == value,
             );
             if (match) {
+              loadedCompare = true;
               log.debug(
                 "Found compare match, loading compare stac item",
                 match,
@@ -311,6 +317,13 @@ export const useURLSearchParametersSync = () => {
           default:
             break;
         }
+      }
+
+      if (!loadedMain) {
+        clearSideCustomizations(false);
+      }
+      if (!loadedCompare) {
+        clearSideCustomizations(true);
       }
 
       if (itemBbox?.length) {

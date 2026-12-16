@@ -1,4 +1,7 @@
 import { describe, expect, test } from "vitest";
+import Feature from "ol/Feature";
+import Point from "ol/geom/Point";
+import TileLayer from "ol/layer/Tile";
 import {
   diffFormValues,
   extractSchemaDefaults,
@@ -54,21 +57,15 @@ describe("process-state-helpers", () => {
   });
 
   test("serializes native OL features with properties and geometry", () => {
-    const mockFeature = {
-      ol_uid: "42",
-      getId: () => "feat-1",
-      getProperties: () => ({
-        id: "feat-1",
-        cluster_id: "7",
-        _internal: true,
-        geometry: { ignored: true },
-      }),
-      getGeometry: () => ({
-        getType: () => "Point",
-        getCoordinates: () => [16.37, 48.21],
-      }),
-    };
-    expect(sanitizeFormValue(mockFeature)).toEqual({
+    const feature = new Feature({
+      id: "feat-1",
+      cluster_id: "7",
+      _internal: true,
+      geometry: new Point([16.37, 48.21]),
+    });
+    feature.setId("feat-1");
+
+    expect(sanitizeFormValue(feature)).toEqual({
       type: "Feature",
       id: "feat-1",
       properties: {
@@ -96,6 +93,7 @@ describe("layer-state-helpers and layer-delta-helpers", () => {
   });
 
   test("applyRestoredLayerProperties and computeMapLayersDelta keep sibling assets isolated and exclude template watch fields", () => {
+    /** @type {import("@eox/map").EoxLayer[]} */
     const layers = [
       {
         type: "Group",
@@ -103,6 +101,7 @@ describe("layer-state-helpers and layer-delta-helpers", () => {
         layers: [
           {
             type: "Tile",
+            source: { type: "OSM" },
             properties: {
               id: "coll;:;item1;:;0",
               visible: true,
@@ -123,6 +122,7 @@ describe("layer-state-helpers and layer-delta-helpers", () => {
           },
           {
             type: "Tile",
+            source: { type: "OSM" },
             properties: {
               id: "coll;:;item1;:;1",
               visible: false,
@@ -132,6 +132,7 @@ describe("layer-state-helpers and layer-delta-helpers", () => {
       },
     ];
 
+    /** @type {Record<string, Record<string, unknown>>} */
     const baselineConfig = {};
     applyRestoredLayerProperties(
       layers,
@@ -141,27 +142,37 @@ describe("layer-state-helpers and layer-delta-helpers", () => {
       baselineConfig,
     );
 
-    const firstAsset = layers[0].layers[0];
-    const secondAsset = layers[0].layers[1];
+    const group =
+      /** @type {import("@eox/map/src/layers").EOxLayerTypeGroup} */ (
+        layers[0]
+      );
+    const firstAsset = group.layers[0];
+    const secondAsset = group.layers[1];
     expect(firstAsset.visible).toBe(false);
     expect(firstAsset.opacity).toBe(0.4);
-    expect(firstAsset.properties.defaultVisible).toBe(true);
+    expect(firstAsset.properties?.defaultVisible).toBe(true);
     // Sibling asset must keep its own default visibility
-    expect(secondAsset.properties.visible).toBe(false);
-    expect(secondAsset.properties.defaultVisible).toBe(false);
+    expect(secondAsset.properties?.visible).toBe(false);
+    expect(secondAsset.properties?.defaultVisible).toBe(false);
 
-    const mapStub = /** @type {any} */ ({
-      layers,
-      getLayerById: (/** @type {string} */ id) => {
-        const match = layers[0].layers.find((l) => l.properties.id === id);
-        if (!match) return null;
-        return {
-          getVisible: () => match.visible ?? match.properties.visible,
-          getOpacity: () => match.opacity ?? 1,
-          get: (/** @type {string} */ k) => match.properties[k],
-        };
-      },
-    });
+    /** @type {Map<string, TileLayer<any>>} */
+    const olById = new Map(
+      group.layers.map((layerDef) => [
+        layerDef.properties?.id ?? "",
+        new TileLayer({
+          visible: layerDef.visible ?? layerDef.properties?.visible ?? true,
+          opacity: layerDef.opacity ?? 1,
+          properties: layerDef.properties,
+        }),
+      ]),
+    );
+
+    const mapStub = /** @type {import("@eox/map").EOxMap} */ (
+      /** @type {unknown} */ ({
+        layers,
+        getLayerById: (/** @type {string} */ id) => olById.get(id) ?? null,
+      })
+    );
 
     const delta = computeMapLayersDelta(
       mapStub,

@@ -134,4 +134,95 @@ describe("layer URL state", () => {
     expect(group.properties?.defaultVisible).toBe(true);
     expect(child.visible).toBeUndefined();
   });
+
+  test("clearLayerDatetimeOverrides drops per-layer datetime overrides while retaining baselineDatetimes for global timeline changes", async () => {
+    const {
+      clearLayerCustomizations,
+      clearLayerDatetimeOverrides,
+      layerPanelState,
+    } = await import("@/utils/states");
+    clearLayerCustomizations(false);
+    try {
+      const initialLayer = {
+        ...createLayer("first"),
+        properties: {
+          ...createLayer("first").properties,
+          layerDatetime: {
+            controlValues: [
+              "2024-01-01T00:00:00.000Z",
+              "2024-02-01T00:00:00.000Z",
+            ],
+            currentStep: "2024-02-01T00:00:00.000Z",
+          },
+        },
+      };
+      layerPanelState.main.overrides.value = {
+        "coll;:;first": {
+          opacity: 0.5,
+          datetime: "2024-01-01T00:00:00.000Z",
+        },
+      };
+      applyRestoredLayerProperties(
+        [initialLayer],
+        layerPanelState.main.overrides.value,
+        layerPanelState.main.baseline.value,
+        layerPanelState.main.values.value,
+        layerPanelState.main.baselineDatetimes.value,
+      );
+      expect(layerPanelState.main.baselineDatetimes.value["coll;:;first"]).toBe(
+        "2024-02-01T00:00:00.000Z",
+      );
+
+      // Global datetime change clears the pinned datetime override while keeping opacity
+      clearLayerDatetimeOverrides(false);
+      expect(layerPanelState.main.overrides.value).toEqual({
+        "coll;:;first": { opacity: 0.5 },
+      });
+
+      // Rebuilding at a new global date keeps defaultDatetime === 2024-02-01 so delta reflects any mismatch
+      const rebuiltAtJan = {
+        ...createLayer("first"),
+        properties: {
+          ...createLayer("first").properties,
+          layerDatetime: {
+            controlValues: [
+              "2024-01-01T00:00:00.000Z",
+              "2024-02-01T00:00:00.000Z",
+            ],
+            currentStep: "2024-01-01T00:00:00.000Z",
+          },
+        },
+      };
+      applyRestoredLayerProperties(
+        [rebuiltAtJan],
+        layerPanelState.main.overrides.value,
+        layerPanelState.main.baseline.value,
+        layerPanelState.main.values.value,
+        layerPanelState.main.baselineDatetimes.value,
+      );
+      expect(computeMapLayersDelta(mapWith([rebuiltAtJan]))).toEqual({
+        "coll;:;first": {
+          opacity: 0.5,
+          datetime: "2024-01-01T00:00:00.000Z",
+        },
+      });
+    } finally {
+      clearLayerCustomizations(false);
+    }
+  });
+
+  test("restores datetime onto a GeoZarr cube layer even when initial layerDatetime was omitted", () => {
+    /** @type {import('@eox/map').EoxLayer} */
+    const zarrLayer = {
+      type: "WebGLTile",
+      source: { type: "GeoZarr", url: "https://x.zarr", bands: ["vv"] },
+      properties: { id: "cube;:;item;:;0" },
+    };
+    applyRestoredLayerProperties([zarrLayer], {
+      "cube;:;0": { datetime: "2024-06-01T00:00:00.000Z" },
+    });
+    expect(zarrLayer.properties?.layerDatetime).toEqual({
+      currentStep: "2024-06-01T00:00:00.000Z",
+    });
+  });
 });

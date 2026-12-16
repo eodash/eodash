@@ -157,15 +157,34 @@ watch(jsonformEl, (el) => {
       baseline.value = extractSchemaDefaults(jsonformSchema.value);
     }
 
+    let initializedFormBaseline = false;
     const onFormChange = () => {
       const sanitized = sanitizeFormValue(el.value || {});
-      if (sanitized && typeof sanitized === "object") {
-        // Fill in any non-spatial baseline defaults not present in the schema.
-        if (
-          (!baseline.value || Object.keys(baseline.value).length === 0) &&
-          (!restored.value || Object.keys(restored.value).length === 0)
-        ) {
-          baseline.value = { ...sanitized };
+      if (
+        sanitized &&
+        typeof sanitized === "object" &&
+        !Array.isArray(sanitized)
+      ) {
+        // Capture JSONEditor's materialized initial defaults once per mounted form,
+        // excluding any fields seeded from URL overrides or prior user edits.
+        if (!initializedFormBaseline) {
+          initializedFormBaseline = true;
+          const seeded = {
+            ...(restored.value ?? {}),
+            ...(active.value ?? {}),
+          };
+          const nextBaseline = { ...(baseline.value ?? {}) };
+          for (const [key, value] of Object.entries(sanitized)) {
+            if (
+              !Object.hasOwn(seeded, key) ||
+              Object.hasOwn(baseline.value ?? {}, key)
+            ) {
+              if (!Object.hasOwn(restored.value ?? {}, key)) {
+                nextBaseline[key] = value;
+              }
+            }
+          }
+          baseline.value = nextBaseline;
         }
         active.value = { ...sanitized };
       }
@@ -343,6 +362,7 @@ const startProcess = async (triggerEvent) => {
       const val = jsonformEl.value?.value?.[drawToolsProperty];
       const expectsOlFeature =
         ["feature", "features"].includes(propSchema?.format) &&
+        !["geojson", "wkt"].includes(propSchema?.type) &&
         !propSchema?.options?.featureProperty;
       if (expectsOlFeature) {
         const items = Array.isArray(val) ? val : val ? [val] : [];
@@ -356,7 +376,11 @@ const startProcess = async (triggerEvent) => {
       return (
         !val ||
         (Array.isArray(val) && !val.length) ||
-        (typeof val === "string" && val.trim() === "")
+        (typeof val === "string" && val.trim() === "") ||
+        (typeof val === "object" &&
+          !Array.isArray(val) &&
+          typeof val.getProperties !== "function" &&
+          Object.keys(val).length === 0)
       );
     },
   );
@@ -430,20 +454,10 @@ const hasCustomProcessState = computed(
     Object.keys(diffFormValues(active.value, baseline.value)).length > 0,
 );
 
-// Rebuilding a reset form must not auto-run it. Resume on the next user edit.
-const resettingForm = ref(false);
-watch([currentIndicator, currentPoi], () => {
-  resettingForm.value = false;
-});
-
-const resetProcessCustomization = () => {
-  resettingForm.value = true;
-  return resetForm();
-};
+const resetProcessCustomization = () => resetForm();
 
 useAutoExec(autoExec, jsonformEl, jsonformSchema, startProcess, {
   restored,
-  resettingForm,
   mapElement,
   selectedStac: currentSelectedStac,
 });

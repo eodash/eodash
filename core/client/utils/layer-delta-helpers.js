@@ -13,19 +13,19 @@ import { diffFormValues } from "./process-state-helpers";
  * - visible: boolean if not default
  * - opacity: number if not default (usually 1)
  * - datetime: string if different from layer's default step
- * - config: Record<string, any> (form values for layerConfig, diffed against baselines)
+ * - config: Record<string, unknown> (form values for layerConfig, diffed against baselines)
  *
  * @param {import("@eox/map").EOxMap | null} mapElement
- * @param {Record<string, Record<string, any>>} [layerFormValues={}]
- * @param {Record<string, Record<string, any>>} [baselineDefaults={}]
- * @returns {Record<string, { visible?: boolean; opacity?: number; datetime?: string; config?: Record<string, any> }>}
+ * @param {Record<string, Record<string, unknown>>} [layerFormValues={}]
+ * @param {Record<string, Record<string, unknown>>} [baselineDefaults={}]
+ * @returns {import("./layer-state-helpers").LayerOverrides}
  */
 export function computeMapLayersDelta(
   mapElement,
   layerFormValues = {},
   baselineDefaults = {},
 ) {
-  /** @type {Record<string, { visible?: boolean; opacity?: number; datetime?: string; config?: Record<string, any> }>} */
+  /** @type {import("./layer-state-helpers").LayerOverrides} */
   const delta = Object.create(null);
   if (!mapElement?.layers) {
     return delta;
@@ -37,7 +37,7 @@ export function computeMapLayersDelta(
     if (!id) continue;
     const shortKey = toShortLayerKey(id);
 
-    /** @type {{ visible?: boolean; opacity?: number; datetime?: string; config?: Record<string, any> }} */
+    /** @type {import("./layer-state-helpers").LayerOverride} */
     const layerEntry = {};
 
     const olLayer = mapElement.getLayerById?.(id);

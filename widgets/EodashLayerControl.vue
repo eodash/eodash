@@ -231,7 +231,8 @@ const hasCustomLayerState = computed(
   () => !!getMapLayerContext(isSecondMap.value).panel.overrides.value,
 );
 
-const resetLayersCustomization = async () => {
+/** @param {Event} [event] */
+const resetLayersCustomization = async (event) => {
   const ctx = getMapLayerContext(isSecondMap.value);
   if (ctx.panel.resetting.value || !ctx.stac || !ctx.mapElement) return;
   ctx.panel.resetting.value = true;
@@ -280,6 +281,15 @@ const resetLayersCustomization = async () => {
     }
     // LayerControl caches group visibility and editor state independently.
     layerControlRevision.value++;
+    emitActivity(
+      "layer-config-change",
+      {
+        source: "layer-control",
+        field: "reset",
+      },
+      event,
+      props.map === "second" ? "compare" : "primary",
+    );
   } finally {
     ctx.panel.resetting.value = false;
   }
@@ -291,10 +301,18 @@ const handleDatetimeUpdate = async (evt) => {
   const ctx = getMapLayerContext(isSecondMap.value);
   if (ctx.panel.resetting.value) return;
   const layerId = layer.get("id");
+  const shortKey = toShortLayerKey(layerId);
   const jsonDef = layer.get("_jsonDefinition");
   const priorDefaultDt =
+    ctx.panel.baselineDatetimes.value[shortKey] ??
     jsonDef?.properties?.defaultDatetime ??
     resolveDefaultLayerDatetime(jsonDef);
+  if (
+    priorDefaultDt !== undefined &&
+    !ctx.panel.baselineDatetimes.value[shortKey]
+  ) {
+    ctx.panel.baselineDatetimes.value[shortKey] = priorDefaultDt;
+  }
 
   // a time slice inside the layer's own store, which eox-layercontrol already switched
   if (layer.get("layerDatetime")?.sliceMap) {
@@ -324,30 +342,26 @@ const handleDatetimeUpdate = async (evt) => {
   await registerProjections(projections);
 
   if (getMapLayerContext(isSecondMap.value).stac !== ctx.stac) return;
-  retainLayerDatetimeBaseline(updatedLayers, layerId, priorDefaultDt);
-  const key = toShortLayerKey(layerId);
+  retainLayerDatetimeBaseline(updatedLayers, layerId, priorDefaultDt, true);
   const overrides = {
     ...ctx.panel.overrides.value,
-    [key]: { ...ctx.panel.overrides.value?.[key], datetime: nextDatetime },
+    [shortKey]: {
+      ...ctx.panel.overrides.value?.[shortKey],
+      datetime: nextDatetime,
+    },
   };
   applyRestoredLayerProperties(
     updatedLayers,
     overrides,
     ctx.panel.baseline.value,
     ctx.panel.values.value,
+    ctx.panel.baselineDatetimes.value,
   );
 
   const group = updatedLayers.find((l) => l?.properties?.id === ANALYSIS_GROUP);
   const dataLayers = group?.type === "Group" ? group.layers : undefined;
 
   if (dataLayers?.length) {
-    // Add expand to all analysis layers
-    dataLayers.forEach((dl) => {
-      //@ts-expect-error properties is optional upstream, always built here
-      dl.properties.layerControlExpand = true;
-      //@ts-expect-error properties is optional upstream, always built here
-      dl.properties.layerControlToolsExpand = true;
-    });
     await assignLayers(
       mapElement.value,
       updatedLayers,

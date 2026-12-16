@@ -1,4 +1,7 @@
-import { extractSchemaDefaults } from "@/utils/process-state-helpers";
+import {
+  areFormValuesEqual,
+  extractSchemaDefaults,
+} from "@/utils/process-state-helpers";
 
 /** @typedef {import("json-schema").JSONSchema7} FormSchema */
 /** @typedef {import("json-schema").JSONSchema7Object} FormValues */
@@ -7,23 +10,18 @@ import { extractSchemaDefaults } from "@/utils/process-state-helpers";
 const isObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
-/** @param {unknown} a @param {unknown} b @returns {boolean} */
-function equalJson(a, b) {
-  if (a === b) return true;
-  if (Array.isArray(a) && Array.isArray(b)) {
-    return (
-      a.length === b.length && a.every((value, i) => equalJson(value, b[i]))
-    );
-  }
-  return (
-    isObject(a) &&
-    isObject(b) &&
-    Object.keys(a).length === Object.keys(b).length &&
-    Object.keys(a).every(
-      (key) => Object.hasOwn(b, key) && equalJson(a[key], b[key]),
-    )
-  );
-}
+const SPATIAL_LEAF_FORMATS = new Set([
+  "point",
+  "points",
+  "bounding-box",
+  "bounding-boxes",
+  "line",
+  "lines",
+  "polygon",
+  "polygons",
+  "feature",
+  "features",
+]);
 
 /** @param {unknown} value @returns {value is number[]} */
 const isCoordinates = (value) =>
@@ -70,9 +68,12 @@ function matchesType(type, value) {
  * @returns {boolean}
  */
 function isAllowedValue(field, value) {
-  if (field.enum && !field.enum.some((allowed) => equalJson(allowed, value)))
+  if (
+    field.enum &&
+    !field.enum.some((allowed) => areFormValuesEqual(allowed, value))
+  )
     return false;
-  if (Object.hasOwn(field, "const") && !equalJson(field.const, value))
+  if (Object.hasOwn(field, "const") && !areFormValuesEqual(field.const, value))
     return false;
 
   const declaredType = /** @type {FormSchema["type"] | "geojson" | "wkt"} */ (
@@ -162,12 +163,17 @@ export function applyFormOverrides(schema, values) {
     if (!isAllowedValue(field, value)) continue;
     const hasDrawTools = /** @type {{options?: {drawtools?: object}}} */ (field)
       .options?.drawtools;
+    const isSpatialLeaf =
+      hasDrawTools ||
+      /** @type {string | undefined} */ (field.type) === "geojson" ||
+      (typeof field.format === "string" &&
+        SPATIAL_LEAF_FORMATS.has(field.format));
     if (
       value &&
       typeof value === "object" &&
       !Array.isArray(value) &&
       (field.properties || field.allOf || field.oneOf || field.anyOf) &&
-      !hasDrawTools
+      !isSpatialLeaf
     ) {
       const nested = applyFormOverrides(
         field,
