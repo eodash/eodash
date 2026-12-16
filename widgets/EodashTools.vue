@@ -35,51 +35,111 @@
           </v-btn>
         </template>
 
-        <v-list
-          v-if="props.showLayoutSwitcher && availableTemplates.length > 1"
-          density="compact"
-          min-width="160"
-          rounded="lg"
-          elevation="8"
-          role="radiogroup"
-          aria-label="Layout"
-        >
-          <div
-            class="text-caption font-weight-medium text-medium-emphasis px-3 pt-1 pb-1"
+        <v-list density="compact" min-width="175" rounded="lg" elevation="8">
+          <template
+            v-if="props.showLayoutSwitcher && availableTemplates.length > 1"
           >
-            Layout
-          </div>
-          <v-list-item
-            v-for="tpl in availableTemplates"
-            :key="tpl"
-            role="radio"
-            :aria-checked="activeTemplate === tpl"
-            :active="activeTemplate === tpl"
-            color="primary"
-            min-height="30"
-            class="px-3"
-            @click="selectTemplate(tpl, $event)"
-          >
-            <template #prepend>
-              <v-icon
-                :icon="[
-                  activeTemplate === tpl ? mdiRadioboxMarked : mdiRadioboxBlank,
-                ]"
-                size="16"
-                class="mr-2"
-              />
-            </template>
-            <v-list-item-title class="text-body-2">
-              {{ formatTemplateName(tpl) }}
-            </v-list-item-title>
-          </v-list-item>
+            <div
+              class="text-caption font-weight-medium text-medium-emphasis px-3 pt-1 pb-1"
+            >
+              Layout
+            </div>
+            <div role="radiogroup" aria-label="Layout">
+              <v-list-item
+                v-for="tpl in availableTemplates"
+                :key="tpl"
+                role="radio"
+                :aria-checked="activeTemplate === tpl"
+                :active="activeTemplate === tpl"
+                color="primary"
+                min-height="30"
+                class="px-3"
+                @click="selectTemplate(tpl, $event)"
+              >
+                <template #prepend>
+                  <v-icon
+                    :icon="[
+                      activeTemplate === tpl
+                        ? mdiRadioboxMarked
+                        : mdiRadioboxBlank,
+                    ]"
+                    size="16"
+                    class="mr-2"
+                  />
+                </template>
+                <v-list-item-title class="text-body-2">
+                  {{ formatTemplateName(tpl) }}
+                </v-list-item-title>
+              </v-list-item>
+            </div>
+          </template>
+
+          <v-divider
+            v-if="
+              props.showLayoutSwitcher &&
+              availableTemplates.length > 1 &&
+              props.showThemeToggle
+            "
+            class="my-1"
+          />
+
+          <template v-if="props.showThemeToggle">
+            <div
+              class="text-caption font-weight-medium text-medium-emphasis px-3 pt-1 pb-1"
+            >
+              Appearance
+            </div>
+            <div class="px-3 pb-2">
+              <v-btn-toggle
+                :model-value="themePreference"
+                mandatory
+                density="compact"
+                variant="outlined"
+                color="primary"
+                divided
+                aria-label="Color theme"
+                data-testid="theme-toggle"
+              >
+                <v-btn
+                  value="light"
+                  size="x-small"
+                  :prepend-icon="[mdiWeatherSunny]"
+                  class="text-none px-2"
+                  @click="onThemeButtonClick('light', $event)"
+                >
+                  Light
+                </v-btn>
+                <v-btn
+                  value="dark"
+                  size="x-small"
+                  :prepend-icon="[mdiWeatherNight]"
+                  class="text-none px-2"
+                  @click="onThemeButtonClick('dark', $event)"
+                >
+                  Dark
+                </v-btn>
+                <v-btn
+                  value="system"
+                  size="x-small"
+                  :prepend-icon="[mdiThemeLightDark]"
+                  class="text-none px-2"
+                  @click="onThemeButtonClick('system', $event)"
+                >
+                  Auto
+                </v-btn>
+              </v-btn-toggle>
+            </div>
+          </template>
         </v-list>
       </v-menu>
-      <EodashLayoutSwitcher
-        v-else-if="!props.showSettingsMenu && props.showLayoutSwitcher"
-        :target="layoutTarget"
-        :icon="layoutIcon"
-      />
+      <div v-else-if="!props.showSettingsMenu" class="d-flex align-center ga-1">
+        <ThemeToggle v-if="props.showThemeToggle" />
+        <EodashLayoutSwitcher
+          v-if="props.showLayoutSwitcher"
+          :target="layoutTarget"
+          :icon="layoutIcon"
+        />
+      </div>
     </div>
     <PopUp
       v-model="dialog"
@@ -102,15 +162,23 @@
 import PopUp from "^/PopUp.vue";
 import EodashItemFilter from "^/EodashItemFilter.vue";
 import EodashLayoutSwitcher from "^/EodashLayoutSwitcher.vue";
+import ThemeToggle from "@/components/ThemeToggle.vue";
 import {
   mdiCogOutline,
   mdiPlusCircleOutline,
   mdiRadioboxBlank,
   mdiRadioboxMarked,
+  mdiThemeLightDark,
   mdiViewDashboard,
+  mdiWeatherNight,
+  mdiWeatherSunny,
 } from "@mdi/js";
 import { computed, onMounted, ref, watch } from "vue";
-import { useGetTemplates, useTransparentPanel } from "@/composables";
+import {
+  useGetTemplates,
+  useThemeMode,
+  useTransparentPanel,
+} from "@/composables";
 import { useEodashActivity } from "@/composables/useActivity";
 import { useDisplay } from "vuetify";
 import { useSTAcStore } from "@/store/stac";
@@ -121,6 +189,7 @@ const dialog = ref(false);
 const settingsOpen = ref(false);
 const availableTemplates = useGetTemplates();
 const emitActivity = useEodashActivity();
+const { isDark, themePreference, setThemePreference } = useThemeMode();
 
 const { smAndDown } = useDisplay();
 const popupWidth = computed(() => (smAndDown.value ? "95%" : "90%"));
@@ -141,6 +210,10 @@ const props = defineProps({
    * Show the configurable settings dropdown menu. When false, falls back to the standalone layout switcher icon.
    */
   showSettingsMenu: {
+    type: Boolean,
+    default: true,
+  },
+  showThemeToggle: {
     type: Boolean,
     default: true,
   },
@@ -176,8 +249,25 @@ useTransparentPanel(rootEl);
 const store = useSTAcStore();
 
 const hasSettingsContent = computed(
-  () => props.showLayoutSwitcher && availableTemplates.length > 1,
+  () =>
+    (props.showLayoutSwitcher && availableTemplates.length > 1) ||
+    props.showThemeToggle,
 );
+
+/**
+ * @param {"light" | "dark" | "system"} pref
+ * @param {MouseEvent} event
+ */
+function onThemeButtonClick(pref, event) {
+  const previousTheme = themePreference.value;
+  if (previousTheme === pref) return;
+  setThemePreference(pref);
+  emitActivity(
+    "theme-change",
+    { theme: pref, dark: isDark.value, previousTheme },
+    event,
+  );
+}
 
 /**
  * @param {string} tpl
