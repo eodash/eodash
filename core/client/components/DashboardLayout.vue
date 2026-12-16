@@ -1,9 +1,10 @@
 <template>
-  <v-main>
+  <v-main class="dashboard-main">
     <eox-layout
       :mediaBreakpoints="[0, 960, 1921]"
       :gap="gap"
       :style="layoutStyle"
+      class="dashboard-eox-layout"
     >
       <eox-layout-item
         v-if="bgWidget?.component"
@@ -62,6 +63,27 @@ const layoutStyle = {
 };
 </script>
 <style scoped>
+.dashboard-main {
+  container-type: inline-size;
+  width: 100%;
+}
+
+@container (min-width: 960px) {
+  .dashboard-eox-layout {
+    --eox-layout-columns: repeat(3, minmax(0, clamp(90px, 7.2%, 114px)))
+      repeat(6, minmax(0, 1fr)) repeat(3, minmax(0, clamp(90px, 7.2%, 114px)));
+    --eox-layout-rows: auto repeat(11, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 1921px) {
+  .dashboard-eox-layout {
+    --eox-layout-columns: repeat(2, minmax(0, clamp(140px, 8.5%, 182px)))
+      repeat(8, minmax(0, 1fr)) repeat(2, minmax(0, clamp(140px, 8.5%, 182px)));
+    --eox-layout-rows: auto repeat(11, minmax(0, 1fr));
+  }
+}
+
 .panel {
   position: relative;
   overflow: auto;
