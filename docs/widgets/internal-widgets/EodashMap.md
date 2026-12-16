@@ -58,6 +58,16 @@ Every `btns` flag defaults to `true`; set one to `false` to hide that button.
 | `geolocationOptions` | Object containing [geolocation options](https://eox-a.github.io/EOxElements/?path=/story/elements-eox-map--geolocation&globals=code-language:vanilla). |
 | `enableCompareIndicators` | Pick the dataset shown on the compare map. May also be an object with `compareTemplate`, `fallbackTemplate`, and `itemFilterConfig`. |
 
+### 3D globe
+
+::: info What changes in 3D
+- **Base layers:** layers that cover only part of the globe, such as polar projections, are hidden in 3D and come back in 2D.
+- **Toolbar:** the projection switch and geolocation are not available.
+- **Processing:** only available in 2D; the panel shows a note in 3D.
+:::
+
+The globe's appearance is configured via the [`globeConfig`](/api/Widgets/classes/EodashMap#globeconfig) property.
+
 
 ## See also
 

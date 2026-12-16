@@ -4,6 +4,7 @@ import { buffer, containsExtent } from "ol/extent";
 import { transformExtent } from "ol/proj";
 import { sanitizeBbox } from "@eodash/stac/helpers";
 import { datetime, indicator, poi } from "@/store/states";
+import { mapButton } from "../../support/globe";
 import {
   bootExpert,
   drawtoolsLayerId,
@@ -34,15 +35,6 @@ describe("expert template - POI selection (STAC output)", () => {
   // `eox-map` dispatches `layerschanged` once per `set layers`, so this counts
   // how many times the app wrote the map.
   let mapWrites = 0;
-
-  /**
-   * The map button whose tooltip text matches; icon buttons have no name.
-   * @param {string} text
-   */
-  const btnByTooltip = (text) =>
-    [...document.querySelectorAll(".map-buttons button")].find((b) =>
-      b.textContent?.includes(text),
-    );
 
   /**
    * Whether the map shows the whole selected collection. `zoomExtent` reads back
@@ -152,7 +144,7 @@ describe("expert template - POI selection (STAC output)", () => {
   });
 
   test("the back button restores the indicator and its points", async () => {
-    const btn = btnByTooltip("Back to POIs");
+    const btn = mapButton("Back to POIs");
     if (!btn) throw new Error("back to POIs button not shown");
 
     mapWrites = 0;
