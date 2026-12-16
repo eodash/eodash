@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { mdiViewDashboard } from "@mdi/js";
 import EodashTools from "^/EodashTools.vue";
 import { hasAutoOpened } from "@/utils/states";
-import { indicator } from "@/store/states";
-import { mountComponent } from "../support/mount";
+import { activeTemplate, indicator } from "@/store/states";
+import { mockEodash, mountComponent } from "../support/mount";
 
 vi.mock("^/EodashItemFilter.vue", () => ({
   default: {
@@ -47,11 +47,45 @@ describe("EodashTools", () => {
     history.replaceState(null, "", originalUrl);
   });
 
-  test("renders the indicators button and the layout switcher by default", async () => {
-    const { screen } = await mountComponent(EodashTools);
+  test("renders the indicators button and the layout switcher when showSettingsMenu is false", async () => {
+    const { screen } = await mountComponent(EodashTools, {
+      props: { showSettingsMenu: false },
+    });
 
     await expect.element(screen.getByText("Select indicator")).toBeVisible();
     await expect.poll(() => iconPaths()).toContain(mdiViewDashboard);
+  });
+
+  test("renders the settings dropdown with template switcher when multiple templates exist", async () => {
+    activeTemplate.value = "expert";
+    const { screen } = await mountComponent(EodashTools, {
+      props: { autoOpenModal: false },
+      eodash: mockEodash({
+        templates: { expert: {}, lite: {}, compare: {} },
+      }),
+    });
+
+    const settingsBtn = screen.getByTestId("settings-menu-btn");
+    await expect.element(settingsBtn).toBeVisible();
+    await settingsBtn.click();
+
+    await expect.element(screen.getByText("Layout")).toBeVisible();
+    await expect.element(screen.getByText("Lite")).toBeVisible();
+    await screen.getByText("Lite").click();
+    expect(activeTemplate.value).toBe("lite");
+  });
+
+  test("hides the settings dropdown when showSettingsMenu is false", async () => {
+    await mountComponent(EodashTools, {
+      props: { showSettingsMenu: false, autoOpenModal: false },
+      eodash: mockEodash({
+        templates: { expert: {}, lite: {} },
+      }),
+    });
+
+    expect(
+      document.querySelector('[data-testid="settings-menu-btn"]'),
+    ).toBeNull();
   });
 
   test("renders a custom indicator button text", async () => {
@@ -71,7 +105,9 @@ describe("EodashTools", () => {
   });
 
   test("hides the layout switcher when showLayoutSwitcher is false", async () => {
-    await mountComponent(EodashTools, { props: { showLayoutSwitcher: false } });
+    await mountComponent(EodashTools, {
+      props: { showLayoutSwitcher: false, showSettingsMenu: false },
+    });
 
     await expect.poll(() => iconPaths()).not.toContain(mdiViewDashboard);
   });
