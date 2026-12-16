@@ -131,6 +131,7 @@ const props = defineProps({
   baseLayers: {
     /** @type {import("vue").PropType<import("@eox/map").EoxLayer[]>} */
     type: Array,
+    // TODO: Future: switch to dark vector-tile EOX terrain basemap when available
     default: () => [
       {
         type: "Tile",

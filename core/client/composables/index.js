@@ -138,10 +138,10 @@ export const useUpdateTheme = (themeName, themeDefinition = {}) => {
     Object.keys(themeDefinition)
   ).forEach((key) => {
     if (key === "dark") {
-      theme.themes.value[themeName][key] = /** @type {boolean} */ (
-        themeDefinition[key]
-      );
-    } else {
+      if (typeof themeDefinition[key] === "boolean") {
+        theme.themes.value[themeName][key] = themeDefinition[key];
+      }
+    } else if (key !== /** @type {any} */ ("darkColors")) {
       //@ts-expect-error to do
       theme.themes.value[themeName][key] = {
         ...theme.themes.value[themeName][key],
@@ -592,3 +592,5 @@ function moveMap(center, zoom) {
   view.setCenter(transform(center, "EPSG:4326", view.getProjection()));
   view.setZoom(zoom);
 }
+
+export { initThemeMode, setDarkMode, useThemeMode } from "./theme";

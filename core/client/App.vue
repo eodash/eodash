@@ -1,5 +1,5 @@
 <template>
-  <v-app class="fill-height">
+  <v-app class="fill-height" :class="isDark ? 'dark' : 'light'">
     <ErrorAlert />
     <Suspense>
       <Dashboard :is-web-component="isWebComponent" :config="config" />
@@ -14,7 +14,11 @@
 <script setup>
 import Dashboard from "@/views/Dashboard.vue";
 import ErrorAlert from "./components/ErrorAlert.vue";
-import { provideEodashInstance, useAdoptStyles } from "@/composables";
+import {
+  provideEodashInstance,
+  useAdoptStyles,
+  useThemeMode,
+} from "@/composables";
 import { onErrorCaptured } from "vue";
 import { errorState } from "@/store/states";
 import log from "loglevel";
@@ -31,6 +35,7 @@ defineProps({
 // window.setEodashLoglevel("DEBUG")
 
 const isWebComponent = !!document.querySelector("eo-dash");
+const { isDark } = useThemeMode();
 
 onErrorCaptured((e, inst, info) => {
   // axios errors are handled by the interceptor

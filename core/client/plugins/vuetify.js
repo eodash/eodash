@@ -26,6 +26,15 @@ const vuetify = createVuetify({
   theme: {
     themes: {
       dashboardTheme: {},
+      dashboardDarkTheme: {
+        dark: true,
+        colors: {
+          primary: "#9ecaff",
+          secondary: "#9acee4",
+          surface: "#121316",
+          background: "#1a1c1e",
+        },
+      },
       light: {
         colors: {
           primary: "#1867C0",

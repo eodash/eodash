@@ -1,10 +1,12 @@
 <template>
   <v-app-bar color="primary">
     <v-app-bar-title class="header">{{ title }}</v-app-bar-title>
+    <ThemeToggle class="mx-2" />
     <v-img class="mx-12 logo" :src="eodash?.brand?.logo" />
   </v-app-bar>
 </template>
 <script setup>
+import ThemeToggle from "@/components/ThemeToggle.vue";
 import { eodashKey } from "@/utils/keys";
 import { inject } from "vue";
 

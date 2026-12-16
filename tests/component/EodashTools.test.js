@@ -88,6 +88,24 @@ describe("EodashTools", () => {
     ).toBeNull();
   });
 
+  test("allows showing only theme toggle in settings when showLayoutSwitcher is false", async () => {
+    const { screen } = await mountComponent(EodashTools, {
+      props: {
+        showLayoutSwitcher: false,
+        showThemeToggle: true,
+        autoOpenModal: false,
+      },
+      eodash: mockEodash({
+        templates: { expert: {}, lite: {} },
+      }),
+    });
+
+    await screen.getByTestId("settings-menu-btn").click();
+    await expect.element(screen.getByText("Appearance")).toBeVisible();
+    await expect.element(screen.getByText("Auto")).toBeVisible();
+    expect(document.body.textContent).not.toContain("Layout");
+  });
+
   test("renders a custom indicator button text", async () => {
     const { screen } = await mountComponent(EodashTools, {
       props: { indicatorBtnText: "Pick a dataset" },

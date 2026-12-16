@@ -108,6 +108,11 @@ onMounted(() => {
 .close-btn {
   height: 5%;
   position: relative;
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.close-btn svg {
+  fill: currentColor;
 }
 
 .tabs {
@@ -118,9 +123,14 @@ onMounted(() => {
   width: calc(100% - 24px);
   height: 48px;
   z-index: 10;
-  background: white;
+  background-color: rgba(var(--v-theme-surface), 0.92) !important;
+  color: rgb(var(--v-theme-on-surface)) !important;
+  backdrop-filter: blur(10px);
   border-radius: 24px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+.tabs > a {
+  color: rgb(var(--v-theme-on-surface)) !important;
 }
 :deep(.bg-surface) {
   backdrop-filter: blur(10px) !important;
