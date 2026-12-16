@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { mdiViewDashboard } from "@mdi/js";
+import { mdiMenuOpen, mdiPlusCircleOutline, mdiViewDashboard } from "@mdi/js";
 import EodashTools from "^/EodashTools.vue";
 import { hasAutoOpened } from "@/utils/states";
 import { indicator } from "@/store/states";
@@ -52,6 +52,8 @@ describe("EodashTools", () => {
 
     await expect.element(screen.getByText("Select indicator")).toBeVisible();
     await expect.poll(() => iconPaths()).toContain(mdiViewDashboard);
+    await expect.poll(() => iconPaths()).toContain(mdiMenuOpen);
+    await expect.poll(() => iconPaths()).not.toContain(mdiPlusCircleOutline);
   });
 
   test("renders a custom indicator button text", async () => {
