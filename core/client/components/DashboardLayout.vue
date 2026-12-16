@@ -70,16 +70,16 @@ const layoutStyle = {
 
 @container (min-width: 960px) {
   .dashboard-eox-layout {
-    --eox-layout-columns: repeat(3, minmax(0, clamp(76px, 6.8%, 104px)))
-      repeat(6, minmax(0, 1fr)) repeat(3, minmax(0, clamp(76px, 6.8%, 104px)));
+    --eox-layout-columns: repeat(3, minmax(0, clamp(72px, 6.5%, 102px)))
+      repeat(6, minmax(0, 1fr)) repeat(3, minmax(0, clamp(72px, 6.5%, 102px)));
     --eox-layout-rows: auto repeat(11, minmax(0, 1fr));
   }
 }
 
 @container (min-width: 1921px) {
   .dashboard-eox-layout {
-    --eox-layout-columns: repeat(2, minmax(0, clamp(160px, 7.5%, 172px)))
-      repeat(8, minmax(0, 1fr)) repeat(2, minmax(0, clamp(160px, 7.5%, 172px)));
+    --eox-layout-columns: repeat(2, minmax(0, clamp(140px, 7%, 168px)))
+      repeat(8, minmax(0, 1fr)) repeat(2, minmax(0, clamp(140px, 7%, 168px)));
     --eox-layout-rows: auto repeat(11, minmax(0, 1fr));
   }
 }
