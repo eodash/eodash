@@ -387,8 +387,8 @@ export const useURLSearchParametersSync = () => {
  *  @param {import("vue").Ref<HTMLElement|null>} root - components root element ref*/
 export const useTransparentPanel = (root) => {
   onMounted(() => {
-    const backgroundItem = root.value?.parentElement;
-    if (backgroundItem?.classList.contains("bg-surface")) {
+    const backgroundItem = root.value?.closest?.(".bg-surface");
+    if (backgroundItem) {
       backgroundItem.classList.remove("bg-surface");
     }
   });

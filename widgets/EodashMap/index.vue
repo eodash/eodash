@@ -400,6 +400,28 @@ onMounted(async () => {
   }
   // assign map Element state to eox map
   mapEl.value = eoxMap.value;
+  // On mobile viewports, keep OpenLayers bottom controls clear of the bottom bar
+  // and hide hover-only cursor coordinates.
+  for (const mapHost of [eoxMap.value, compareMap.value]) {
+    if (
+      mapHost?.shadowRoot &&
+      !mapHost.shadowRoot.getElementById("eodash-mobile-controls")
+    ) {
+      const mobileStyle = document.createElement("style");
+      mobileStyle.id = "eodash-mobile-controls";
+      mobileStyle.textContent = `
+        @media (max-width: 959.98px) {
+          .eox-map-controls-overlay {
+            padding-bottom: var(--eodash-mobile-bottom-offset, 60px) !important;
+          }
+          .ol-mouse-position {
+            display: none !important;
+          }
+        }
+      `;
+      mapHost.shadowRoot.appendChild(mobileStyle);
+    }
+  }
   defaultBaseLayers.value = structuredClone(toRaw(props.baseLayers));
   shouldZoomToExtent.value = props.zoomToExtent;
 
@@ -515,6 +537,7 @@ const tooltipPropertyTransform = (map) => {
   };
 };
 const { mainRect } = useLayout();
+const mainRectBottomPx = computed(() => `${mainRect.value.bottom}px`);
 const btnsTop = ref(0);
 onMounted(() => {
   const eoDash = document.querySelector("eo-dash");
@@ -538,5 +561,23 @@ onMounted(() => {
 
 .map-buttons-container > * {
   pointer-events: auto;
+}
+
+@media (max-width: 959.98px) {
+  .map-buttons-container {
+    top: auto !important;
+    left: auto !important;
+    right: 12px;
+    bottom: calc(
+      v-bind("mainRectBottomPx") + var(--eodash-mobile-bottom-offset, 60px) +
+        40px
+    );
+    width: auto;
+    height: auto;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: block;
+    z-index: 2;
+  }
 }
 </style>
