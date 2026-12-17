@@ -26,7 +26,7 @@ const CHILD_1_ITEMS = [
     rel: "item",
     href: "https://cat/items/c1_i2.json",
     id: "c1_i2",
-    datetime: "2023-01-10T00:00:00Z",
+    datetime: "2023-01-10T00:00:00.632Z",
   },
 ];
 
@@ -101,7 +101,7 @@ const serveMockData = () => {
     }),
     "https://cat/items/c1_i2.json": stacItem({
       id: "c1_i2",
-      properties: { datetime: "2023-01-10T00:00:00Z" },
+      properties: { datetime: "2023-01-10T00:00:00.632Z" },
       bbox: [10, 40, 15, 45],
       links: [
         {
@@ -163,7 +163,7 @@ describe("createEodashIndicator", () => {
     expect(dates.map((d) => d.toISOString())).toEqual([
       "2023-01-01T00:00:00.000Z",
       "2023-01-05T00:00:00.000Z",
-      "2023-01-10T00:00:00.000Z",
+      "2023-01-10T00:00:00.632Z",
       "2023-01-15T00:00:00.000Z",
     ]);
   });
@@ -210,7 +210,7 @@ describe("createEodashIndicator", () => {
       }),
       "https://cat/items/c1_i2.json": stacItem({
         id: "c1_i2",
-        properties: { datetime: "2023-01-10T00:00:00Z" },
+        properties: { datetime: "2023-01-10T00:00:00.632Z" },
         links: [{ rel: "xyz", href: "https://c1/{z}/{x}/{y}.png" }],
       }),
     });
@@ -222,7 +222,8 @@ describe("createEodashIndicator", () => {
     // 1 fallback OSM baselayer + 1 data layer
     expect(mapConfig.layers.length).toBe(2);
     expect(mapConfig.layers.some((l) => l.properties?.id === "osm")).toBe(true);
-    expect(mapConfig.datetime).toContain("2023-01-10T00:00:00");
+    // the latest date keeps its milliseconds on the way to the item lookup
+    expect(mapConfig.datetime).toBe("2023-01-10T00:00:00.632Z");
   });
 
   test("renders the selected item for its own collection and the item nearest its date for every other collection", async () => {
