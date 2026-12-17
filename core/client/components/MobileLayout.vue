@@ -51,10 +51,10 @@
         v-else-if="importedWidget.value.component"
         v-show="activeIdx === idx"
         id="overlay"
-        class="panel bg-surface flex-column rounded-xl border elevation-4 overflow-hidden"
+        class="panel bg-surface flex-column rounded-lg overflow-hidden"
       >
         <div
-          class="d-flex align-center justify-space-between px-3 py-1 bg-surface border-b flex-shrink-0"
+          class="panel-header d-flex align-center justify-space-between px-4 py-1 border-b flex-shrink-0"
         >
           <span class="text-subtitle-2 font-weight-medium">{{
             getMobileSheetTitle(importedWidget.value, hasCompareWidgets)
@@ -88,16 +88,14 @@
     <v-sheet
       v-if="tabWidgets.length"
       tag="nav"
-      rounded="xl"
-      elevation="4"
-      border
-      class="tabbed tabs d-flex align-center pa-1 ga-1"
+      rounded="lg"
+      class="tabbed tabs bg-surface d-flex align-center pa-1 ga-1"
     >
       <v-btn
         v-for="{ widget, idx } in tabWidgets"
         :key="idx"
         size="small"
-        rounded="pill"
+        rounded="lg"
         :variant="activeIdx === idx ? 'tonal' : 'text'"
         :color="activeIdx === idx ? 'primary' : undefined"
         class="text-none flex-shrink-0"
@@ -390,12 +388,21 @@ onBeforeUnmount(disconnectDatePickerObservers);
   display: none;
 }
 
+.panel-header {
+  background-color: rgba(var(--v-theme-surface), 0.94);
+}
+
 :deep(.bg-surface),
 .bg-surface {
   backdrop-filter: blur(10px) !important;
+  border-radius: 8px;
+  box-shadow:
+    0px 0px 1px rgba(24, 39, 75, 0.22),
+    0px 6px 12px -6px rgba(24, 39, 75, 0.12),
+    0px 8px 24px -4px rgba(24, 39, 75, 0.08);
   background-color: rgba(
     var(--v-theme-surface),
-    var(--v-surface-opacity, 0.9)
+    var(--v-surface-opacity, 0.8)
   ) !important;
 }
 </style>

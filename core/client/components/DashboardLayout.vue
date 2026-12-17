@@ -61,13 +61,13 @@
               <div
                 class="bg-surface pointer"
                 :class="{
-                  'mobile-sheet-surface d-flex flex-column h-100 rounded-xl border overflow-y-auto overflow-x-hidden':
+                  'mobile-sheet-surface d-flex flex-column h-100 rounded-lg overflow-y-auto overflow-x-hidden':
                     smAndDown && isMobileSheetWidget(importedWidget.value),
                 }"
               >
                 <div
                   v-if="smAndDown && isMobileSheetWidget(importedWidget.value)"
-                  class="mobile-sheet-header d-flex align-center justify-space-between px-3 py-1 bg-surface border-b flex-shrink-0"
+                  class="mobile-sheet-header d-flex align-center justify-space-between px-4 py-1 border-b flex-shrink-0"
                 >
                   <span
                     class="mobile-sheet-title text-subtitle-2 font-weight-medium"
@@ -104,16 +104,14 @@
     <v-sheet
       v-if="smAndDown && tabWidgets.length"
       tag="nav"
-      rounded="xl"
-      elevation="4"
-      border
-      class="mobile-tabs d-flex align-center pa-1 ga-1"
+      rounded="lg"
+      class="mobile-tabs bg-surface d-flex align-center pa-1 ga-1"
     >
       <v-btn
         v-for="{ widget, idx } in tabWidgets"
         :key="idx"
         size="small"
-        rounded="pill"
+        rounded="lg"
         :variant="activeIdx === idx ? 'tonal' : 'text'"
         :color="activeIdx === idx ? 'primary' : undefined"
         class="text-none flex-shrink-0"
@@ -397,7 +395,7 @@ onBeforeUnmount(disconnectDatePickerObservers);
 
 .mobile-tools-panel > .pointer,
 .mobile-tools-panel :deep(.bg-primary) {
-  border-radius: 10px;
+  border-radius: 8px;
 }
 
 .mobile-datepicker-panel {
@@ -444,6 +442,7 @@ onBeforeUnmount(disconnectDatePickerObservers);
   position: sticky;
   top: 0;
   z-index: 3;
+  background-color: rgba(var(--v-theme-surface), 0.94);
 }
 
 .mobile-tabs {
