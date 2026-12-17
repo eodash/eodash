@@ -6,6 +6,7 @@ import { computeMapLayersDelta } from "@/utils/layer-delta-helpers";
 import {
   applyRestoredLayerProperties,
   readLayerOverrides,
+  recordLayerConfigEdit,
   toShortLayerKey,
 } from "@/utils/layer-state-helpers";
 
@@ -356,5 +357,52 @@ describe("layer URL state", () => {
     expect(toShortLayerKey("coll;:;mosaic")).toBe("coll;:;mosaic");
     expect(toShortLayerKey("osm;:;EPSG:3857")).toBe("osm");
     expect(toShortLayerKey("geodb-collection")).toBe("geodb-collection");
+  });
+
+  test("preserves restored minmax delta on autofill GeoZarr default band across subsequent editor updates", () => {
+    /** @type {import('@eox/map').EoxLayer} */
+    const zarrLayer = {
+      type: "WebGLTile",
+      source: { type: "GeoZarr", url: "https://x.zarr", bands: ["vv"] },
+      properties: {
+        id: "cube;:;item;:;0",
+        layerConfig: {
+          type: "style",
+          autofill: true,
+          style: true,
+          schema: { type: "object", autofill: true, properties: {} },
+        },
+      },
+    };
+    const panel = createPanelSide();
+    panel.overrides.value = {
+      "cube;:;0": { config: { minmax: { min: -12, max: -2 } } },
+    };
+    applyRestoredLayerProperties([zarrLayer], panel.overrides.value, panel);
+
+    // First mount emits restored minmax
+    recordLayerConfigEdit(
+      panel,
+      "cube;:;item;:;0",
+      { variable: "vv", minmax: { min: -12, max: -2 } },
+      { isAutofillGeoZarr: true },
+    );
+    // Subsequent editor update (e.g. after metadata bounds or user edit) must NOT absorb restored minmax into baseline
+    recordLayerConfigEdit(
+      panel,
+      "cube;:;item;:;0",
+      { variable: "vv", minmax: { min: -10, max: -2 } },
+      { isAutofillGeoZarr: true },
+    );
+    expect(panel.baseline.value["cube;:;0"]).toEqual({ variable: "vv" });
+    expect(
+      computeMapLayersDelta(
+        mapWith([zarrLayer]),
+        panel.values.value,
+        panel.baseline.value,
+      ),
+    ).toEqual({
+      "cube;:;0": { config: { minmax: { min: -10, max: -2 } } },
+    });
   });
 });

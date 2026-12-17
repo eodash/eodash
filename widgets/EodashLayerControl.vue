@@ -59,6 +59,7 @@ import {
   PROCESS_GROUP,
   buildIndicatorLayers,
   formatIndicatorLayersForGlobe,
+  normalizeAnalysisLayers,
 } from "@/eodashSTAC/layers";
 import { useMosaicState } from "@/eodashSTAC/mosaic";
 import { updateGeoZarrBands, updateLayerUrl } from "@/eodashSTAC/helpers";
@@ -363,6 +364,7 @@ const handleDatetimeUpdate = async (evt) => {
   await registerProjections(projections);
 
   if (getMapLayerContext(isSecondMap.value).stac !== ctx.stac) return;
+  normalizeAnalysisLayers(updatedLayers, ctx.stac);
   retainLayerDatetimeBaseline(updatedLayers, layerId, priorDefaultDt);
   const overrides = {
     ...ctx.panel.overrides.value,
@@ -377,13 +379,6 @@ const handleDatetimeUpdate = async (evt) => {
   const dataLayers = group?.type === "Group" ? group.layers : undefined;
 
   if (dataLayers?.length) {
-    // Keep analysis layers expanded across interactive per-layer datetime changes
-    for (const dl of dataLayers) {
-      if (dl.properties) {
-        dl.properties.layerControlExpand = true;
-        dl.properties.layerControlToolsExpand = true;
-      }
-    }
     await assignLayers(
       mapElement.value,
       updatedLayers,

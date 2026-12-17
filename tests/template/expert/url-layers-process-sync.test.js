@@ -24,6 +24,9 @@ const ENCODED_CO2_HIDDEN_ZERO =
   "eyJOMl9DTzJfbWVhbjs6O0NhcmJvbiBEaW94aWRlIGZyb20gT01JIChkYWlseSkiOnsidmlzaWJsZSI6ZmFsc2UsIm9wYWNpdHkiOjB9fQ";
 // {"example_parameter_1":10}
 const ENCODED_PROCESS_TEN = "eyJleGFtcGxlX3BhcmFtZXRlcl8xIjoxMH0";
+// {"N1_NO2_monthly;:;Nitrogen Dioxide (Monthly)":{"datetime":"2016-01-01T00:00:00.000Z"}}
+const ENCODED_NO2_DATETIME =
+  "eyJOMV9OTzJfbW9udGhseTs6O05pdHJvZ2VuIERpb3hpZGUgKE1vbnRobHkpIjp7ImRhdGV0aW1lIjoiMjAxNi0wMS0wMVQwMDowMDowMC4wMDBaIn19";
 
 /** @param {Element} root @param {string} widgetId */
 const processSlider = (root, widgetId) =>
@@ -219,6 +222,35 @@ describe("expert template - layers and process URL state sync", () => {
           timeout: TIMEOUT,
         })
         .toEqual([null, null]);
+    } finally {
+      ctx.app.unmount();
+    }
+  });
+
+  test("restores per-layer datetime override on reload while keeping layercontrol tools expanded and visible", async () => {
+    const ctx = await bootExpert({
+      endpoint: STAC_ENDPOINT,
+      initialUrl: `?template=expert&indicator=${INDICATOR_ID}&datetime=2023-09-01&layers=${ENCODED_NO2_DATETIME}`,
+    });
+
+    try {
+      const mapEl = ctx.query("eox-map#main");
+      await expect
+        .poll(() => dataLayerId(mapEl), { timeout: TIMEOUT })
+        .toContain("201601");
+
+      const fullId = dataLayerId(mapEl);
+      expect(
+        mapEl.getLayerById(fullId)?.get("layerDatetime")?.currentStep,
+      ).toBe("2016-01-01T00:00:00.000Z");
+
+      // Layer tools (config, datetime, opacity, legend) must remain expanded and visible on refresh
+      const colormapSelect = page
+        .elementLocator(ctx.container)
+        .locator(
+          `css=eox-layercontrol [data-layer="${CSS.escape(fullId)}"] eox-layercontrol-layer-tools eox-layercontrol-layerconfig eox-jsonform select[name="root[colormap_name]"]`,
+        );
+      await expect.element(colormapSelect, { timeout: TIMEOUT }).toBeVisible();
     } finally {
       ctx.app.unmount();
     }

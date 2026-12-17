@@ -437,7 +437,15 @@ export function recordLayerConfigEdit(
   } else if (isAutofillGeoZarr) {
     const currentBase = baselineDefaults.value[shortKey];
     const defaultVar = currentBase?.variable;
-    if (typeof defaultVar === "string" && sanitized.variable === defaultVar) {
+    const prevVar = formValue.value[shortKey]?.variable;
+    // Only backfill the default band's min/max or minmax when transitioning FROM a
+    // different band back to `defaultVar` (where EOxElements auto-loads defaultVar's range).
+    if (
+      typeof defaultVar === "string" &&
+      sanitized.variable === defaultVar &&
+      typeof prevVar === "string" &&
+      prevVar !== defaultVar
+    ) {
       /** @type {Record<string, unknown>} */
       const patch = {};
       if (

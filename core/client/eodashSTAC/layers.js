@@ -4,6 +4,7 @@ import {
   normalizeBaseLayers,
 } from "@eodash/stac";
 import {
+  applyVisibilityRoles,
   getProjectionCode,
   getLayerCollectionPrefix,
   sanitizeBbox,
@@ -256,6 +257,7 @@ export const buildIndicatorLayers = async (
     fullLayers,
     readers,
     context,
+    stac,
   );
   await registerProjections([
     ...projections,
@@ -276,6 +278,7 @@ export const buildIndicatorLayers = async (
  * @param {import("@eox/map").EoxLayer[]} layers
  * @param {import("@eodash/stac").Reader[]} [readers]
  * @param {import("@eodash/stac").BuildContext} [context]
+ * @param {import("@eodash/stac").STACCollection | null} [stac]
  * @returns {Promise<import("@eodash/stac").Projection[]>}
  */
 async function applyRestoredPropertiesForMap(
@@ -283,6 +286,7 @@ async function applyRestoredPropertiesForMap(
   layers,
   readers = [],
   context,
+  stac,
 ) {
   const isStateful = context?.stateful !== false;
   const side =
@@ -296,6 +300,7 @@ async function applyRestoredPropertiesForMap(
   const extraProjections = [];
 
   if (isStateful && overrides && readers.length) {
+    const dataContext = getDataBuildContext(map, context);
     const flatBefore = getFlatLayers(layers);
 
     /** @type {Set<string>} */
@@ -333,10 +338,11 @@ async function applyRestoredPropertiesForMap(
         override.datetime,
         id,
         layers,
-        context,
+        dataContext,
       );
       if (rebuilt?.length) {
         extraProjections.push(...(projections ?? []));
+        normalizeAnalysisLayers(rebuilt, stac);
         retainLayerDatetimeBaseline(rebuilt, id, defaultDt);
         layers.splice(0, layers.length, ...rebuilt);
       }
@@ -349,6 +355,51 @@ async function applyRestoredPropertiesForMap(
     isStateful ? side : undefined,
   );
   return extraProjections;
+}
+
+/**
+ * Normalizes data layers after a single-collection `reader.updateLayers` rebuild so they
+ * carry the same `layerControlExpand`, `layerControlToolsExpand`, and collection visibility
+ * roles as layers built through `buildIndicatorDataLayers`.
+ *
+ * @param {import("@eox/map").EoxLayer[]} layers - Flat data layers or grouped map layers
+ * @param {import("@eodash/stac").STACCollection | null} [stac]
+ */
+export function normalizeAnalysisLayers(layers, stac) {
+  const analysisGroup = layers.find(
+    (layer) =>
+      layer.type === "Group" && layer.properties?.id === ANALYSIS_GROUP,
+  );
+  const targets =
+    analysisGroup && "layers" in analysisGroup ? analysisGroup.layers : layers;
+
+  for (const layer of targets) {
+    if (layer.type === "Group" || !layer.properties) continue;
+    if (!layer.properties.layerControlExclusive) {
+      layer.properties.layerControlExpand = true;
+      layer.properties.layerControlToolsExpand = true;
+    }
+  }
+  applyVisibilityRoles(stac, targets);
+}
+
+/**
+ * Builds the `BuildContext` shared by `buildDataLayers` and per-layer datetime `updateLayers` calls.
+ *
+ * @param {import("@eox/map").EOxMap | null | undefined} map
+ * @param {import("@eodash/stac").BuildContext} [context]
+ * @returns {import("@eodash/stac").BuildContext}
+ */
+export function getDataBuildContext(map, context) {
+  const { layerExtent } = useSTAcStore();
+  return {
+    layerExtent,
+    transformExtent,
+    // @ts-expect-error eox-map types this as ProjectionLike, it is a code here
+    viewProjection: getProjectionCode(map?.OLprojection) || "EPSG:3857",
+    ...layerTimeProperties,
+    ...context,
+  };
 }
 
 /**
@@ -399,6 +450,8 @@ export const assignDataLayers = async (
     map,
     layers,
     readers,
+    undefined,
+    stac,
   );
 
   await registerProjections([...projections, ...extraProjections]);
@@ -417,7 +470,7 @@ export const assignDataLayers = async (
  * @param {import("@eodash/stac").BuildContext} [options.context] - Build context configuration
  */
 async function buildDataLayers(map, { readers, stac, timeOrItem, context }) {
-  const { layerExtent, observationPointThemes } = useSTAcStore();
+  const { observationPointThemes } = useSTAcStore();
   const themes = {
     ...OBSERVATION_POINT_THEMES,
     ...(observationPointThemes ?? {}),
@@ -426,14 +479,7 @@ async function buildDataLayers(map, { readers, stac, timeOrItem, context }) {
     readers,
     stac: stac ?? undefined,
     timeOrItem,
-    context: {
-      layerExtent,
-      transformExtent,
-      // @ts-expect-error eox-map types this as ProjectionLike, it is a code here
-      viewProjection: getProjectionCode(map?.OLprojection) || "EPSG:3857",
-      ...layerTimeProperties,
-      ...context,
-    },
+    context: getDataBuildContext(map, context),
     themes,
     currentLayers: map?.layers ?? [],
   });
