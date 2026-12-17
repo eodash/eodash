@@ -12,8 +12,71 @@
         @click="dialog = !dialog"
       >
       </v-btn>
+      <v-menu
+        v-if="props.showSettingsMenu && hasSettingsContent"
+        v-model="settingsOpen"
+        :close-on-content-click="false"
+        location="bottom start"
+        :offset="8"
+      >
+        <template #activator="{ props: menuProps }">
+          <v-btn
+            v-bind="menuProps"
+            icon
+            variant="text"
+            size="small"
+            density="comfortable"
+            color="on-primary"
+            aria-label="Settings"
+            title="Settings"
+            data-testid="settings-menu-btn"
+          >
+            <v-icon :icon="[mdiCogOutline]" size="20" />
+          </v-btn>
+        </template>
+
+        <v-list
+          v-if="props.showLayoutSwitcher && availableTemplates.length > 1"
+          density="compact"
+          min-width="160"
+          rounded="lg"
+          elevation="8"
+          role="radiogroup"
+          aria-label="Layout"
+        >
+          <div
+            class="text-caption font-weight-medium text-medium-emphasis px-3 pt-1 pb-1"
+          >
+            Layout
+          </div>
+          <v-list-item
+            v-for="tpl in availableTemplates"
+            :key="tpl"
+            role="radio"
+            :aria-checked="activeTemplate === tpl"
+            :active="activeTemplate === tpl"
+            color="primary"
+            min-height="30"
+            class="px-3"
+            @click="selectTemplate(tpl, $event)"
+          >
+            <template #prepend>
+              <v-icon
+                :icon="[
+                  activeTemplate === tpl ? mdiRadioboxMarked : mdiRadioboxBlank,
+                ]"
+                size="16"
+                class="mr-2"
+              />
+            </template>
+            <v-list-item-title class="text-body-2">
+              {{ formatTemplateName(tpl) }}
+            </v-list-item-title>
+          </v-list-item>
+        </v-list>
+      </v-menu>
       <EodashLayoutSwitcher
-        v-if="props.showLayoutSwitcher"
+        v-else-if="!props.showSettingsMenu && props.showLayoutSwitcher"
         :target="layoutTarget"
         :icon="layoutIcon"
       />
@@ -39,15 +102,25 @@
 import PopUp from "^/PopUp.vue";
 import EodashItemFilter from "^/EodashItemFilter.vue";
 import EodashLayoutSwitcher from "^/EodashLayoutSwitcher.vue";
-import { mdiPlusCircleOutline, mdiViewDashboard } from "@mdi/js";
+import {
+  mdiCogOutline,
+  mdiPlusCircleOutline,
+  mdiRadioboxBlank,
+  mdiRadioboxMarked,
+  mdiViewDashboard,
+} from "@mdi/js";
 import { computed, onMounted, ref, watch } from "vue";
-import { useTransparentPanel } from "@/composables";
+import { useGetTemplates, useTransparentPanel } from "@/composables";
+import { useEodashActivity } from "@/composables/useActivity";
 import { useDisplay } from "vuetify";
 import { useSTAcStore } from "@/store/stac";
-import { indicator } from "@/store/states";
+import { activeTemplate, indicator } from "@/store/states";
 import { hasAutoOpened } from "@/utils/states";
 
 const dialog = ref(false);
+const settingsOpen = ref(false);
+const availableTemplates = useGetTemplates();
+const emitActivity = useEodashActivity();
 
 const { smAndDown } = useDisplay();
 const popupWidth = computed(() => (smAndDown.value ? "95%" : "90%"));
@@ -61,6 +134,13 @@ const props = defineProps({
     default: true,
   },
   showLayoutSwitcher: {
+    type: Boolean,
+    default: true,
+  },
+  /**
+   * Show the configurable settings dropdown menu. When false, falls back to the standalone layout switcher icon.
+   */
+  showSettingsMenu: {
     type: Boolean,
     default: true,
   },
@@ -94,6 +174,31 @@ const rootEl = ref(null);
 useTransparentPanel(rootEl);
 
 const store = useSTAcStore();
+
+const hasSettingsContent = computed(
+  () => props.showLayoutSwitcher && availableTemplates.length > 1,
+);
+
+/**
+ * @param {string} tpl
+ */
+function formatTemplateName(tpl) {
+  if (!tpl) return "";
+  return tpl.charAt(0).toUpperCase() + tpl.slice(1);
+}
+
+/**
+ * @param {string} tpl
+ * @param {MouseEvent | KeyboardEvent} event
+ */
+function selectTemplate(tpl, event) {
+  const previousTemplate = activeTemplate.value;
+  if (previousTemplate !== tpl) {
+    activeTemplate.value = tpl;
+    emitActivity("template-change", { template: tpl, previousTemplate }, event);
+  }
+  settingsOpen.value = false;
+}
 
 onMounted(() => {
   if (
