@@ -18,7 +18,7 @@ import {
   useSTAcStore,
 } from "@/store/stac";
 import { assignDataLayers } from "@/eodashSTAC/layers";
-import { computeMapLayersDelta } from "@/utils/layer-delta-helpers";
+import { syncMapLayersDelta } from "@/utils/layer-delta-helpers";
 import { clearLayerDatetimeOverrides, layerPanelState } from "@/utils/states";
 import { getProjectionCode } from "@eodash/stac/helpers";
 import registerProjectionDefinition from "@eox/map/src/helpers/register-projection";
@@ -169,21 +169,9 @@ export const setDatetime = async (value) => {
       : []),
   ]);
 
-  const syncSideDelta = (
-    /** @type {import("@eox/map").EOxMap | null} */ map,
-    /** @type {typeof layerPanelState.main} */ panel,
-  ) => {
-    if (!map?.layers?.length || panel.resetting.value) return;
-    const delta = computeMapLayersDelta(
-      map,
-      panel.values.value,
-      panel.baseline.value,
-    );
-    panel.overrides.value = Object.keys(delta).length ? delta : null;
-  };
-  syncSideDelta(mapEl.value, layerPanelState.main);
+  syncMapLayersDelta(mapEl.value, layerPanelState.main);
   if (selectedCompareStac) {
-    syncSideDelta(mapCompareEl.value, layerPanelState.compare);
+    syncMapLayersDelta(mapCompareEl.value, layerPanelState.compare);
   }
 };
 

@@ -1,4 +1,5 @@
 import { reactive, ref, shallowRef } from "vue";
+import { stripDatetimeFromOverrides } from "./layer-state-helpers";
 
 /**
  * Base layers shown when a collection brings none of its own.
@@ -74,32 +75,17 @@ export function clearLayerCustomizations(isCompare) {
 }
 
 /**
- * Strips any per-layer `datetime` overrides so a global timeline change
- * moves all layers to the new global date while keeping other layer overrides.
+ * Strips any per-layer `datetime` overrides and clears pinned `baselineDatetimes`
+ * so a global timeline or catalog-item change moves all layers to the new selection
+ * without treating that new date as a per-layer URL override.
  *
  * @param {boolean} isCompare
  */
 export function clearLayerDatetimeOverrides(isCompare) {
   const side = isCompare ? layerPanelState.compare : layerPanelState.main;
-  const current = side.overrides.value;
-  if (!current) return;
-  /** @type {import("./layer-state-helpers").LayerOverrides} */
-  const next = Object.create(null);
-  let changed = false;
-  for (const [key, entry] of Object.entries(current)) {
-    if (!entry || typeof entry !== "object") continue;
-    if ("datetime" in entry) {
-      changed = true;
-      const { datetime: _dropped, ...rest } = entry;
-      if (Object.keys(rest).length > 0) {
-        next[key] = rest;
-      }
-    } else {
-      next[key] = entry;
-    }
-  }
-  if (changed) {
-    side.overrides.value = Object.keys(next).length > 0 ? next : null;
+  side.baselineDatetimes.value = {};
+  if (side.overrides.value) {
+    side.overrides.value = stripDatetimeFromOverrides(side.overrides.value);
   }
 }
 

@@ -1,12 +1,19 @@
 /**
- * Utilities for diffing and serializing process and layer config jsonform values.
+ * Utilities for diffing, comparing, and serializing process and layer config jsonform values.
  */
+import {
+  collectWatchedTemplateKeys,
+  extractSchemaDefaults,
+  isPlainRecord,
+  resolveSchemaRef,
+} from "./schema-helpers";
 
-/** @typedef {import("json-schema").JSONSchema7} FormSchema */
-
-/** @param {unknown} value @returns {value is Record<string, unknown>} */
-const isPlainRecord = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
+export {
+  collectWatchedTemplateKeys,
+  extractSchemaDefaults,
+  isPlainRecord,
+  resolveSchemaRef,
+};
 
 /**
  * Checks if a value looks like an OpenLayers Feature instance.
@@ -149,40 +156,31 @@ export function diffFormValues(current, baseline) {
 }
 
 /**
- * Extracts default values from a JSON form schema's properties (including nested objects and combinators).
+ * Captures JSONEditor's materialized initial defaults into an existing baseline map once per mount,
+ * without overwriting explicit schema defaults on restored root `oneOf`/`anyOf` branches or
+ * incorporating URL-restored fields.
  *
- * @param {FormSchema | Record<string, unknown> | null | undefined} schema
+ * @param {Record<string, unknown>} sanitizedValues
+ * @param {Record<string, unknown> | null | undefined} currentBaseline
+ * @param {Record<string, unknown> | null | undefined} restoredOverrides
  * @returns {Record<string, unknown>}
  */
-export function extractSchemaDefaults(schema) {
-  if (!isPlainRecord(schema)) return {};
+export function mergeMaterializedBaseline(
+  sanitizedValues,
+  currentBaseline,
+  restoredOverrides,
+) {
+  const base = isPlainRecord(currentBaseline) ? currentBaseline : {};
+  const restored = isPlainRecord(restoredOverrides) ? restoredOverrides : {};
+  const hasRestored = Object.keys(restored).length > 0;
   /** @type {Record<string, unknown>} */
-  const defaults = {};
-
-  if (isPlainRecord(schema.default)) {
-    Object.assign(defaults, JSON.parse(JSON.stringify(schema.default)));
+  const nextBaseline = { ...base };
+  for (const [key, value] of Object.entries(sanitizedValues)) {
+    if (Object.hasOwn(restored, key)) continue;
+    // When a restored override shifted the active oneOf/anyOf branch, keep any
+    // explicit default already extracted from the default branch (e.g. discriminator `mode`).
+    if (hasRestored && Object.hasOwn(base, key)) continue;
+    nextBaseline[key] = value;
   }
-
-  for (const combinator of ["allOf", "oneOf", "anyOf"]) {
-    const branches = schema[combinator];
-    if (Array.isArray(branches) && isPlainRecord(branches[0])) {
-      const branchDefaults = extractSchemaDefaults(branches[0]);
-      Object.assign(defaults, branchDefaults);
-    }
-  }
-
-  if (isPlainRecord(schema.properties)) {
-    for (const [key, propDef] of Object.entries(schema.properties)) {
-      if (!isPlainRecord(propDef)) continue;
-      if ("default" in propDef && propDef.default !== undefined) {
-        defaults[key] = JSON.parse(JSON.stringify(propDef.default));
-      } else if (isPlainRecord(propDef.properties)) {
-        const subDefaults = extractSchemaDefaults(propDef);
-        if (Object.keys(subDefaults).length > 0) {
-          defaults[key] = subDefaults;
-        }
-      }
-    }
-  }
-  return defaults;
+  return nextBaseline;
 }

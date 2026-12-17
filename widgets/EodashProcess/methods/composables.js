@@ -45,6 +45,16 @@ export const useInitProcess = ({
 
   onMounted(() => initialize());
 
+  watch(
+    selectedStac,
+    (nextStac, prevStac) => {
+      if (nextStac !== prevStac && jsonformSchema.value !== null) {
+        jsonformSchema.value = null;
+      }
+    },
+    { flush: "sync" },
+  );
+
   useOnLayersUpdate(async (evt) => {
     const layerUpdatedKey = enableCompare
       ? "compareLayers:updated"

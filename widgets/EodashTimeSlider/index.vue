@@ -138,7 +138,7 @@ const isMosaicEnabled = computed(() => useMosaic && !!mosaicEndpoint.value);
 const scheduleMosaicUpdate = useScheduleMosaicUpdate();
 
 useInitMosaic(
-  useMosaic ? mosaicEndpoint.value : null,
+  useMosaic ? mosaicEndpoint : null,
   selectedRange,
   mosaicIndicators,
 );

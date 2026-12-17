@@ -3,11 +3,25 @@ import {
   getLayerCollectionPrefix,
   restoreLayerConfigValue,
 } from "@eodash/stac/helpers";
-import { extractSchemaDefaults } from "./process-state-helpers";
+import {
+  extractSchemaDefaults,
+  isPlainRecord,
+  mergeMaterializedBaseline,
+  sanitizeFormValue,
+} from "./process-state-helpers";
 
 /** @typedef {import("@eox/map").EoxLayer} EoxLayer */
 /** @typedef {{ visible?: boolean; opacity?: number; datetime?: string; config?: Record<string, unknown> }} LayerOverride */
 /** @typedef {Record<string, LayerOverride>} LayerOverrides */
+/**
+ * @typedef {object} LayerPanelSide
+ * @property {import("vue").Ref<LayerOverrides | null>} overrides
+ * @property {import("vue").Ref<Record<string, Record<string, unknown>>>} values
+ * @property {import("vue").Ref<Record<string, Record<string, unknown>>>} baseline
+ * @property {import("vue").Ref<Record<string, string>>} baselineDatetimes
+ * @property {Set<string>} initializedEditors
+ * @property {import("vue").Ref<boolean>} resetting
+ */
 
 /**
  * Returns a shortened, stable identifier for a layer ID by omitting transient itemId and projection parts:
@@ -58,10 +72,6 @@ export function getFlatLayers(layers) {
   return result;
 }
 
-/** @param {unknown} value @returns {value is Record<string, unknown>} */
-const isRecord = (value) =>
-  !!value && typeof value === "object" && !Array.isArray(value);
-
 /**
  * Keep only well-formed visualization overrides. Layer keys are matched exactly
  * against the current map's stable layer keys when the layers are built.
@@ -69,11 +79,11 @@ const isRecord = (value) =>
  * @returns {LayerOverrides | null}
  */
 export function readLayerOverrides(decoded) {
-  if (!isRecord(decoded)) return null;
+  if (!isPlainRecord(decoded)) return null;
   /** @type {LayerOverrides} */
   const overrides = Object.create(null);
   for (const [key, entry] of Object.entries(decoded)) {
-    if (!key || !isRecord(entry)) continue;
+    if (!key || !isPlainRecord(entry)) continue;
     const { visible, opacity, datetime, config } = entry;
     /** @type {LayerOverride} */
     const override = {};
@@ -84,7 +94,7 @@ export function readLayerOverrides(decoded) {
     if (typeof datetime === "string" && Number.isFinite(Date.parse(datetime))) {
       override.datetime = datetime;
     }
-    if (isRecord(config) && Object.keys(config).length)
+    if (isPlainRecord(config) && Object.keys(config).length)
       override.config = config;
     if (Object.keys(override).length) overrides[key] = override;
   }
@@ -92,19 +102,32 @@ export function readLayerOverrides(decoded) {
 }
 
 /**
- * Keep the original time baseline on layers replaced by a per-layer time change
- * and optionally auto-expand their layer control items.
+ * Returns a copy of `overrides` with all `datetime` keys removed (or `null` when empty).
+ *
+ * @param {LayerOverrides | null | undefined} overrides
+ * @returns {LayerOverrides | null}
+ */
+export function stripDatetimeFromOverrides(overrides) {
+  if (!overrides) return null;
+  /** @type {LayerOverrides} */
+  const stripped = Object.create(null);
+  for (const [key, entry] of Object.entries(overrides)) {
+    if (!isPlainRecord(entry)) continue;
+    const { datetime: _dropped, ...rest } = entry;
+    if (Object.keys(rest).length > 0) {
+      stripped[key] = rest;
+    }
+  }
+  return Object.keys(stripped).length > 0 ? stripped : null;
+}
+
+/**
+ * Keep the original time baseline on layers replaced by a per-layer time change.
  * @param {EoxLayer[]} layers
  * @param {string} layerId
  * @param {string | undefined} defaultDatetime
- * @param {boolean} [expandControls=false]
  */
-export function retainLayerDatetimeBaseline(
-  layers,
-  layerId,
-  defaultDatetime,
-  expandControls = false,
-) {
+export function retainLayerDatetimeBaseline(layers, layerId, defaultDatetime) {
   const prefix = getLayerCollectionPrefix(layerId);
   if (!prefix) return;
   for (const layer of getFlatLayers(layers)) {
@@ -115,12 +138,53 @@ export function retainLayerDatetimeBaseline(
       if (defaultDatetime !== undefined) {
         layer.properties.defaultDatetime = defaultDatetime;
       }
-      if (expandControls) {
-        layer.properties.layerControlExpand = true;
-        layer.properties.layerControlToolsExpand = true;
-      }
     }
   }
+}
+
+/**
+ * Resolves and caches a layer's initial default datetime in `panel.baselineDatetimes`.
+ *
+ * @param {LayerPanelSide} panel
+ * @param {string} shortKey
+ * @param {EoxLayer | undefined} [layerDef]
+ * @param {{ controlValues?: unknown; sliceMap?: unknown } | undefined} [olLayerDatetime]
+ * @returns {string | undefined}
+ */
+export function ensureLayerBaselineDatetime(
+  panel,
+  shortKey,
+  layerDef,
+  olLayerDatetime,
+) {
+  const existing =
+    panel.baselineDatetimes.value[shortKey] ??
+    layerDef?.properties?.defaultDatetime;
+  if (typeof existing === "string") {
+    if (!panel.baselineDatetimes.value[shortKey]) {
+      panel.baselineDatetimes.value[shortKey] = existing;
+    }
+    return existing;
+  }
+  let resolved = resolveDefaultLayerDatetime(layerDef);
+  if (
+    resolved === undefined &&
+    olLayerDatetime &&
+    Array.isArray(olLayerDatetime.controlValues) &&
+    olLayerDatetime.controlValues.length > 0
+  ) {
+    // GeoZarr slice layers default to controlValues[0]; item-backed layers default to the latest step.
+    const candidate = olLayerDatetime.sliceMap
+      ? olLayerDatetime.controlValues[0]
+      : olLayerDatetime.controlValues[olLayerDatetime.controlValues.length - 1];
+    if (typeof candidate === "string") {
+      resolved = candidate;
+    }
+  }
+  if (resolved !== undefined) {
+    panel.baselineDatetimes.value[shortKey] = resolved;
+  }
+  return resolved;
 }
 
 /**
@@ -195,17 +259,14 @@ export function resolveDefaultLayerDatetime(layerDef) {
 /**
  * Records effective baseline defaults on each built layer's properties (`defaultVisible`,
  * `defaultOpacity`, `defaultDatetime`) if not already recorded, and populates schema defaults
- * in `baselineConfigDefaults` when missing.
+ * in the panel side's baseline map when missing.
  *
  * @param {EoxLayer[]} layers
- * @param {Record<string, Record<string, unknown>>} [baselineConfigDefaults]
- * @param {Record<string, string>} [baselineDatetimes]
+ * @param {LayerPanelSide} [panel]
  */
-export function recordLayerBaselines(
-  layers,
-  baselineConfigDefaults,
-  baselineDatetimes,
-) {
+export function recordLayerBaselines(layers, panel) {
+  const baselineConfigDefaults = panel?.baseline.value;
+  const baselineDatetimes = panel?.baselineDatetimes.value;
   const flatLayers = getFlatLayers(layers);
   for (const layer of flatLayers) {
     if (!layer.properties?.id) continue;
@@ -235,6 +296,15 @@ export function recordLayerBaselines(
       const schema = layer.properties?.layerConfig?.schema;
       if (schema && !baselineConfigDefaults[shortKey]) {
         const schemaDefaults = extractSchemaDefaults(schema);
+        if (
+          Object.keys(schemaDefaults).length === 0 &&
+          "source" in layer &&
+          layer.source?.type === "GeoZarr" &&
+          Array.isArray(layer.source.bands) &&
+          typeof layer.source.bands[0] === "string"
+        ) {
+          schemaDefaults.variable = layer.source.bands[0];
+        }
         baselineConfigDefaults[shortKey] = schemaDefaults;
       }
     }
@@ -247,28 +317,22 @@ export function recordLayerBaselines(
  *
  * @param {EoxLayer[]} layers
  * @param {LayerOverrides | null} restoredState
- * @param {Record<string, Record<string, unknown>>} [baselineConfigDefaults]
- * @param {Record<string, Record<string, unknown>>} [formValues]
- * @param {Record<string, string>} [baselineDatetimes]
+ * @param {LayerPanelSide} [panel]
  * @returns {boolean} true if any layer was modified
  */
-export function applyRestoredLayerProperties(
-  layers,
-  restoredState,
-  baselineConfigDefaults,
-  formValues,
-  baselineDatetimes,
-) {
+export function applyRestoredLayerProperties(layers, restoredState, panel) {
   if (!Array.isArray(layers)) {
     return false;
   }
 
-  recordLayerBaselines(layers, baselineConfigDefaults, baselineDatetimes);
+  recordLayerBaselines(layers, panel);
 
   if (!restoredState || !Object.keys(restoredState).length) {
     return false;
   }
 
+  const baselineConfigDefaults = panel?.baseline.value;
+  const formValues = panel?.values.value;
   let modified = false;
   const flatLayers = getFlatLayers(layers);
 
@@ -314,9 +378,90 @@ export function applyRestoredLayerProperties(
         modified = true;
       } else if ("source" in layer && layer.source?.type === "GeoZarr") {
         layer.properties.layerDatetime = { currentStep: override.datetime };
+        layer.properties._restoredGeoZarrDatetime = override.datetime;
         modified = true;
       }
     }
   }
   return modified;
+}
+
+/**
+ * Records a layer-config editor change onto `panel`, capturing materialized JSONEditor
+ * defaults once per mounted layer editor while handling autofill GeoZarr band/range baselines.
+ *
+ * @param {LayerPanelSide} panel
+ * @param {string} layerId
+ * @param {Record<string, unknown>} jsonformValue
+ * @param {{ isAutofillGeoZarr?: boolean }} [options]
+ */
+export function recordLayerConfigEdit(
+  panel,
+  layerId,
+  jsonformValue,
+  options = {},
+) {
+  if (!layerId) return;
+  const shortKey = toShortLayerKey(layerId);
+  const { baseline: baselineDefaults, values: formValue } = panel;
+  const sanitized = /** @type {Record<string, unknown>} */ (
+    sanitizeFormValue(jsonformValue) ?? {}
+  );
+  const isAutofillGeoZarr = options.isAutofillGeoZarr === true;
+
+  if (!panel.initializedEditors.has(shortKey)) {
+    panel.initializedEditors.add(shortKey);
+    const seededConfig = panel.overrides.value?.[shortKey]?.config ?? {};
+    // When an autofill GeoZarr layer opened on a restored non-default variable,
+    // its emitted min/max or minmax belong to that restored band rather than the default band.
+    const hasRestoredBand =
+      isAutofillGeoZarr &&
+      (Object.hasOwn(seededConfig, "variable") ||
+        Object.hasOwn(seededConfig, "band") ||
+        Object.hasOwn(seededConfig, "bands"));
+    const effectiveSeeded = hasRestoredBand
+      ? {
+          ...seededConfig,
+          ...(Object.hasOwn(sanitized, "min") ? { min: sanitized.min } : {}),
+          ...(Object.hasOwn(sanitized, "max") ? { max: sanitized.max } : {}),
+          ...(Object.hasOwn(sanitized, "minmax")
+            ? { minmax: sanitized.minmax }
+            : {}),
+        }
+      : seededConfig;
+    baselineDefaults.value[shortKey] = mergeMaterializedBaseline(
+      sanitized,
+      baselineDefaults.value[shortKey],
+      effectiveSeeded,
+    );
+  } else if (isAutofillGeoZarr) {
+    const currentBase = baselineDefaults.value[shortKey];
+    const defaultVar = currentBase?.variable;
+    if (typeof defaultVar === "string" && sanitized.variable === defaultVar) {
+      /** @type {Record<string, unknown>} */
+      const patch = {};
+      if (
+        currentBase?.min === undefined &&
+        typeof sanitized.min === "number" &&
+        typeof sanitized.max === "number"
+      ) {
+        patch.min = sanitized.min;
+        patch.max = sanitized.max;
+      }
+      if (
+        currentBase?.minmax === undefined &&
+        isPlainRecord(sanitized.minmax)
+      ) {
+        patch.minmax = sanitized.minmax;
+      }
+      if (Object.keys(patch).length > 0) {
+        baselineDefaults.value[shortKey] = {
+          ...currentBase,
+          ...patch,
+        };
+      }
+    }
+  }
+
+  formValue.value[shortKey] = jsonformValue;
 }

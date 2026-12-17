@@ -5,7 +5,10 @@ import {
   resolveDefaultLayerVisible,
   toShortLayerKey,
 } from "./layer-state-helpers";
-import { diffFormValues } from "./process-state-helpers";
+import {
+  collectWatchedTemplateKeys,
+  diffFormValues,
+} from "./process-state-helpers";
 
 /**
  * Computes layer control property deltas for a map compared to default values.
@@ -71,15 +74,40 @@ export function computeMapLayersDelta(
       layerEntry.opacity = Number(opacity.toFixed(2));
     }
 
-    // 3. Datetime: compare currentStep with recorded defaultDatetime or resolved default
+    // 3. Datetime: compare currentStep with recorded defaultDatetime, OL slice defaults, or resolved default
     const olLayerDatetime = olLayer?.get?.("layerDatetime");
     const currentStep =
       olLayerDatetime?.currentStep ??
       layerDef.properties?.layerDatetime?.currentStep;
+    const olDefaultDatetime =
+      Array.isArray(olLayerDatetime?.controlValues) &&
+      olLayerDatetime.controlValues.length > 0
+        ? olLayerDatetime.sliceMap
+          ? olLayerDatetime.controlValues[0]
+          : olLayerDatetime.controlValues[
+              olLayerDatetime.controlValues.length - 1
+            ]
+        : undefined;
+    const wasGeoZarrRestored =
+      typeof layerDef.properties?._restoredGeoZarrDatetime === "string";
     const defaultDatetime =
       layerDef.properties?.defaultDatetime ??
-      resolveDefaultLayerDatetime(layerDef);
-    if (currentStep && defaultDatetime && currentStep !== defaultDatetime) {
+      olDefaultDatetime ??
+      (wasGeoZarrRestored ? undefined : resolveDefaultLayerDatetime(layerDef));
+    if (
+      defaultDatetime &&
+      layerDef.properties &&
+      layerDef.properties.defaultDatetime === undefined
+    ) {
+      layerDef.properties.defaultDatetime = defaultDatetime;
+    }
+    if (
+      currentStep &&
+      ((defaultDatetime && currentStep !== defaultDatetime) ||
+        (!defaultDatetime &&
+          wasGeoZarrRestored &&
+          currentStep === layerDef.properties?._restoredGeoZarrDatetime))
+    ) {
       layerEntry.datetime = currentStep;
     }
 
@@ -93,20 +121,12 @@ export function computeMapLayersDelta(
       rawConfig &&
       Object.keys(rawConfig).length > 0
     ) {
-      // Exclude template-derived properties defined on the schema (e.g. rescale from vminmax)
-      const schemaProps = schema?.properties ?? {};
+      // Exclude template-derived properties defined anywhere in the schema (including oneOf / $ref)
       const configVal = { ...rawConfig };
       const cleanBase = { ...baseConfig };
-      for (const [key, propDef] of Object.entries(schemaProps)) {
-        if (
-          propDef &&
-          typeof propDef === "object" &&
-          "template" in propDef &&
-          "watch" in propDef
-        ) {
-          delete configVal[key];
-          delete cleanBase[key];
-        }
+      for (const key of collectWatchedTemplateKeys(schema)) {
+        delete configVal[key];
+        delete cleanBase[key];
       }
 
       const diff = diffFormValues(configVal, cleanBase);
@@ -121,4 +141,20 @@ export function computeMapLayersDelta(
   }
 
   return delta;
+}
+
+/**
+ * Recomputes and stores `panel.overrides` for a rendered map side unless resetting.
+ *
+ * @param {import("@eox/map").EOxMap | null | undefined} mapElement
+ * @param {import("./layer-state-helpers").LayerPanelSide} panel
+ */
+export function syncMapLayersDelta(mapElement, panel) {
+  if (!mapElement?.layers?.length || panel.resetting.value) return;
+  const delta = computeMapLayersDelta(
+    mapElement,
+    panel.values.value,
+    panel.baseline.value,
+  );
+  panel.overrides.value = Object.keys(delta).length ? delta : null;
 }

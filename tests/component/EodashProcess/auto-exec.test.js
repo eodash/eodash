@@ -180,8 +180,12 @@ describe("EodashProcess auto-exec option", () => {
     await mountComponent(EodashProcess);
 
     await expect.poll(() => jsonformEl()).toBeTruthy();
-    const form = /** @type {any} */ (jsonformEl());
-    form.editor = { validate: () => [] };
+    const form = /** @type {import("@eox/jsonform").EOxJSONForm} */ (
+      jsonformEl()
+    );
+    form.editor = /** @type {import("@eox/jsonform").EOxJSONForm["editor"]} */ (
+      /** @type {unknown} */ ({ validate: () => [] })
+    );
     form.value = { feature: "" };
 
     form.dispatchEvent(new Event("change"));
@@ -211,8 +215,13 @@ describe("EodashProcess auto-exec option", () => {
       await mountComponent(EodashProcess);
       await expect.poll(() => jsonformEl()).toBeTruthy();
 
-      const form = /** @type {any} */ (jsonformEl());
-      form.editor = { validate: () => [] };
+      const form = /** @type {import("@eox/jsonform").EOxJSONForm} */ (
+        jsonformEl()
+      );
+      form.editor =
+        /** @type {import("@eox/jsonform").EOxJSONForm["editor"]} */ (
+          /** @type {unknown} */ ({ validate: () => [] })
+        );
       form.value = {
         time: "2024-05-01",
         sensor: "S2",
@@ -230,6 +239,62 @@ describe("EodashProcess auto-exec option", () => {
         time: "2024-05-01",
         sensor: "S2",
       });
+    } finally {
+      state.restored.value = null;
+      state.active.value = null;
+      state.baseline.value = null;
+    }
+  });
+
+  test("hides process reset button once user edits a restored field back to its default and preserves root oneOf baseline discriminator", async () => {
+    const state = processFormState.main;
+    state.restored.value = { width: 20 };
+    state.active.value = { mode: "width", width: 20 };
+    state.baseline.value = { mode: "radius", radius: 10 };
+    spies.state.schema = {
+      oneOf: [
+        {
+          type: "object",
+          properties: {
+            mode: { type: "string", default: "radius" },
+            radius: { type: "number", default: 10 },
+          },
+        },
+        {
+          type: "object",
+          properties: {
+            mode: { type: "string", default: "width" },
+            width: { type: "number", default: 10 },
+          },
+        },
+      ],
+    };
+    try {
+      await mountComponent(EodashProcess);
+      await expect.poll(() => jsonformEl()).toBeTruthy();
+
+      const form = /** @type {import("@eox/jsonform").EOxJSONForm} */ (
+        jsonformEl()
+      );
+      // Initial mount on restored second branch must NOT overwrite baseline.mode ("radius") with "width"
+      form.value = { mode: "width", width: 20 };
+      form.dispatchEvent(new Event("change"));
+      expect(state.baseline.value).toEqual({ mode: "radius", radius: 10 });
+      expect(
+        document.querySelector('[aria-label="Reset process form to default"]'),
+      ).toBeTruthy();
+
+      // User switches back to the default branch values -> reset button disappears
+      form.value = { mode: "radius", radius: 10 };
+      form.dispatchEvent(Object.assign(new Event("change"), { isUser: true }));
+      await expect
+        .poll(() =>
+          document.querySelector(
+            '[aria-label="Reset process form to default"]',
+          ),
+        )
+        .toBeFalsy();
+      expect(state.restored.value).toBeNull();
     } finally {
       state.restored.value = null;
       state.active.value = null;

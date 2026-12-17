@@ -58,16 +58,19 @@ import {
   CATALOG_GROUP,
   PROCESS_GROUP,
   buildIndicatorLayers,
+  formatIndicatorLayersForGlobe,
 } from "@/eodashSTAC/layers";
+import { useMosaicState } from "@/eodashSTAC/mosaic";
 import { updateGeoZarrBands, updateLayerUrl } from "@/eodashSTAC/helpers";
 import { storeToRefs } from "pinia";
 import { useSTAcStore } from "@/store/stac";
 import { bandsEditorInterface } from "@/utils/bands-editor";
-import { computeMapLayersDelta } from "@/utils/layer-delta-helpers";
+import { syncMapLayersDelta } from "@/utils/layer-delta-helpers";
 import {
   applyRestoredLayerProperties,
+  ensureLayerBaselineDatetime,
   getFlatLayers,
-  resolveDefaultLayerDatetime,
+  recordLayerConfigEdit,
   retainLayerDatetimeBaseline,
   toShortLayerKey,
 } from "@/utils/layer-state-helpers";
@@ -198,13 +201,7 @@ const getMapLayerContext = (isCompare) => {
 
 const onLayerControlChange = () => {
   const ctx = getMapLayerContext(isSecondMap.value);
-  if (!ctx.mapElement?.layers?.length || ctx.panel.resetting.value) return;
-  const delta = computeMapLayersDelta(
-    ctx.mapElement,
-    ctx.panel.values.value,
-    ctx.panel.baseline.value,
-  );
-  ctx.panel.overrides.value = Object.keys(delta).length ? delta : null;
+  syncMapLayersDelta(ctx.mapElement, ctx.panel);
 };
 
 /** @param {CustomEvent} event */
@@ -239,6 +236,9 @@ const resetLayersCustomization = async (event) => {
   clearTimeout(timeout);
   clearTimeout(layerConfigTimeout);
   clearLayerCustomizations(isSecondMap.value);
+  if (!isSecondMap.value) {
+    useMosaicState().latestLayer.value = null;
+  }
   try {
     for (const reader of ctx.collections) reader.clearLayerConfig();
     const { layers } = await buildIndicatorLayers(ctx.mapElement, {
@@ -248,23 +248,40 @@ const resetLayersCustomization = async (event) => {
     });
     if (getMapLayerContext(isSecondMap.value).stac !== ctx.stac) return;
     // Reusing an OL layer with the same definition does not reset runtime
-    // changes to its source or style. Keep unrelated catalog and process layers.
+    // changes to its source or style. Keep unrelated catalog and process layers,
+    // restoring their group visibility to clean defaults.
     const retainedLayers = ctx.mapElement.layers.filter(
       ({ properties }) =>
         properties?.id === CATALOG_GROUP || properties?.id === PROCESS_GROUP,
     );
+    for (const group of retainedLayers) {
+      const defaultVis = group.properties?.defaultVisible ?? true;
+      group.visible = defaultVis;
+      if (group.properties) {
+        group.properties.visible = defaultVis;
+      }
+    }
     const processLayers = retainedLayers.filter(
       ({ properties }) => properties?.id === PROCESS_GROUP,
     );
+    const rebuiltLayers = formatIndicatorLayersForGlobe(ctx.mapElement, [
+      ...layers,
+      ...processLayers,
+    ]);
     await assignLayers(ctx.mapElement, retainedLayers);
-    await assignLayers(
-      ctx.mapElement,
-      [...layers, ...processLayers],
-      ctx.updateEvent,
-    );
-    for (const layerDef of getFlatLayers(layers)) {
+    await assignLayers(ctx.mapElement, rebuiltLayers, ctx.updateEvent);
+    for (const layerDef of getFlatLayers(rebuiltLayers)) {
       const id = layerDef?.properties?.id;
       if (!id) continue;
+      const isRetainedChild =
+        id !== CATALOG_GROUP &&
+        id !== PROCESS_GROUP &&
+        retainedLayers.some(
+          (group) =>
+            group.type === "Group" &&
+            getFlatLayers(group.layers).some((l) => l.properties?.id === id),
+        );
+      if (isRetainedChild) continue;
       const olLayer = ctx.mapElement.getLayerById?.(id);
       if (olLayer) {
         const defaultVis =
@@ -276,7 +293,9 @@ const resetLayersCustomization = async (event) => {
           layerDef.properties?.opacity ??
           1;
         olLayer.setVisible?.(defaultVis);
-        olLayer.setOpacity?.(defaultOp);
+        if (layerDef.type !== "Group") {
+          olLayer.setOpacity?.(defaultOp);
+        }
       }
     }
     // LayerControl caches group visibility and editor state independently.
@@ -303,27 +322,29 @@ const handleDatetimeUpdate = async (evt) => {
   const layerId = layer.get("id");
   const shortKey = toShortLayerKey(layerId);
   const jsonDef = layer.get("_jsonDefinition");
-  const priorDefaultDt =
-    ctx.panel.baselineDatetimes.value[shortKey] ??
-    jsonDef?.properties?.defaultDatetime ??
-    resolveDefaultLayerDatetime(jsonDef);
-  if (
-    priorDefaultDt !== undefined &&
-    !ctx.panel.baselineDatetimes.value[shortKey]
-  ) {
-    ctx.panel.baselineDatetimes.value[shortKey] = priorDefaultDt;
-  }
+  const olLayerDatetime = layer.get("layerDatetime");
+  const priorDefaultDt = ensureLayerBaselineDatetime(
+    ctx.panel,
+    shortKey,
+    jsonDef,
+    olLayerDatetime,
+  );
 
   // a time slice inside the layer's own store, which eox-layercontrol already switched
-  if (layer.get("layerDatetime")?.sliceMap) {
-    if (jsonDef?.properties?.layerDatetime) {
+  if (olLayerDatetime?.sliceMap) {
+    if (jsonDef?.properties) {
+      if (!jsonDef.properties.layerDatetime) {
+        jsonDef.properties.layerDatetime = { currentStep: nextDatetime };
+      } else {
+        jsonDef.properties.layerDatetime.currentStep = nextDatetime;
+      }
       if (
         jsonDef.properties.defaultDatetime === undefined &&
         priorDefaultDt !== undefined
       ) {
         jsonDef.properties.defaultDatetime = priorDefaultDt;
       }
-      jsonDef.properties.layerDatetime.currentStep = nextDatetime;
+      delete jsonDef.properties._restoredGeoZarrDatetime;
     }
     onLayerControlChange();
     return;
@@ -342,7 +363,7 @@ const handleDatetimeUpdate = async (evt) => {
   await registerProjections(projections);
 
   if (getMapLayerContext(isSecondMap.value).stac !== ctx.stac) return;
-  retainLayerDatetimeBaseline(updatedLayers, layerId, priorDefaultDt, true);
+  retainLayerDatetimeBaseline(updatedLayers, layerId, priorDefaultDt);
   const overrides = {
     ...ctx.panel.overrides.value,
     [shortKey]: {
@@ -350,18 +371,19 @@ const handleDatetimeUpdate = async (evt) => {
       datetime: nextDatetime,
     },
   };
-  applyRestoredLayerProperties(
-    updatedLayers,
-    overrides,
-    ctx.panel.baseline.value,
-    ctx.panel.values.value,
-    ctx.panel.baselineDatetimes.value,
-  );
+  applyRestoredLayerProperties(updatedLayers, overrides, ctx.panel);
 
   const group = updatedLayers.find((l) => l?.properties?.id === ANALYSIS_GROUP);
   const dataLayers = group?.type === "Group" ? group.layers : undefined;
 
   if (dataLayers?.length) {
+    // Keep analysis layers expanded across interactive per-layer datetime changes
+    for (const dl of dataLayers) {
+      if (dl.properties) {
+        dl.properties.layerControlExpand = true;
+        dl.properties.layerControlToolsExpand = true;
+      }
+    }
     await assignLayers(
       mapElement.value,
       updatedLayers,
@@ -431,19 +453,12 @@ const onLayerConfigChange = (evt) => {
   const layerId = layer.get("id");
   if (!layerId) return;
 
-  const { baseline: baselineDefaults, values: formValue } = panel;
-  const shortKey = toShortLayerKey(layerId);
-  if (!panel.initializedEditors.has(shortKey)) {
-    panel.initializedEditors.add(shortKey);
-    const seededConfig = panel.overrides.value?.[shortKey]?.config ?? {};
-    const baseline = { ...baselineDefaults.value[shortKey] };
-    // JSONEditor can normalize explicit defaults (for example to a slider step).
-    // Capture that effective baseline once, without incorporating restored edits.
-    for (const [key, value] of Object.entries(jsonformValue)) {
-      if (!Object.hasOwn(seededConfig, key)) baseline[key] = value;
-    }
-    baselineDefaults.value[shortKey] = baseline;
-  }
+  recordLayerConfigEdit(panel, layerId, jsonformValue, {
+    isAutofillGeoZarr: Boolean(
+      layerConfig?.autofill &&
+      layer.get("_jsonDefinition")?.source?.type === "GeoZarr",
+    ),
+  });
   if (evt.isUser === true) {
     emitActivity(
       "layer-config-change",
@@ -458,7 +473,6 @@ const onLayerConfigChange = (evt) => {
       props.map === "second" ? "compare" : "primary",
     );
   }
-  formValue.value[shortKey] = jsonformValue;
   onLayerControlChange();
 };
 

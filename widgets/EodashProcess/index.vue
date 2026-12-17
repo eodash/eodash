@@ -23,10 +23,6 @@
         </EodashChart>
       </div>
       <div
-        v-if="showExecBtn || (processResults.length && isProcessed && !isAsync)"
-        class="eodash-process-actions"
-      ></div>
-      <div
         v-if="
           showExecBtn ||
           (processResults.length && isProcessed && !isAsync) ||
@@ -50,7 +46,6 @@
           <v-btn
             v-if="showExecBtn"
             :loading="loading"
-            style="margin-right: 8px"
             :append-icon="[mdiCogPlayOutline]"
             density="comfortable"
             size="small"
@@ -61,7 +56,6 @@
           <v-btn
             v-if="processResults.length && isProcessed && !isAsync"
             color="primary"
-            style="margin-right: 8px"
             :append-icon="[mdiDownloadCircleOutline]"
             size="small"
             density="comfortable"
@@ -105,6 +99,8 @@ import { processFormState } from "@/utils/states";
 import {
   diffFormValues,
   extractSchemaDefaults,
+  isPlainRecord,
+  mergeMaterializedBaseline,
   sanitizeFormValue,
 } from "@/utils/process-state-helpers";
 import {
@@ -158,35 +154,28 @@ watch(jsonformEl, (el) => {
     }
 
     let initializedFormBaseline = false;
-    const onFormChange = () => {
+    const onFormChange = (
+      /** @type {Event & { isUser?: boolean }} */ event,
+    ) => {
       const sanitized = sanitizeFormValue(el.value || {});
-      if (
-        sanitized &&
-        typeof sanitized === "object" &&
-        !Array.isArray(sanitized)
-      ) {
+      if (isPlainRecord(sanitized)) {
         // Capture JSONEditor's materialized initial defaults once per mounted form,
         // excluding any fields seeded from URL overrides or prior user edits.
         if (!initializedFormBaseline) {
           initializedFormBaseline = true;
-          const seeded = {
-            ...(restored.value ?? {}),
-            ...(active.value ?? {}),
-          };
-          const nextBaseline = { ...(baseline.value ?? {}) };
-          for (const [key, value] of Object.entries(sanitized)) {
-            if (
-              !Object.hasOwn(seeded, key) ||
-              Object.hasOwn(baseline.value ?? {}, key)
-            ) {
-              if (!Object.hasOwn(restored.value ?? {}, key)) {
-                nextBaseline[key] = value;
-              }
-            }
-          }
-          baseline.value = nextBaseline;
+          const priorDiff = active.value
+            ? diffFormValues(active.value, baseline.value)
+            : {};
+          baseline.value = mergeMaterializedBaseline(
+            sanitized,
+            baseline.value,
+            { ...(restored.value ?? {}), ...priorDiff },
+          );
         }
         active.value = { ...sanitized };
+        if (event?.isUser === true) {
+          restored.value = null;
+        }
       }
     };
 
@@ -448,13 +437,25 @@ const startProcess = async (triggerEvent) => {
   return true;
 };
 
-const hasCustomProcessState = computed(
-  () =>
-    (restored.value && Object.keys(restored.value).length > 0) ||
-    Object.keys(diffFormValues(active.value, baseline.value)).length > 0,
+const hasCustomProcessState = computed(() =>
+  active.value === null
+    ? Boolean(restored.value && Object.keys(restored.value).length > 0)
+    : Object.keys(diffFormValues(active.value, baseline.value)).length > 0,
 );
 
-const resetProcessCustomization = () => resetForm();
+/** @param {Event} [event] */
+const resetProcessCustomization = (event) => {
+  emitActivity(
+    "process-reset",
+    {
+      indicator: currentIndicator.value,
+      source: "reset-button",
+    },
+    event,
+    enableCompare ? "compare" : "primary",
+  );
+  return resetForm();
+};
 
 useAutoExec(autoExec, jsonformEl, jsonformSchema, startProcess, {
   restored,

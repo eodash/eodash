@@ -1,7 +1,17 @@
 import axios from "@/plugins/axios";
 import { datetime, mapEl, mapPosition } from "@/store/states";
 import { ANALYSIS_GROUP, assignGroupLayers } from "@/eodashSTAC/layers";
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { applyRestoredLayerProperties } from "@/utils/layer-state-helpers";
+import { layerPanelState } from "@/utils/states";
+import {
+  computed,
+  onMounted,
+  onUnmounted,
+  ref,
+  shallowRef,
+  unref,
+  watch,
+} from "vue";
 import {
   createSharedComposable,
   useDebounceFn,
@@ -99,6 +109,19 @@ export async function renderMosaic(params) {
     layer.properties.collectionId = eodashCol.id;
   }
 
+  const side =
+    mapEl.value?.id === "compare"
+      ? layerPanelState.compare
+      : layerPanelState.main;
+  applyRestoredLayerProperties([layer], side.overrides.value, side);
+  if (layer.properties?.layerConfig) {
+    const shortKey = `${eodashCol.id};:;mosaic`;
+    const activeConfig = side.values.value[shortKey];
+    if (activeConfig && Object.keys(activeConfig).length > 0) {
+      eodashCol.persistLayerConfig(layer.properties.layerConfig, activeConfig);
+    }
+  }
+
   latestLayer.value = layer;
   if (isItemView.value) return;
   assignGroupLayers(mapEl.value, ANALYSIS_GROUP, [layer]);
@@ -120,17 +143,26 @@ export async function updateMosaicLayer(mosaicEndpoint, queries = {}) {
 }
 
 /**
- * Renders the cached mosaic layer from the shared state onto the map.
+ * Renders the cached mosaic layer from the shared state onto the map,
+ * or rebuilds it from the current query if the cache was invalidated (e.g. by Layer Reset).
  */
 export function renderLatestMosaic() {
-  const { latestLayer } = useMosaicState();
-  if (!latestLayer.value) return;
+  const { latestLayer, query } = useMosaicState();
+  if (!latestLayer.value) {
+    void renderMosaic(query.value);
+    return;
+  }
+  const side =
+    mapEl.value?.id === "compare"
+      ? layerPanelState.compare
+      : layerPanelState.main;
+  applyRestoredLayerProperties([latestLayer.value], side.overrides.value, side);
   assignGroupLayers(mapEl.value, ANALYSIS_GROUP, [latestLayer.value]);
 }
 
 /**
  * Composable that initializes the mosaic layer and synchronizes visibility with map state.
- * @param {string | null | undefined} mosaicEndpoint - TileJSON endpoint URL
+ * @param {string | null | undefined | import("vue").Ref<string | null | undefined>} mosaicEndpoint - TileJSON endpoint URL or reactive ref
  * @param {import("vue").Ref<[string, string]> | undefined} timeRange - Reactive time range
  * @param {string[]} [indicators] - Optional list of collection IDs to restrict mosaic activation
  */
@@ -143,6 +175,7 @@ export function useInitMosaic(mosaicEndpoint, timeRange, indicators) {
   const scheduleMosaicUpdate = useScheduleMosaicUpdate();
 
   function shouldInitiate() {
+    if (!unref(mosaicEndpoint)) return false;
     if (isItemView.value) return false;
     if (!store.selectedStac?.id) return false;
     if (indicators !== undefined && !indicators.includes(store.selectedStac.id))
@@ -156,13 +189,13 @@ export function useInitMosaic(mosaicEndpoint, timeRange, indicators) {
 
   onMounted(() => {
     if (!shouldInitiate()) return;
-    scheduleMosaicUpdate(mosaicEndpoint, timeRange?.value);
+    scheduleMosaicUpdate(unref(mosaicEndpoint), timeRange?.value);
   });
 
   useOnLayersUpdate((evt) => {
     if (evt !== "layers:updated") return;
     if (!shouldInitiate()) return;
-    scheduleMosaicUpdate(mosaicEndpoint, timeRange?.value);
+    scheduleMosaicUpdate(unref(mosaicEndpoint), timeRange?.value);
   });
 
   onUnmounted(() => {

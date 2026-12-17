@@ -1,14 +1,32 @@
 import {
   areFormValuesEqual,
   extractSchemaDefaults,
+  isPlainRecord,
+  resolveSchemaRef,
 } from "@/utils/process-state-helpers";
 
 /** @typedef {import("json-schema").JSONSchema7} FormSchema */
 /** @typedef {import("json-schema").JSONSchema7Object} FormValues */
 
-/** @param {unknown} value @returns {value is Record<string, unknown>} */
-const isObject = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
+/**
+ * Deeply merges two plain objects so partial nested URL deltas preserve sibling default fields.
+ *
+ * @param {Record<string, unknown>} base
+ * @param {Record<string, unknown>} patch
+ * @returns {Record<string, unknown>}
+ */
+export function deepMergeFormObjects(base, patch) {
+  /** @type {Record<string, unknown>} */
+  const out = { ...base };
+  for (const [k, v] of Object.entries(patch)) {
+    if (isPlainRecord(v) && isPlainRecord(out[k])) {
+      out[k] = deepMergeFormObjects(out[k], v);
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
 
 const SPATIAL_LEAF_FORMATS = new Set([
   "point",
@@ -29,7 +47,9 @@ const isCoordinates = (value) =>
 
 /** @param {unknown} value */
 const isGeoJsonFeature = (value) =>
-  isObject(value) && value.type === "Feature" && isObject(value.geometry);
+  isPlainRecord(value) &&
+  value.type === "Feature" &&
+  isPlainRecord(value.geometry);
 
 /** @param {string} type @param {unknown} value */
 function matchesType(type, value) {
@@ -39,7 +59,7 @@ function matchesType(type, value) {
     case "array":
       return Array.isArray(value);
     case "object":
-      return isObject(value);
+      return isPlainRecord(value);
     case "integer":
       return Number.isInteger(value);
     case "number":
@@ -52,7 +72,7 @@ function matchesType(type, value) {
     case "geojson":
       return (
         isGeoJsonFeature(value) ||
-        (isObject(value) &&
+        (isPlainRecord(value) &&
           value.type === "FeatureCollection" &&
           Array.isArray(value.features) &&
           value.features.every(isGeoJsonFeature))
@@ -82,7 +102,7 @@ function isAllowedValue(field, value) {
   const types = Array.isArray(declaredType) ? declaredType : [declaredType];
   if (declaredType && !types.some((type) => type && matchesType(type, value)))
     return false;
-  if (!declaredType && field.properties && !isObject(value)) return false;
+  if (!declaredType && field.properties && !isPlainRecord(value)) return false;
 
   // Spatial formats can declare no JSON Schema type (e.g. a bbox).
   if (declaredType !== "geojson" && declaredType !== "wkt") {
@@ -146,19 +166,62 @@ function isAllowedValue(field, value) {
  *
  * @param {FormSchema} schema
  * @param {Record<string, unknown> | null} values
+ * @param {FormSchema} [rootSchema]
+ * @param {Set<string>} [seenRefs]
  * @returns {import("json-schema").JSONSchema7Object} Applied values.
  */
-export function applyFormOverrides(schema, values) {
-  if (!values || typeof values !== "object" || Array.isArray(values)) {
+export function applyFormOverrides(
+  schema,
+  values,
+  rootSchema = schema,
+  seenRefs = new Set(),
+) {
+  if (!isPlainRecord(values)) {
     return {};
+  }
+
+  if (typeof schema.$ref === "string" && !seenRefs.has(schema.$ref)) {
+    const refName = schema.$ref;
+    const resolved = resolveSchemaRef(
+      refName,
+      /** @type {Record<string, unknown>} */ (rootSchema),
+    );
+    if (resolved) {
+      delete schema.$ref;
+      Object.assign(schema, JSON.parse(JSON.stringify(resolved)), {
+        ...schema,
+      });
+      seenRefs = new Set([...seenRefs, refName]);
+    }
   }
 
   /** @type {FormValues} */
   const applied = Object.create(null);
   /** @type {FormValues} */
   const seed = Object.create(null);
-  for (const [name, field] of Object.entries(schema.properties ?? {})) {
-    if (typeof field === "boolean" || !Object.hasOwn(values, name)) continue;
+  const priorDefaults = isPlainRecord(schema.default) ? schema.default : {};
+
+  for (const [name, rawField] of Object.entries(schema.properties ?? {})) {
+    if (typeof rawField === "boolean" || !Object.hasOwn(values, name)) continue;
+    let field = rawField;
+    let nextSeen = seenRefs;
+    if (typeof field.$ref === "string" && !seenRefs.has(field.$ref)) {
+      const refName = field.$ref;
+      const resolved = resolveSchemaRef(
+        refName,
+        /** @type {Record<string, unknown>} */ (rootSchema),
+      );
+      if (resolved) {
+        const { $ref: _omitted, ...localOverrides } = field;
+        field = /** @type {FormSchema} */ ({
+          ...JSON.parse(JSON.stringify(resolved)),
+          ...localOverrides,
+        });
+        /** @type {Record<string, FormSchema>} */ (schema.properties)[name] =
+          field;
+        nextSeen = new Set([...seenRefs, refName]);
+      }
+    }
     const value = values[name];
     if (!isAllowedValue(field, value)) continue;
     const hasDrawTools = /** @type {{options?: {drawtools?: object}}} */ (field)
@@ -169,19 +232,24 @@ export function applyFormOverrides(schema, values) {
       (typeof field.format === "string" &&
         SPATIAL_LEAF_FORMATS.has(field.format));
     if (
-      value &&
-      typeof value === "object" &&
-      !Array.isArray(value) &&
+      isPlainRecord(value) &&
       (field.properties || field.allOf || field.oneOf || field.anyOf) &&
       !isSpatialLeaf
     ) {
-      const nested = applyFormOverrides(
-        field,
-        /** @type {Record<string, unknown>} */ (value),
-      );
+      const explicitFieldDefault = isPlainRecord(field.default)
+        ? field.default
+        : isPlainRecord(priorDefaults[name])
+          ? priorDefaults[name]
+          : null;
+      const nested = applyFormOverrides(field, value, rootSchema, nextSeen);
       if (Object.keys(nested).length) {
         applied[name] = nested;
-        seed[name] = field.default ?? nested;
+        const childSeed = isPlainRecord(field.default) ? field.default : nested;
+        const mergedSeed = explicitFieldDefault
+          ? deepMergeFormObjects(explicitFieldDefault, childSeed)
+          : childSeed;
+        field.default = /** @type {FormValues} */ (mergedSeed);
+        seed[name] = /** @type {FormValues} */ (mergedSeed);
       }
     } else {
       const copy = JSON.parse(JSON.stringify(value));
@@ -193,7 +261,7 @@ export function applyFormOverrides(schema, values) {
 
   for (const branch of schema.allOf ?? []) {
     if (typeof branch === "boolean") continue;
-    const overrides = applyFormOverrides(branch, values);
+    const overrides = applyFormOverrides(branch, values, rootSchema, seenRefs);
     Object.assign(applied, overrides);
     Object.assign(seed, branch.default ?? overrides);
   }
@@ -207,12 +275,25 @@ export function applyFormOverrides(schema, values) {
     for (const branch of alternatives ?? []) {
       if (typeof branch === "boolean") continue;
       const candidate = JSON.parse(JSON.stringify(branch));
-      const overrides = applyFormOverrides(candidate, values);
+      const overrides = applyFormOverrides(
+        candidate,
+        values,
+        rootSchema,
+        seenRefs,
+      );
       const matches = Object.keys(overrides).length;
       if (matches <= Object.keys(best?.overrides ?? {}).length) continue;
       best = {
         overrides,
-        seed: { ...extractSchemaDefaults(branch), ...candidate.default },
+        seed: /** @type {FormValues} */ (
+          deepMergeFormObjects(
+            extractSchemaDefaults(
+              branch,
+              /** @type {Record<string, unknown>} */ (rootSchema),
+            ),
+            isPlainRecord(candidate.default) ? candidate.default : overrides,
+          )
+        ),
       };
     }
     if (best) {
@@ -222,13 +303,9 @@ export function applyFormOverrides(schema, values) {
   }
 
   if (Object.keys(applied).length) {
-    const defaults = schema.default;
-    schema.default = {
-      ...(defaults && typeof defaults === "object" && !Array.isArray(defaults)
-        ? defaults
-        : {}),
-      ...seed,
-    };
+    schema.default = /** @type {FormValues} */ (
+      deepMergeFormObjects(priorDefaults, seed)
+    );
   }
   return applied;
 }

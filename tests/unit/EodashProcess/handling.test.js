@@ -458,18 +458,20 @@ describe("initProcess", () => {
   test("resetForm clears process outputs, chartSpec, and PROCESS_GROUP map layers", async () => {
     outputs.assignGroupLayers.mockClear();
     mockFetch(S_SCALAR);
-    const map = {
-      id: "main",
-      layers: [
-        {
-          type: "Group",
-          properties: { id: "ProcessGroup" },
-          layers: [{ type: "Tile", properties: { id: "proc-out" } }],
-        },
-      ],
-      getLayerById: () => null,
-    };
-    mapEl.value = /** @type {any} */ (map);
+    const map = /** @type {import("@eox/map").EOxMap} */ (
+      /** @type {unknown} */ ({
+        id: "main",
+        layers: [
+          {
+            type: "Group",
+            properties: { id: "ProcessGroup" },
+            layers: [{ type: "Tile", properties: { id: "proc-out" } }],
+          },
+        ],
+        getLayerById: () => undefined,
+      })
+    );
+    mapEl.value = map;
     chartSpec.value = { mark: "line" };
     const p = withForm(S_SCALAR, {
       mapElement: mapEl.value,
@@ -490,6 +492,58 @@ describe("initProcess", () => {
       "process:updated",
     );
     expect(p.jsonformSchema.value).toEqual(S_SCALAR);
+  });
+
+  test("does not inherit a parent indicator geodb-collection picker onto a POI and supports STAC API parent inheritance", async () => {
+    provideEodash();
+    const store = useSTAcStore();
+    const savedStac = store.stac;
+    const savedEndpoint = store.stacEndpoint;
+    const savedIsApi = store.isApi;
+    try {
+      // 1) Parent picker targeting geodb-collection must be cleared on POI
+      store.isApi = false;
+      store.stacEndpoint = "https://example.org/catalog.json";
+      store.stac = [
+        { id: "parent", rel: "child", href: "./parent/collection.json" },
+      ];
+      indicator.value = "parent";
+      poi.value = "poi-1";
+      vi.spyOn(axios, "get")
+        .mockResolvedValueOnce({ data: { "eodash:jsonform": "./picker.json" } })
+        .mockResolvedValueOnce({ data: S_DRAWTOOLS("geodb-collection") });
+      const poiParams = params({
+        jsonformSchema: ref(
+          /** @type {Record<string, unknown> | null} */ ({ stalePicker: true }),
+        ),
+      });
+      await initProcess(poiParams);
+      expect(poiParams.jsonformSchema.value).toBeNull();
+
+      // 2) STAC API mode (no .href on store.stac collection object) inherits real parent process form
+      store.isApi = true;
+      store.stacEndpoint = "https://api.example.org";
+      store.stac = /** @type {import("@eodash/stac").STACLink[]} */ (
+        /** @type {unknown} */ ([
+          {
+            id: "api-parent",
+            "eodash:jsonform": "https://api.example.org/form.json",
+          },
+        ])
+      );
+      indicator.value = "api-parent";
+      poi.value = "poi-2";
+      vi.spyOn(axios, "get").mockResolvedValueOnce({ data: S_SCALAR });
+      const apiParams = params();
+      await initProcess(apiParams);
+      expect(apiParams.jsonformSchema.value).toEqual(S_SCALAR);
+    } finally {
+      store.stac = savedStac;
+      store.stacEndpoint = savedEndpoint;
+      store.isApi = savedIsApi;
+      indicator.value = "";
+      poi.value = "";
+    }
   });
 });
 

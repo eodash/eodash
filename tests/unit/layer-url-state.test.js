@@ -1,14 +1,26 @@
 import LayerGroup from "ol/layer/Group";
+import TileLayer from "ol/layer/Tile";
+import { ref } from "vue";
 import { describe, expect, test } from "vitest";
 import { computeMapLayersDelta } from "@/utils/layer-delta-helpers";
 import {
   applyRestoredLayerProperties,
   readLayerOverrides,
+  toShortLayerKey,
 } from "@/utils/layer-state-helpers";
+
+const createPanelSide = () => ({
+  overrides: ref(null),
+  values: ref({}),
+  baseline: ref({}),
+  baselineDatetimes: ref({}),
+  initializedEditors: new Set(),
+  resetting: ref(false),
+});
 
 /**
  * @param {import('@eox/map').EoxLayer[]} layers
- * @param {(id: string) => LayerGroup | undefined} [getLayerById]
+ * @param {(id: string) => import('ol/layer/Base').default | undefined} [getLayerById]
  */
 const mapWith = (layers, getLayerById) =>
   /** @type {import('@eox/map').EOxMap} */ (
@@ -81,36 +93,38 @@ describe("layer URL state", () => {
     const target = createLayer("first");
     const sibling = createLayer("second");
     const layers = [target, sibling];
-    const baselines = {};
-    const values = {};
+    const panel = createPanelSide();
     const state = { "coll;:;first": { config: { range: "10,80" } } };
 
-    applyRestoredLayerProperties(layers, state, baselines, values);
+    applyRestoredLayerProperties(layers, state, panel);
 
     expect(getRange(target)).toBe("10,80");
     expect(readRescale(target.source.url)).toBe("10,80");
     expect(getRange(sibling)).toBe("0,100");
     expect(readRescale(sibling.source.url)).toBe("0,100");
-    expect(computeMapLayersDelta(mapWith(layers), values, baselines)).toEqual(
-      state,
-    );
+    expect(
+      computeMapLayersDelta(
+        mapWith(layers),
+        panel.values.value,
+        panel.baseline.value,
+      ),
+    ).toEqual(state);
   });
 
   test("does not restore or serialize config overrides for a form that opted out", () => {
     const layer = createLayer("first", false);
-    const baselines = {};
-    const values = {};
+    const panel = createPanelSide();
     const edits = { "coll;:;first": { range: "10,80" } };
     const state = { "coll;:;first": { config: edits["coll;:;first"] } };
 
-    applyRestoredLayerProperties([layer], state, baselines, values);
+    applyRestoredLayerProperties([layer], state, panel);
 
     expect(getRange(layer)).toBe("0,100");
     expect(readRescale(layer.source.url)).toBe("0,100");
-    expect(values).toEqual({});
-    expect(computeMapLayersDelta(mapWith([layer]), edits, baselines)).toEqual(
-      {},
-    );
+    expect(panel.values.value).toEqual({});
+    expect(
+      computeMapLayersDelta(mapWith([layer]), edits, panel.baseline.value),
+    ).toEqual({});
   });
 
   test("round-trips group visibility without changing the child layer's visibility", () => {
@@ -135,7 +149,7 @@ describe("layer URL state", () => {
     expect(child.visible).toBeUndefined();
   });
 
-  test("clearLayerDatetimeOverrides drops per-layer datetime overrides while retaining baselineDatetimes for global timeline changes", async () => {
+  test("clearLayerDatetimeOverrides drops per-layer datetime overrides and resets baselineDatetimes so global timeline changes do not pollute URL", async () => {
     const {
       clearLayerCustomizations,
       clearLayerDatetimeOverrides,
@@ -165,21 +179,20 @@ describe("layer URL state", () => {
       applyRestoredLayerProperties(
         [initialLayer],
         layerPanelState.main.overrides.value,
-        layerPanelState.main.baseline.value,
-        layerPanelState.main.values.value,
-        layerPanelState.main.baselineDatetimes.value,
+        layerPanelState.main,
       );
       expect(layerPanelState.main.baselineDatetimes.value["coll;:;first"]).toBe(
         "2024-02-01T00:00:00.000Z",
       );
 
-      // Global datetime change clears the pinned datetime override while keeping opacity
+      // Global datetime change clears both the pinned datetime override and stale baselineDatetimes
       clearLayerDatetimeOverrides(false);
       expect(layerPanelState.main.overrides.value).toEqual({
         "coll;:;first": { opacity: 0.5 },
       });
+      expect(layerPanelState.main.baselineDatetimes.value).toEqual({});
 
-      // Rebuilding at a new global date keeps defaultDatetime === 2024-02-01 so delta reflects any mismatch
+      // Rebuilding at a new global date records 2024-01-01 as the new layer baseline, avoiding bogus datetime deltas
       const rebuiltAtJan = {
         ...createLayer("first"),
         properties: {
@@ -196,14 +209,11 @@ describe("layer URL state", () => {
       applyRestoredLayerProperties(
         [rebuiltAtJan],
         layerPanelState.main.overrides.value,
-        layerPanelState.main.baseline.value,
-        layerPanelState.main.values.value,
-        layerPanelState.main.baselineDatetimes.value,
+        layerPanelState.main,
       );
       expect(computeMapLayersDelta(mapWith([rebuiltAtJan]))).toEqual({
         "coll;:;first": {
           opacity: 0.5,
-          datetime: "2024-01-01T00:00:00.000Z",
         },
       });
     } finally {
@@ -211,7 +221,86 @@ describe("layer URL state", () => {
     }
   });
 
-  test("restores datetime onto a GeoZarr cube layer even when initial layerDatetime was omitted", () => {
+  test("excludes watched template fields defined inside oneOf and $ref layerConfig schemas", () => {
+    /** @type {import('@eox/map').EoxLayer} */
+    const layer = {
+      type: "Tile",
+      source: { type: "XYZ", url: "https://tiles.example/{z}/{x}/{y}" },
+      properties: {
+        id: "coll;:;item;:;bands",
+        layerConfig: {
+          type: "tileUrl",
+          schema: {
+            definitions: {
+              rescale: {
+                type: "string",
+                template: "{{rescaleminmax.min}},{{rescaleminmax.max}}",
+                watch: { rescaleminmax: "rescaleminmax" },
+              },
+            },
+            oneOf: [
+              {
+                properties: {
+                  colormap_name: { type: "string", default: "viridis" },
+                  rescaleminmax: {
+                    type: "object",
+                    properties: {
+                      min: { type: "number", default: 0 },
+                      max: { type: "number", default: 1 },
+                    },
+                  },
+                  rescale: { $ref: "#/definitions/rescale" },
+                },
+              },
+            ],
+          },
+        },
+      },
+    };
+    const panel = createPanelSide();
+    applyRestoredLayerProperties([layer], null, panel);
+
+    expect(
+      computeMapLayersDelta(
+        mapWith([layer]),
+        {
+          "coll;:;bands": {
+            colormap_name: "viridis",
+            rescaleminmax: { min: 0, max: 1 },
+            rescale: "0,1",
+          },
+        },
+        panel.baseline.value,
+      ),
+    ).toEqual({});
+  });
+
+  test("seeds default variable baseline for autofill GeoZarr layers", () => {
+    /** @type {import('@eox/map').EoxLayer} */
+    const zarrLayer = {
+      type: "WebGLTile",
+      source: { type: "GeoZarr", url: "https://x.zarr", bands: ["bandA"] },
+      properties: {
+        id: "cube;:;item;:;0",
+        layerConfig: {
+          type: "style",
+          autofill: true,
+          style: true,
+          schema: { type: "object", autofill: true, properties: {} },
+        },
+      },
+    };
+    const panel = createPanelSide();
+    applyRestoredLayerProperties(
+      [zarrLayer],
+      { "cube;:;0": { config: { variable: "bandB" } } },
+      panel,
+    );
+    expect(panel.baseline.value["cube;:;0"]).toEqual({ variable: "bandA" });
+    expect(zarrLayer.source.bands).toEqual(["bandB"]);
+  });
+
+  test("restores datetime onto a GeoZarr cube layer even when initial layerDatetime was omitted and retains the delta across OL slice initialization", () => {
     /** @type {import('@eox/map').EoxLayer} */
     const zarrLayer = {
       type: "WebGLTile",
@@ -224,5 +313,48 @@ describe("layer URL state", () => {
     expect(zarrLayer.properties?.layerDatetime).toEqual({
       currentStep: "2024-06-01T00:00:00.000Z",
     });
+
+    // Before OL GeoZarr slice discovery finishes, delta still preserves the restored datetime
+    expect(computeMapLayersDelta(mapWith([zarrLayer]))).toEqual({
+      "cube;:;0": { datetime: "2024-06-01T00:00:00.000Z" },
+    });
+
+    // After OL GeoZarr slice discovery populates controlValues[0] = 2024-01-01, baseline resolves to slice 0
+    const olZarr = new TileLayer({
+      properties: {
+        id: "cube;:;item;:;0",
+        layerDatetime: {
+          sliceMap: {
+            "2024-01-01T00:00:00.000Z": 0,
+            "2024-06-01T00:00:00.000Z": 1,
+          },
+          controlValues: [
+            "2024-01-01T00:00:00.000Z",
+            "2024-06-01T00:00:00.000Z",
+          ],
+          currentStep: "2024-06-01T00:00:00.000Z",
+        },
+      },
+    });
+    expect(
+      computeMapLayersDelta(
+        mapWith([zarrLayer], (id) =>
+          id === "cube;:;item;:;0" ? olZarr : undefined,
+        ),
+      ),
+    ).toEqual({
+      "cube;:;0": { datetime: "2024-06-01T00:00:00.000Z" },
+    });
+  });
+
+  test("toShortLayerKey strips transient item and projection segments without colliding sibling assets", () => {
+    expect(toShortLayerKey("coll;:;item1;:;linkA;:;EPSG:3857")).toBe(
+      "coll;:;linkA",
+    );
+    expect(toShortLayerKey("coll;:;item1;:;0")).toBe("coll;:;0");
+    expect(toShortLayerKey("coll;:;item1;:;1")).toBe("coll;:;1");
+    expect(toShortLayerKey("coll;:;mosaic")).toBe("coll;:;mosaic");
+    expect(toShortLayerKey("osm;:;EPSG:3857")).toBe("osm");
+    expect(toShortLayerKey("geodb-collection")).toBe("geodb-collection");
   });
 });

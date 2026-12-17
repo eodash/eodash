@@ -115,3 +115,51 @@ test("checks spatial field shapes without rounding valid coordinates or recursin
     poly,
   });
 });
+
+test("deep-merges partial nested object overrides with existing nested defaults and resolves local $ref", () => {
+  /** @type {import("json-schema").JSONSchema7} */
+  const schema = {
+    type: "object",
+    definitions: {
+      windowDef: {
+        type: "object",
+        properties: {
+          min: { type: "number", default: 5 },
+          max: { type: "number", default: 50 },
+        },
+      },
+    },
+    default: {
+      config: { alpha: 1, beta: 2 },
+    },
+    properties: {
+      config: {
+        type: "object",
+        default: { alpha: 1, beta: 2 },
+        properties: {
+          alpha: { type: "number", default: 1 },
+          beta: { type: "number", default: 2 },
+        },
+      },
+      window: { $ref: "#/definitions/windowDef" },
+    },
+  };
+
+  expect(
+    applyFormOverrides(schema, {
+      config: { beta: 9 },
+      window: { max: 99 },
+    }),
+  ).toEqual({
+    config: { beta: 9 },
+    window: { max: 99 },
+  });
+  expect(schema.default).toEqual({
+    config: { alpha: 1, beta: 9 },
+    window: { max: 99 },
+  });
+  const windowProp = /** @type {import("json-schema").JSONSchema7} */ (
+    schema.properties?.window
+  );
+  expect(windowProp?.properties?.min).toMatchObject({ default: 5 });
+});

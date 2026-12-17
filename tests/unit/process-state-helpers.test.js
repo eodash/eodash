@@ -1,17 +1,11 @@
 import { describe, expect, test } from "vitest";
 import Feature from "ol/Feature";
 import Point from "ol/geom/Point";
-import TileLayer from "ol/layer/Tile";
 import {
   diffFormValues,
   extractSchemaDefaults,
   sanitizeFormValue,
 } from "@/utils/process-state-helpers";
-import {
-  applyRestoredLayerProperties,
-  toShortLayerKey,
-} from "@/utils/layer-state-helpers";
-import { computeMapLayersDelta } from "@/utils/layer-delta-helpers";
 
 describe("process-state-helpers", () => {
   test("preserves exact coordinates in form values without rounding", () => {
@@ -38,13 +32,33 @@ describe("process-state-helpers", () => {
     });
   });
 
-  test("extracts schema defaults from top-level and combinator branches", () => {
+  test("extracts schema defaults from top-level, allOf[0..n], nested combinators, and local $ref", () => {
     const schema = {
       type: "object",
+      definitions: {
+        sharedRange: {
+          type: "object",
+          properties: {
+            min: { type: "number", default: 0 },
+            max: { type: "number", default: 0.5 },
+          },
+        },
+      },
       properties: {
         a: { type: "number", default: 3 },
         b: { type: "string" },
+        range: { $ref: "#/definitions/sharedRange" },
+        nestedMode: {
+          oneOf: [
+            { properties: { kind: { type: "string", default: "alpha" } } },
+            { properties: { kind: { type: "string", default: "beta" } } },
+          ],
+        },
       },
+      allOf: [
+        { properties: { firstAll: { type: "boolean", default: true } } },
+        { properties: { secondAll: { type: "number", default: 42 } } },
+      ],
       oneOf: [
         {
           properties: {
@@ -53,7 +67,14 @@ describe("process-state-helpers", () => {
         },
       ],
     };
-    expect(extractSchemaDefaults(schema)).toEqual({ a: 3, c: "first" });
+    expect(extractSchemaDefaults(schema)).toEqual({
+      a: 3,
+      c: "first",
+      firstAll: true,
+      secondAll: 42,
+      range: { min: 0, max: 0.5 },
+      nestedMode: { kind: "alpha" },
+    });
   });
 
   test("serializes native OL features with properties and geometry", () => {
@@ -75,118 +96,6 @@ describe("process-state-helpers", () => {
       geometry: {
         type: "Point",
         coordinates: [16.37, 48.21],
-      },
-    });
-  });
-});
-
-describe("layer-state-helpers and layer-delta-helpers", () => {
-  test("toShortLayerKey strips transient item and projection segments without colliding sibling assets", () => {
-    expect(toShortLayerKey("coll;:;item1;:;linkA;:;EPSG:3857")).toBe(
-      "coll;:;linkA",
-    );
-    expect(toShortLayerKey("coll;:;item1;:;0")).toBe("coll;:;0");
-    expect(toShortLayerKey("coll;:;item1;:;1")).toBe("coll;:;1");
-    expect(toShortLayerKey("coll;:;mosaic")).toBe("coll;:;mosaic");
-    expect(toShortLayerKey("osm;:;EPSG:3857")).toBe("osm");
-    expect(toShortLayerKey("geodb-collection")).toBe("geodb-collection");
-  });
-
-  test("applyRestoredLayerProperties and computeMapLayersDelta keep sibling assets isolated and exclude template watch fields", () => {
-    /** @type {import("@eox/map").EoxLayer[]} */
-    const layers = [
-      {
-        type: "Group",
-        properties: { id: "AnalysisGroup" },
-        layers: [
-          {
-            type: "Tile",
-            source: { type: "OSM" },
-            properties: {
-              id: "coll;:;item1;:;0",
-              visible: true,
-              layerConfig: {
-                type: "tileUrl",
-                schema: {
-                  properties: {
-                    vminmax: { type: "string", default: "0,100" },
-                    rescale: {
-                      type: "string",
-                      template: "{{vminmax}}",
-                      watch: { vminmax: "vminmax" },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          {
-            type: "Tile",
-            source: { type: "OSM" },
-            properties: {
-              id: "coll;:;item1;:;1",
-              visible: false,
-            },
-          },
-        ],
-      },
-    ];
-
-    /** @type {Record<string, Record<string, unknown>>} */
-    const baselineConfig = {};
-    applyRestoredLayerProperties(
-      layers,
-      {
-        "coll;:;0": { visible: false, opacity: 0.4 },
-      },
-      baselineConfig,
-    );
-
-    const group =
-      /** @type {import("@eox/map/src/layers").EOxLayerTypeGroup} */ (
-        layers[0]
-      );
-    const firstAsset = group.layers[0];
-    const secondAsset = group.layers[1];
-    expect(firstAsset.visible).toBe(false);
-    expect(firstAsset.opacity).toBe(0.4);
-    expect(firstAsset.properties?.defaultVisible).toBe(true);
-    // Sibling asset must keep its own default visibility
-    expect(secondAsset.properties?.visible).toBe(false);
-    expect(secondAsset.properties?.defaultVisible).toBe(false);
-
-    /** @type {Map<string, TileLayer<any>>} */
-    const olById = new Map(
-      group.layers.map((layerDef) => [
-        layerDef.properties?.id ?? "",
-        new TileLayer({
-          visible: layerDef.visible ?? layerDef.properties?.visible ?? true,
-          opacity: layerDef.opacity ?? 1,
-          properties: layerDef.properties,
-        }),
-      ]),
-    );
-
-    const mapStub = /** @type {import("@eox/map").EOxMap} */ (
-      /** @type {unknown} */ ({
-        layers,
-        getLayerById: (/** @type {string} */ id) => olById.get(id) ?? null,
-      })
-    );
-
-    const delta = computeMapLayersDelta(
-      mapStub,
-      {
-        "coll;:;0": { vminmax: "10,80", rescale: "10,80" },
-      },
-      baselineConfig,
-    );
-
-    expect(delta).toEqual({
-      "coll;:;0": {
-        visible: false,
-        opacity: 0.4,
-        config: { vminmax: "10,80" },
       },
     });
   });

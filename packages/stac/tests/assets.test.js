@@ -116,14 +116,9 @@ describe("layers from assets", () => {
     );
 
     expect(layer.source.type).toBe("GeoZarr");
-    expect(layer.properties.layerConfig).toMatchObject({
-      type: "style",
-      autofill: true,
-      schema: { autofill: true },
-    });
   });
 
-  test("restores autofill GeoZarr band and range values onto a built layer without an external style link", async () => {
+  test("attaches an autofill layerConfig and preserves nested minmax schema structure on styleless GeoZarr data assets", async () => {
     const [layer] = await build(
       makeItem({
         assets: {
@@ -135,6 +130,13 @@ describe("layers from assets", () => {
         },
       }),
     );
+
+    expect(layer.properties.layerConfig).toMatchObject({
+      type: "style",
+      autofill: true,
+      style: true,
+      schema: { autofill: true },
+    });
 
     const { restoreLayerConfigValue } =
       await import("../src/helpers/layer-config.js");
@@ -150,7 +152,22 @@ describe("layers from assets", () => {
       bands: ["vh"],
       min: 0.1,
       max: 0.8,
+      schema: {
+        properties: {
+          variable: { default: "vh" },
+          minmax: {
+            type: "object",
+            format: "minmax",
+            properties: {
+              min: { default: 0.1 },
+              max: { default: 0.8 },
+            },
+          },
+        },
+      },
     });
+    expect(layer.properties.layerConfig.schema.properties.min).toBeUndefined();
+    expect(layer.properties.layerConfig.schema.properties.max).toBeUndefined();
   });
 
   test("starts a GeoZarr layer with the bands its style's bands field defaults to", async () => {

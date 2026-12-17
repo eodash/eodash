@@ -19,9 +19,10 @@ import {
 } from "@/utils/states";
 import {
   applyRestoredLayerProperties,
+  ensureLayerBaselineDatetime,
   getFlatLayers,
-  resolveDefaultLayerDatetime,
   retainLayerDatetimeBaseline,
+  stripDatetimeFromOverrides,
   toShortLayerKey,
 } from "@/utils/layer-state-helpers";
 import { useSTAcStore } from "@/store/stac";
@@ -147,18 +148,7 @@ export const updateIndicatorLayers = async (
     stac,
     timeOrItem,
   });
-  // here, not in `buildIndicatorLayers`: the timelapse builds layers in 3D too
-  await assignLayers(
-    map,
-    isGlobe.value && map
-      ? patchGroupLayers(
-          layers,
-          BASE_LAYERS_GROUP,
-          globeBaseLayers(map, groupLayers(layers, BASE_LAYERS_GROUP)),
-        )
-      : layers,
-    event,
-  );
+  await assignLayers(map, formatIndicatorLayersForGlobe(map, layers), event);
   // a hidden map can miss a 3D switch, e.g. compare
   if (map && (map.projection === "globe") !== isGlobe.value) {
     map.projection = isGlobe.value
@@ -298,17 +288,9 @@ async function applyRestoredPropertiesForMap(
   const side =
     map?.id === "compare" ? layerPanelState.compare : layerPanelState.main;
   const rawOverrides = side.overrides.value;
-  /** @type {import("@/utils/layer-state-helpers").LayerOverrides | null} */
-  let overrides = rawOverrides;
-  if (!isStateful && rawOverrides) {
-    /** @type {import("@/utils/layer-state-helpers").LayerOverrides} */
-    const frameOverrides = Object.create(null);
-    for (const [key, entry] of Object.entries(rawOverrides)) {
-      const { datetime: _ignored, ...rest } = entry;
-      if (Object.keys(rest).length > 0) frameOverrides[key] = rest;
-    }
-    overrides = Object.keys(frameOverrides).length > 0 ? frameOverrides : null;
-  }
+  const overrides = isStateful
+    ? rawOverrides
+    : stripDatetimeFromOverrides(rawOverrides);
 
   /** @type {import("@eodash/stac").Projection[]} */
   const extraProjections = [];
@@ -333,12 +315,7 @@ async function applyRestoredPropertiesForMap(
       ) {
         continue;
       }
-      const defaultDt =
-        side.baselineDatetimes.value[shortKey] ??
-        resolveDefaultLayerDatetime(layer);
-      if (defaultDt !== undefined && !side.baselineDatetimes.value[shortKey]) {
-        side.baselineDatetimes.value[shortKey] = defaultDt;
-      }
+      const defaultDt = ensureLayerBaselineDatetime(side, shortKey, layer);
       if (override.datetime === defaultDt) {
         continue;
       }
@@ -360,7 +337,7 @@ async function applyRestoredPropertiesForMap(
       );
       if (rebuilt?.length) {
         extraProjections.push(...(projections ?? []));
-        retainLayerDatetimeBaseline(rebuilt, id, defaultDt, true);
+        retainLayerDatetimeBaseline(rebuilt, id, defaultDt);
         layers.splice(0, layers.length, ...rebuilt);
       }
     }
@@ -369,11 +346,32 @@ async function applyRestoredPropertiesForMap(
   applyRestoredLayerProperties(
     layers,
     overrides,
-    isStateful ? side.baseline.value : undefined,
-    isStateful ? side.values.value : undefined,
-    isStateful ? side.baselineDatetimes.value : undefined,
+    isStateful ? side : undefined,
   );
   return extraProjections;
+}
+
+/**
+ * Applies 3D globe base-layer filtering to built indicator layers when `isGlobe` is active,
+ * and sorts top-level layer groups by canonical group order.
+ *
+ * @param {import("@eox/map").EOxMap | null} map
+ * @param {import("@eox/map").EoxLayer[]} layers
+ * @returns {import("@eox/map").EoxLayer[]}
+ */
+export function formatIndicatorLayersForGlobe(map, layers) {
+  // here, not in `buildIndicatorLayers`: the timelapse builds layers in 3D too
+  const adjusted =
+    isGlobe.value && map
+      ? patchGroupLayers(
+          layers,
+          BASE_LAYERS_GROUP,
+          globeBaseLayers(map, groupLayers(layers, BASE_LAYERS_GROUP)),
+        )
+      : [...layers];
+  return adjusted.sort(
+    (a, b) => groupOrder(a.properties?.id) - groupOrder(b.properties?.id),
+  );
 }
 
 /**

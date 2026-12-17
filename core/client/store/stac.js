@@ -306,12 +306,14 @@ export const useSTAcStore = defineStore("stac", () => {
       indicator.value = nextIndicatorId;
       poi.value = nextPoiId;
 
-      await updateIndicatorLayers(mapEl.value, {
-        readers: eodashCollections,
-        stac: resp.data,
-        timeOrItem: /** @type {any} */ (stacItem) ?? datetime.value,
-        event: "layers:updated",
-      });
+      if (mapEl.value) {
+        await updateIndicatorLayers(mapEl.value, {
+          readers: eodashCollections,
+          stac: resp.data,
+          timeOrItem: /** @type {any} */ (stacItem) ?? datetime.value,
+          event: "layers:updated",
+        });
+      }
     });
   }
   /**
@@ -369,12 +371,14 @@ export const useSTAcStore = defineStore("stac", () => {
         datetime.value = getLatestDatetime(resp.data).toISOString();
       }
 
-      await updateIndicatorLayers(mapCompareEl.value, {
-        readers: eodashCompareCollections,
-        stac: resp.data,
-        timeOrItem: /** @type {any} */ (stacItem) ?? datetime.value,
-        event: "compareLayers:updated",
-      });
+      if (mapCompareEl.value) {
+        await updateIndicatorLayers(mapCompareEl.value, {
+          readers: eodashCompareCollections,
+          stac: resp.data,
+          timeOrItem: /** @type {any} */ (stacItem) ?? datetime.value,
+          event: "compareLayers:updated",
+        });
+      }
     });
   }
 
