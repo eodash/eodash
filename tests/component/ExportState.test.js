@@ -1,14 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { nextTick } from "vue";
 import ExportState from "^/ExportState.vue";
-import {
-  availableMapProjection,
-  chartSpec,
-  isGlobe,
-  mapPosition,
-} from "@/store/states";
+import { chartSpec, mapEl, mapPosition } from "@/store/states";
 import { layerControlFormValue } from "@/utils/states";
 import { mountComponent } from "../support/mount";
+import registerProjectionDefinition from "@eox/map/src/helpers/register-projection";
 
 // Avoid pulling in the heavy @eox/chart bundle; export just needs a deterministic encoding.
 vi.mock("@eox/chart", () => ({
@@ -38,8 +34,7 @@ describe("ExportState", () => {
   beforeEach(() => {
     // Module-singleton state read by the export code generators.
     mapPosition.value = [10, 20, 5];
-    availableMapProjection.value = "EPSG:3857";
-    isGlobe.value = false;
+    mapEl.value = null;
     chartSpec.value = null;
     layerControlFormValue.value = {};
 
@@ -140,7 +135,8 @@ describe("ExportState", () => {
   });
 
   test("exports the globe projection in 3D", async () => {
-    isGlobe.value = true;
+    // eox-map reads "globe" as its projection while the globe is shown
+    mapEl.value = /** @type {any} */ ({ projection: "globe" });
     const { screen } = await mountComponent(ExportState, {
       props: { modelValue: true, getLayers: layers },
     });
@@ -150,6 +146,26 @@ describe("ExportState", () => {
     await expect
       .poll(() => writeText)
       .toHaveBeenCalledWith(expect.stringContaining('projection="globe"'));
+  });
+
+  test("exports the center in map units, the way eox-map reads it in other projections", async () => {
+    registerProjectionDefinition(
+      "EPSG:5041",
+      "+proj=stere +lat_0=90 +lat_ts=90 +lon_0=0 +k=0.994 +x_0=2000000 " +
+        "+y_0=2000000 +datum=WGS84 +units=m +no_defs",
+    );
+    mapEl.value = /** @type {any} */ ({ projection: "EPSG:5041" });
+    const { screen } = await mountComponent(ExportState, {
+      props: { modelValue: true, getLayers: layers },
+    });
+
+    await screen.getByText("copy as simple map").click();
+
+    await expect.poll(() => writeText).toHaveBeenCalled();
+    const [text] = writeText.mock.calls[0];
+    const [x, y] = JSON.parse(text.match(/center=(\[[^\]]+\])/)[1]);
+    expect(x).toBeCloseTo(3540091.66, 0);
+    expect(y).toBeCloseTo(-6734293.83, 0);
   });
 
   test("reverts the copied indicator after two seconds", async () => {

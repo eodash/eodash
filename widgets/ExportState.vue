@@ -64,9 +64,10 @@ import { ref } from "vue";
 import { getLayers as getLayerAction } from "@/store/actions";
 import { mapPosition, mapEl, chartSpec } from "@/store/states";
 import { layerControlFormValue } from "@/utils/states";
-import { flattenFormValues } from "@eodash/stac/helpers";
+import { flattenFormValues, getProjectionCode } from "@eodash/stac/helpers";
 import { updateVectorLayerStyle } from "@eox/layercontrol";
 import { base64EncodeSpec } from "@eox/chart";
+import { transform } from "@eox/map";
 import mustache from "mustache";
 import log from "loglevel";
 
@@ -115,21 +116,30 @@ const copyBtns = [
   },
 ];
 
+/** The view as eox-map attributes; eox-map reads `center` in map units except in these projections */
+const getMapViewAttributes = () => {
+  const [x = 0, y = 0, z] = mapPosition.value;
+  //@ts-expect-error eoxmap projection is typed ProjectionLike
+  const projection = getProjectionCode(mapEl.value?.projection ?? "EPSG:3857");
+  const center = ["EPSG:3857", "EPSG:4326", "globe"].includes(projection)
+    ? [x, y]
+    : transform([x, y], "EPSG:4326", projection);
+  return `zoom="${z}" center=[${center}] projection="${projection}"`;
+};
+
 const getMapStepCode = () => {
-  const [x, y, z] = mapPosition.value;
   const preTag = "### <!" + "--{ layers=";
-  const endTag = `zoom="${z}" center=[${[x, y]}] projection="${mapEl.value?.projection ?? "EPSG:3857"}" animationOptions={duration:500}}-->
+  const endTag = `${getMapViewAttributes()} animationOptions={duration:500}}-->
 #### Tour step title
 Text describing the current step of the tour and why it is interesting what the map shows currently
 `;
   return `${preTag}'${JSON.stringify(removeUnneededProperties(props.getLayers(), layerControlFormValue.value))}' ${endTag}`;
 };
 const getMapEntryCode = () => {
-  const [x, y, z] = mapPosition.value;
   const preTag =
     "## Map Example <!" +
     '--{as="eox-map" style="width: 100%; height: 500px;" layers=';
-  const endTag = `zoom="${z}" center=[${[x, y]}] projection="${mapEl.value?.projection ?? "EPSG:3857"}" }-->`;
+  const endTag = `${getMapViewAttributes()} }-->`;
   return `${preTag}'${JSON.stringify(removeUnneededProperties(props.getLayers(), layerControlFormValue.value))}' ${endTag}`;
 };
 
