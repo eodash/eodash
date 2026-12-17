@@ -1,5 +1,6 @@
 import log from "loglevel";
 import mustache from "mustache";
+import { isGeoZarrLayer } from "./layers.js";
 import {
   applyValuesToUrl,
   extractUrlKeys,
@@ -9,7 +10,7 @@ import {
 /**
  * Stored layer configuration form values keyed by editor type.
  *
- * @typedef {Partial<Record<"style" | "tileUrl", Record<string, any>>>} FormValues
+ * @typedef {Partial<Record<"style" | "tileUrl", Record<string, unknown>>>} FormValues
  */
 
 /**
@@ -22,6 +23,10 @@ export const createLayerConfigHelpers = () => {
     extractLayerConfig: extractLayerConfig.bind(null, values),
     applyRasterFormValue: applyRasterFormValue.bind(null, values),
     persistLayerConfig: persistLayerConfig.bind(null, values),
+    clearLayerConfig: () => {
+      delete values.style;
+      delete values.tileUrl;
+    },
   };
 };
 
@@ -50,7 +55,11 @@ function extractLayerConfig(state, style, rasterJsonform, layerConfigType) {
 
   if (style?.variables) {
     // Apply saved style variables
-    style.variables = applyStyleVariables(state, style.variables);
+    style.variables = applyStyleVariables(
+      state,
+      style.variables,
+      style.jsonform || rasterJsonform?.jsonform,
+    );
   }
 
   if (rasterJsonform) {
@@ -100,16 +109,19 @@ function extractLayerConfig(state, style, rasterJsonform, layerConfigType) {
 /**
  * Deep-clones schema and sets leaf property defaults from persisted values.
  *
- * @param {Record<string, any>} schema
- * @param {Record<string, any>} values - Flat map of property name to persisted value
- * @returns {Record<string, any>}
+ * @param {Record<string, unknown>} schema
+ * @param {Record<string, unknown>} values - Flat map of property name to persisted value
+ * @param {Record<string, unknown>} [rawCached] - Unflattened cached form value
+ * @returns {Record<string, unknown>}
  */
-function seedSchemaDefaults(schema, values) {
+function seedSchemaDefaults(schema, values, rawCached) {
   if (!schema || typeof schema !== "object" || !values) return schema;
+  /** @type {Record<string, unknown>} */
   const cloned = JSON.parse(JSON.stringify(schema));
+  const isAutofill = cloned.autofill === true;
 
   /**
-   * @param {Record<string, any> | undefined} node
+   * @param {Record<string, unknown> | undefined} node
    * @param {Set<string>} seenRefs
    */
   const walk = (node, seenRefs) => {
@@ -120,28 +132,85 @@ function seedSchemaDefaults(schema, values) {
         new Set([...seenRefs, node.$ref]),
       );
     }
-    if (node.properties) {
+    if (node.properties && typeof node.properties === "object") {
       for (const [key, propSchema] of Object.entries(node.properties)) {
-        if (
-          key in values &&
-          /** @type {any} */ (propSchema)?.type !== "object"
-        ) {
-          /** @type {any} */ (propSchema).default = JSON.parse(
-            JSON.stringify(values[key]),
-          );
+        const propRecord =
+          propSchema && typeof propSchema === "object"
+            ? /** @type {Record<string, unknown>} */ (propSchema)
+            : undefined;
+        if (key in values && propRecord && propRecord.type !== "object") {
+          propRecord.default = JSON.parse(JSON.stringify(values[key]));
         } else {
-          walk(/** @type {any} */ (propSchema), seenRefs);
+          walk(propRecord, seenRefs);
         }
       }
     }
     for (const combinator of ["oneOf", "allOf", "anyOf"]) {
-      if (Array.isArray(node[combinator]))
-        node[combinator].forEach((/** @type {any} */ branch) =>
-          walk(branch, seenRefs),
-        );
+      const branches = node[combinator];
+      if (Array.isArray(branches)) {
+        branches.forEach((branch) => {
+          if (branch && typeof branch === "object") {
+            walk(/** @type {Record<string, unknown>} */ (branch), seenRefs);
+          }
+        });
+      }
     }
   };
   walk(cloned, new Set());
+
+  if (
+    isAutofill &&
+    cloned.properties &&
+    typeof cloned.properties === "object"
+  ) {
+    const props = /** @type {Record<string, unknown>} */ (cloned.properties);
+    const sourceObj = rawCached ?? values;
+    const rawMinMax =
+      sourceObj &&
+      typeof sourceObj === "object" &&
+      sourceObj.minmax &&
+      typeof sourceObj.minmax === "object" &&
+      !Array.isArray(sourceObj.minmax)
+        ? /** @type {Record<string, unknown>} */ (sourceObj.minmax)
+        : undefined;
+    if (rawMinMax && !("minmax" in props)) {
+      /** @type {Record<string, unknown>} */
+      const mmProps = {};
+      if (typeof rawMinMax.min === "number" && Number.isFinite(rawMinMax.min)) {
+        mmProps.min = { type: "number", default: rawMinMax.min };
+      }
+      if (typeof rawMinMax.max === "number" && Number.isFinite(rawMinMax.max)) {
+        mmProps.max = { type: "number", default: rawMinMax.max };
+      }
+      if (Object.keys(mmProps).length > 0) {
+        props.minmax = {
+          type: "object",
+          title: "Value Range",
+          format: "minmax",
+          properties: mmProps,
+        };
+      }
+    }
+    for (const [key, val] of Object.entries(sourceObj)) {
+      if (val === undefined || key in props || key === "minmax") continue;
+      if (key === "min" || key === "max") {
+        props[key] = {
+          type: "number",
+          default: JSON.parse(JSON.stringify(val)),
+        };
+      } else if (typeof val === "string" || typeof val === "number") {
+        props[key] = {
+          type: typeof val,
+          default: val,
+        };
+      } else if (Array.isArray(val)) {
+        props[key] = {
+          type: "array",
+          default: JSON.parse(JSON.stringify(val)),
+        };
+      }
+    }
+  }
   return cloned;
 }
 
@@ -149,38 +218,45 @@ function seedSchemaDefaults(schema, values) {
  * Resolves a local `$ref` pointer (e.g. `#/definitions/foo`) against `rootSchema`.
  *
  * @param {string} ref
- * @param {Record<string, any>} rootSchema
- * @returns {Record<string, any> | undefined}
+ * @param {Record<string, unknown>} rootSchema
+ * @returns {Record<string, unknown> | undefined}
  */
-function resolveLocalRef(ref, rootSchema) {
+export function resolveLocalRef(ref, rootSchema) {
   if (!ref.startsWith("#/")) return undefined;
-  return ref
-    .slice(2)
-    .split("/")
-    .reduce(
-      (node, part) => node?.[part.replace(/~1/g, "/").replace(/~0/g, "~")],
-      rootSchema,
-    );
+  let current = /** @type {unknown} */ (rootSchema);
+  for (const rawPart of ref.slice(2).split("/")) {
+    const part = rawPart.replace(/~1/g, "/").replace(/~0/g, "~");
+    if (current && typeof current === "object" && !Array.isArray(current)) {
+      current = /** @type {Record<string, unknown>} */ (current)[part];
+    } else if (Array.isArray(current)) {
+      current = current[Number(part)];
+    } else {
+      return undefined;
+    }
+  }
+  return current && typeof current === "object" && !Array.isArray(current)
+    ? /** @type {Record<string, unknown>} */ (current)
+    : undefined;
 }
 
 /**
  * Flattens a nested form value object into a single map keyed by property name.
  *
- * @param {Record<string, any>} obj
- * @returns {Record<string, any>}
+ * @param {Record<string, unknown>} obj
+ * @returns {Record<string, unknown>}
  */
 export function flattenFormValues(obj) {
-  /** @type {Record<string, any>} */
+  /** @type {Record<string, unknown>} */
   const result = {};
   for (const key in obj) {
-    if (
-      obj[key] !== null &&
-      typeof obj[key] === "object" &&
-      !Array.isArray(obj[key])
-    ) {
-      Object.assign(result, flattenFormValues(obj[key]));
+    const val = obj[key];
+    if (val !== null && typeof val === "object" && !Array.isArray(val)) {
+      Object.assign(
+        result,
+        flattenFormValues(/** @type {Record<string, unknown>} */ (val)),
+      );
     } else {
-      result[key] = obj[key];
+      result[key] = val;
     }
   }
   return result;
@@ -226,29 +302,180 @@ function restorePersistedSchema(schema, state, type) {
   return seedSchemaDefaults(
     openPersistedBranch(schema, cached),
     flattenFormValues(cached),
+    cached,
   );
+}
+
+/**
+ * Seeds one built layer's editor and source without changing the reader cache.
+ * @param {import("@eox/map").EoxLayer} layer
+ * @param {Record<string, unknown>} values
+ * @returns {boolean} Whether the layer accepted the values
+ */
+export function restoreLayerConfigValue(layer, values) {
+  /** @type {(import("../types").EodashLayerConfig & {style?: import("../types").EodashStyleJson}) | undefined} */
+  const layerConfig = layer.properties?.layerConfig;
+  if (!layerConfig || layerConfig.schema?.options?.persist_state === false) {
+    return false;
+  }
+  const { schema, type } = layerConfig;
+  const state = { [type]: values };
+  layerConfig.schema = restorePersistedSchema(schema, state, type);
+  applyRasterFormValue(state, layer);
+
+  const style = "style" in layer ? layer.style : undefined;
+  if (style && typeof style === "object" && "variables" in style) {
+    style.variables = applyStyleVariables(state, style.variables, schema) ?? {};
+  }
+  if (
+    layerConfig.style &&
+    typeof layerConfig.style === "object" &&
+    layerConfig.style.variables
+  ) {
+    layerConfig.style = {
+      ...layerConfig.style,
+      variables: applyStyleVariables(
+        state,
+        layerConfig.style.variables,
+        schema,
+      ),
+    };
+  }
+  return true;
+}
+
+/**
+ * Evaluates template properties defined on a schema (using mustache) against current form values,
+ * traversing combinators (`allOf`/`oneOf`/`anyOf`) and local `$ref` pointers.
+ *
+ * @param {Record<string, unknown>} schema
+ * @param {Record<string, unknown>} values
+ * @returns {Record<string, unknown>}
+ */
+function evaluateTemplateProperties(schema, values) {
+  if (
+    !schema ||
+    typeof schema !== "object" ||
+    !values ||
+    typeof values !== "object"
+  ) {
+    return values;
+  }
+  /** @type {Record<string, unknown>} */
+  const result = { ...values };
+
+  /**
+   * @param {Record<string, unknown> | undefined} node
+   * @param {Set<string>} seenRefs
+   */
+  const walk = (node, seenRefs) => {
+    if (!node || typeof node !== "object") return;
+    if (typeof node.$ref === "string" && !seenRefs.has(node.$ref)) {
+      walk(
+        resolveLocalRef(node.$ref, schema),
+        new Set([...seenRefs, node.$ref]),
+      );
+    }
+    if (node.properties && typeof node.properties === "object") {
+      for (const [key, rawPropDef] of Object.entries(node.properties)) {
+        const propDef =
+          rawPropDef &&
+          typeof rawPropDef === "object" &&
+          typeof (/** @type {Record<string, unknown>} */ (rawPropDef).$ref) ===
+            "string"
+            ? resolveLocalRef(
+                /** @type {string} */ (
+                  /** @type {Record<string, unknown>} */ (rawPropDef).$ref
+                ),
+                schema,
+              )
+            : rawPropDef;
+        if (
+          propDef &&
+          typeof propDef === "object" &&
+          "template" in propDef &&
+          typeof propDef.template === "string" &&
+          (result[key] === undefined ||
+            result[key] === null ||
+            result[key] === "")
+        ) {
+          try {
+            result[key] = mustache.render(propDef.template, values);
+          } catch (e) {
+            log.warn(
+              `[eodash] failed to render schema template for property ${key}:`,
+              e,
+            );
+          }
+        }
+        walk(
+          propDef && typeof propDef === "object"
+            ? /** @type {Record<string, unknown>} */ (propDef)
+            : undefined,
+          seenRefs,
+        );
+      }
+    }
+    for (const combinator of ["allOf", "oneOf", "anyOf"]) {
+      const branches = node[combinator];
+      if (!Array.isArray(branches)) continue;
+      if (combinator === "allOf") {
+        for (const branch of branches) {
+          if (branch && typeof branch === "object") {
+            walk(/** @type {Record<string, unknown>} */ (branch), seenRefs);
+          }
+        }
+      } else {
+        const opened = openPersistedBranch(node, values, schema);
+        const firstBranch = Array.isArray(opened[combinator])
+          ? opened[combinator][0]
+          : undefined;
+        walk(
+          firstBranch && typeof firstBranch === "object"
+            ? /** @type {Record<string, unknown>} */ (firstBranch)
+            : undefined,
+          seenRefs,
+        );
+      }
+    }
+  };
+  walk(schema, new Set());
+  return result;
 }
 
 /**
  * Applies persisted style variables onto a style configuration.
  *
  * @param {FormValues} state
- * @param {Record<string, any>} [variables]
- * @returns {Record<string, any> | undefined}
+ * @param {Record<string, string | number>} [variables]
+ * @param {Record<string, unknown>} [schema]
+ * @returns {Record<string, string | number> | undefined}
  */
-function applyStyleVariables(state, variables) {
+function applyStyleVariables(state, variables, schema) {
+  const opts =
+    schema && typeof schema.options === "object" && schema.options !== null
+      ? /** @type {{ persist_state?: boolean }} */ (schema.options)
+      : undefined;
   const cached = getCachedConfig(state, "style");
-  if (!cached || !variables) return variables;
-  const values = flattenFormValues(cached);
+  if (!cached || !variables || opts?.persist_state === false) {
+    return variables;
+  }
+  const rawValues = schema
+    ? evaluateTemplateProperties(schema, cached)
+    : cached;
+  const values = flattenFormValues(rawValues);
   const merged = { ...variables };
   for (const key of Object.keys(merged)) {
-    if (key in values) merged[key] = values[key];
+    const val = values[key];
+    if (typeof val === "string" || typeof val === "number") {
+      merged[key] = val;
+    }
   }
   return merged;
 }
 
 /**
- * Applies persisted tileUrl/style values to a layer's source params or URL.
+ * Applies persisted form values to a layer's source params, URL, or bands.
  *
  * @param {FormValues} state
  * @param {Record<string, any>} layer - Built layer object
@@ -260,6 +487,41 @@ function applyRasterFormValue(state, layer) {
 
   const type = layerConfig.type;
   if (type !== "style" && type !== "tileUrl") return;
+  const cached =
+    layerConfig.schema?.options?.persist_state === false
+      ? undefined
+      : getCachedConfig(state, type);
+
+  if (isGeoZarrLayer(layer) && type === "style") {
+    if (!cached) return;
+    const values = flattenFormValues(cached);
+    const bandsKey = getBandsProperty(layerConfig.schema)?.at(-1);
+    const bands =
+      values.variable ??
+      values.band ??
+      (typeof bandsKey === "string" ? values[bandsKey] : undefined) ??
+      values.bands;
+    if (typeof bands === "string" && bands.trim()) {
+      layer.source.bands = [bands];
+      layerConfig.band = bands;
+      layerConfig.bands = [bands];
+    } else if (
+      Array.isArray(bands) &&
+      bands.length > 0 &&
+      bands.every((band) => typeof band === "string" && band.trim())
+    ) {
+      layer.source.bands = [...bands];
+      layerConfig.bands = [...bands];
+      layerConfig.band = bands[0];
+    }
+    if (typeof values.min === "number" && Number.isFinite(values.min)) {
+      layerConfig.min = values.min;
+    }
+    if (typeof values.max === "number" && Number.isFinite(values.max)) {
+      layerConfig.max = values.max;
+    }
+    return;
+  }
 
   const source = layer.source;
   if (!source) return;
@@ -272,7 +534,7 @@ function applyRasterFormValue(state, layer) {
       typeof source.url === "string" &&
       !source.url.startsWith("data:")
     ) {
-      const value = getCachedConfig(state, type);
+      const value = cached && evaluateTemplateProperties(schema, cached);
       /** @type {Record<string, any>} */
       const queryParamsToInject = {};
 
@@ -293,8 +555,10 @@ function applyRasterFormValue(state, layer) {
 
   // 2. Original raster tileUrl logic
   if (type === "tileUrl") {
-    const value = getCachedConfig(state, "tileUrl");
-    if (!value || !Object.keys(value).length) return;
+    if (!cached || !Object.keys(cached).length) return;
+    const value = layerConfig.schema
+      ? evaluateTemplateProperties(layerConfig.schema, cached)
+      : cached;
     if (source.params) {
       Object.assign(source.params, flattenFormValues(value));
       return;
@@ -399,14 +663,18 @@ export function getBandsProperty(schema, format = "bands") {
  * @param {Record<string, any>} value
  * @returns {Record<string, any>}
  */
-function openPersistedBranch(schema, value) {
+function openPersistedBranch(schema, value, rootSchema = schema) {
   const combinator = ["oneOf", "anyOf"].find((c) => Array.isArray(schema[c]));
   if (!combinator) return schema;
   /** @type {Record<string, any>[]} */
   const branches = schema[combinator];
   // the same fit json-editor uses: most defined properties, then fewest missing
-  const fits = branches.map((branch) => {
-    const keys = Object.keys(branch.properties ?? {});
+  const fits = branches.map((rawBranch) => {
+    const branch =
+      typeof rawBranch?.$ref === "string"
+        ? (resolveLocalRef(rawBranch.$ref, rootSchema) ?? rawBranch)
+        : rawBranch;
+    const keys = Object.keys(branch?.properties ?? {});
     const match = keys.filter((key) => value[key] !== undefined).length;
     return { match, extra: keys.length - match };
   });

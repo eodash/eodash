@@ -222,6 +222,20 @@ describe("layers from links", () => {
     expect(layer.source.url).toBe("https://vt/{z}/{x}/{y}");
   });
 
+  test("omits undefined VectorTile format keys so JSON clones preserve source equality", async () => {
+    const [layer] = await build(
+      makeItem({
+        links: [
+          { rel: "vector-tile", href: "https://vt/{z}/{x}/{y}", title: "VT" },
+        ],
+      }),
+    );
+
+    expect(Object.keys(layer.source.format)).toEqual(["type"]);
+    expect("idProperty" in layer.source.format).toBe(false);
+    expect("layers" in layer.source.format).toBe(false);
+  });
+
   test("builds a MapboxStyle layer from a mapbox-style-document link", async () => {
     const [layer] = await build(
       makeItem({

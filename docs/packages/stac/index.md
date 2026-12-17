@@ -88,9 +88,23 @@ map.layers = layers;
 
 ### Layer Config Forms
 
-Layers built from a style with a `jsonform`, a `legend`, or an `eodash:rasterform` include a `layerConfig` object that [eox-layercontrol](https://eox-a.github.io/EOxElements/?path=/docs/elements-eox-layercontrol--docs) renders as an interactive configuration form. When a style or rasterform provides only a `legend` without an explicit `jsonform`, an empty form schema is automatically created so the legend displays in EOxElements without requiring manual boilerplate.
+Layers built from a style with a `jsonform`, a `legend`, or an `eodash:rasterform` include a `layerConfig` object that [eox-layercontrol](https://eox-a.github.io/EOxElements/?path=/docs/elements-eox-layercontrol--docs) renders as an interactive configuration form. When a style or rasterform provides only a `legend` without an explicit `jsonform`, an empty form schema is automatically created so the legend displays in EOxElements without requiring manual boilerplate. Non-baselayer/overlay GeoZarr assets without an explicit style link also receive an `autofill: true` `layerConfig` so EOxElements can auto-generate variable and range controls and restore saved band/range overrides.
 
 When a user edits the form, report the new value back using `persistLayerConfig` (typically from eox-layercontrol's `layerConfig:change` event handler). The reader retains these values so user configurations persist across datetime changes.
+
+Call `reader.clearLayerConfig()` to discard the saved style and tile URL form values for that reader. This does not modify existing map layers. Rebuild and reassign the layers to apply the defaults to the map and its forms.
+
+To restore saved values on a single layer definition before assigning it to the map, use `restoreLayerConfigValue(layer, values)` from `@eodash/stac/helpers`. It updates the form defaults and the layer source or style without changing the collection reader's saved values. For GeoZarr layers, this includes applying the saved band selection to the source before the layer is added to the map. Forms with `persist_state: false` are left untouched.
+
+### Collection Lookup by Layer
+
+These functions are available from `@eodash/stac/helpers`. `EoxLayer` refers to an eox-map layer definition, not an OpenLayers instance.
+
+- `flattenFormValues(obj: Record<string, unknown>): Record<string, unknown>` flattens nested form value objects (while keeping arrays intact) into a single flat key-value map.
+- `resolveLocalRef(ref: string, rootSchema: Record<string, unknown>): Record<string, unknown> | undefined` resolves a local JSON Pointer `$ref` (e.g. `#/definitions/rescale`) against `rootSchema`.
+- `getLayerCollectionPrefix(layerOrId: EoxLayer | string | undefined): string` returns the part of the ID before the first `;:;`, the whole ID if it has no separator, or `""` if no string ID is available.
+- `findLayersByLayerPrefix(layers: EoxLayer[], referenceLayer: EoxLayer | undefined): EoxLayer[]` finds layers with the same collection prefix, including layers inside nested groups. It returns an empty array if `referenceLayer` is `undefined` and throws if a supplied reference layer lacks a `;:;` separator in its ID.
+- `findReaderByLayerId(readers: Reader[], layerOrId?: EoxLayer | string): Reader | undefined` returns the first reader whose `stac.id` matches the layer's collection prefix, or `undefined` if none matches. The returned reader retains the element type of `readers`.
 
 ### Mosaic Layer
 

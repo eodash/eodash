@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useEventBus } from "@vueuse/core";
+import TileLayer from "ol/layer/Tile";
 import EodashLayerControl from "^/EodashLayerControl.vue";
 import { mapCompareEl, mapEl } from "@/store/states";
 import { eodashCollections, eodashCompareCollections } from "@/store/stac";
-import {
-  layerControlFormValue,
-  layerControlFormValueCompare,
-} from "@/utils/states";
+import { clearLayerCustomizations, layerPanelState } from "@/utils/states";
 import { eoxLayersKey } from "@/utils/keys";
 import { mockOlLayer, vtDefinition } from "../support/fixtures";
 import { mountAsyncComponent, stubCustomElement } from "../support/mount";
@@ -104,8 +102,8 @@ describe("EodashLayerControl", () => {
     mapCompareEl.value = null;
     eodashCollections.splice(0);
     eodashCompareCollections.splice(0);
-    layerControlFormValue.value = {};
-    layerControlFormValueCompare.value = {};
+    clearLayerCustomizations(false);
+    clearLayerCustomizations(true);
   });
 
   describe("render gating", () => {
@@ -309,30 +307,81 @@ describe("EodashLayerControl", () => {
       mapEl.value = /** @type {any} */ (mapStub());
       await mountControl({ initialState: withStac });
 
+      const layerId = "coll;:;item;:;asset;:;EPSG:3857";
       emitConfigChange({
-        layer: mockOlLayer(),
+        layer: new TileLayer({ properties: { id: layerId } }),
         jsonformValue: { flood: 30 },
       });
 
-      expect(layerControlFormValue.value).toEqual({ flood: 30 });
-      expect(layerControlFormValueCompare.value).toEqual({});
+      expect(layerPanelState.main.values.value).toEqual({
+        "coll;:;asset": { flood: 30 },
+      });
+      expect(layerPanelState.compare.values.value).toEqual({});
     });
 
     test("stores the compare form value for the second map", async () => {
-      mapCompareEl.value = /** @type {any} */ (mapStub("compare"));
+      mapCompareEl.value = /** @type {import("@eox/map").EOxMap} */ (
+        /** @type {unknown} */ (mapStub("compare"))
+      );
       await mountControl({
         props: { map: "second" },
         initialState: { stac: { selectedCompareStac: { id: "cmp" } } },
       });
 
+      const layerId = "cmp;:;item;:;asset;:;EPSG:3857";
       emitConfigChange({
-        layer: mockOlLayer(),
+        layer: new TileLayer({ properties: { id: layerId } }),
         jsonformValue: { flood: 30 },
       });
 
-      expect(layerControlFormValueCompare.value).toEqual({ flood: 30 });
-      expect(layerControlFormValue.value).toEqual({});
+      expect(layerPanelState.compare.values.value).toEqual({
+        "cmp;:;asset": { flood: 30 },
+      });
+      expect(layerPanelState.main.values.value).toEqual({});
     });
+
+    test.each(["first", "second"])(
+      "preserves other layer values when updating the %s map",
+      async (map) => {
+        const isCompare = map === "second";
+        if (isCompare) {
+          mapCompareEl.value = /** @type {import("@eox/map").EOxMap} */ (
+            /** @type {unknown} */ (mapStub("compare"))
+          );
+        } else {
+          mapEl.value = /** @type {import("@eox/map").EOxMap} */ (
+            /** @type {unknown} */ (mapStub())
+          );
+        }
+        await mountControl({
+          props: { map },
+          initialState: isCompare
+            ? { stac: { selectedCompareStac: { id: "cmp" } } }
+            : withStac,
+        });
+
+        const collectionId = isCompare ? "cmp" : "coll";
+        const firstId = `${collectionId};:;item;:;first;:;EPSG:3857`;
+        const secondId = `${collectionId};:;item;:;second;:;EPSG:3857`;
+        const firstLayer = new TileLayer({ properties: { id: firstId } });
+        const secondLayer = new TileLayer({ properties: { id: secondId } });
+        emitConfigChange({ layer: firstLayer, jsonformValue: { flood: 10 } });
+        emitConfigChange({ layer: secondLayer, jsonformValue: { flood: 20 } });
+        emitConfigChange({ layer: firstLayer, jsonformValue: { flood: 30 } });
+
+        const target = isCompare
+          ? layerPanelState.compare
+          : layerPanelState.main;
+        const other = isCompare
+          ? layerPanelState.main
+          : layerPanelState.compare;
+        expect(target.values.value).toEqual({
+          [`${collectionId};:;first`]: { flood: 30 },
+          [`${collectionId};:;second`]: { flood: 20 },
+        });
+        expect(other.values.value).toEqual({});
+      },
+    );
 
     test("routes the change through the real url-injection helper", async () => {
       mapEl.value = /** @type {any} */ (mapStub());
@@ -350,6 +399,60 @@ describe("EodashLayerControl", () => {
       await expect
         .poll(() => source.setUrl)
         .toHaveBeenCalledWith("https://vt/tiles?flood_percent=30");
+    });
+
+    test("clears delta when an autofill GeoZarr layer restored to another variable returns to its default variable", async () => {
+      const targetMap = /** @type {import("@eox/map").EOxMap} */ (
+        /** @type {unknown} */ (mapStub())
+      );
+      mapEl.value = targetMap;
+      const layerId = "cube;:;item;:;0";
+      /** @type {import("@eox/map").EoxLayer} */
+      const jsonDef = {
+        type: "WebGLTile",
+        source: { type: "GeoZarr", url: "https://x.zarr", bands: ["bandB"] },
+        properties: {
+          id: layerId,
+          layerConfig: {
+            type: "style",
+            autofill: true,
+            style: true,
+            schema: { type: "object", autofill: true, properties: {} },
+          },
+        },
+      };
+      const olLayer = new TileLayer({ properties: { id: layerId } });
+      olLayer.set("_jsonDefinition", jsonDef);
+      targetMap.layers = [jsonDef];
+      targetMap.getLayerById = (/** @type {string} */ id) =>
+        id === layerId ? olLayer : undefined;
+
+      layerPanelState.main.overrides.value = {
+        "cube;:;0": { config: { variable: "bandB" } },
+      };
+      layerPanelState.main.baseline.value = {
+        "cube;:;0": { variable: "bandA" },
+      };
+
+      await mountControl({ initialState: withStac });
+
+      // Initial hydration emits bandB's autofilled minmax; must not lock bandB's minmax as baseline
+      emitConfigChange({
+        layer: olLayer,
+        jsonformValue: { variable: "bandB", minmax: { min: 100, max: 500 } },
+      });
+      expect(layerPanelState.main.overrides.value).toEqual({
+        "cube;:;0": {
+          config: { variable: "bandB", minmax: { min: 100, max: 500 } },
+        },
+      });
+
+      // User switches back to default bandA, whose autofilled minmax is 0..1
+      emitConfigChange({
+        layer: olLayer,
+        jsonformValue: { variable: "bandA", minmax: { min: 0, max: 1 } },
+      });
+      expect(layerPanelState.main.overrides.value).toBeNull();
     });
   });
 });

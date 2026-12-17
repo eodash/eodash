@@ -18,6 +18,8 @@ import {
   useSTAcStore,
 } from "@/store/stac";
 import { assignDataLayers } from "@/eodashSTAC/layers";
+import { syncMapLayersDelta } from "@/utils/layer-delta-helpers";
+import { clearLayerDatetimeOverrides, layerPanelState } from "@/utils/states";
 import { getProjectionCode } from "@eodash/stac/helpers";
 import registerProjectionDefinition from "@eox/map/src/helpers/register-projection";
 import registerProjectionFromCode from "@eox/map/src/helpers/register-projection-from-code";
@@ -143,6 +145,11 @@ export const setDatetime = async (value) => {
   datetime.value = value;
   const { selectedStac, selectedCompareStac } = useSTAcStore();
 
+  clearLayerDatetimeOverrides(false);
+  if (selectedCompareStac) {
+    clearLayerDatetimeOverrides(true);
+  }
+
   await Promise.all([
     assignDataLayers(mapEl.value, {
       readers: eodashCollections,
@@ -161,6 +168,11 @@ export const setDatetime = async (value) => {
         ]
       : []),
   ]);
+
+  syncMapLayersDelta(mapEl.value, layerPanelState.main);
+  if (selectedCompareStac) {
+    syncMapLayersDelta(mapCompareEl.value, layerPanelState.compare);
+  }
 };
 
 /**

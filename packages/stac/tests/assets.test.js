@@ -118,6 +118,58 @@ describe("layers from assets", () => {
     expect(layer.source.type).toBe("GeoZarr");
   });
 
+  test("attaches an autofill layerConfig and preserves nested minmax schema structure on styleless GeoZarr data assets", async () => {
+    const [layer] = await build(
+      makeItem({
+        assets: {
+          data: dataAsset({
+            type: "application/vnd.zarr; version=3",
+            href: "https://x.zarr",
+            bands: [{ name: "vv" }, { name: "vh" }],
+          }),
+        },
+      }),
+    );
+
+    expect(layer.properties.layerConfig).toMatchObject({
+      type: "style",
+      autofill: true,
+      style: true,
+      schema: { autofill: true },
+    });
+
+    const { restoreLayerConfigValue } =
+      await import("../src/helpers/layer-config.js");
+    expect(
+      restoreLayerConfigValue(layer, {
+        variable: "vh",
+        minmax: { min: 0.1, max: 0.8 },
+      }),
+    ).toBe(true);
+    expect(layer.source.bands).toEqual(["vh"]);
+    expect(layer.properties.layerConfig).toMatchObject({
+      band: "vh",
+      bands: ["vh"],
+      min: 0.1,
+      max: 0.8,
+      schema: {
+        properties: {
+          variable: { default: "vh" },
+          minmax: {
+            type: "object",
+            format: "minmax",
+            properties: {
+              min: { default: 0.1 },
+              max: { default: 0.8 },
+            },
+          },
+        },
+      },
+    });
+    expect(layer.properties.layerConfig.schema.properties.min).toBeUndefined();
+    expect(layer.properties.layerConfig.schema.properties.max).toBeUndefined();
+  });
+
   test("starts a GeoZarr layer with the bands its style's bands field defaults to", async () => {
     const [layer] = await build(
       makeItem({
@@ -157,6 +209,48 @@ describe("layers from assets", () => {
       "oa06_radiance",
       "oa04_radiance",
     ]);
+  });
+
+  test("rebuilds a GeoZarr source with the reader's saved variable", async () => {
+    const item = makeItem({
+      links: [
+        {
+          rel: "style",
+          href: "https://styles/zarr.json",
+          "asset:keys": ["data"],
+        },
+      ],
+      assets: {
+        data: dataAsset({
+          type: "application/vnd.zarr; version=3",
+          href: "https://x.zarr/measurements",
+          bands: [{ name: "vv" }, { name: "vh" }],
+        }),
+      },
+    });
+    serveUrls(client, {
+      [COLLECTION_URL]: stacCollection(),
+      "https://styles/zarr.json": {
+        jsonform: {
+          type: "object",
+          properties: { variable: { type: "string", default: "vv" } },
+        },
+      },
+    });
+    const collection = await createEodashCollection(COLLECTION_URL, { client });
+    const first = await collection.buildLayers(item);
+    expect(first.layers[0].source).toMatchObject({ bands: ["vv"] });
+
+    collection.persistLayerConfig(first.layers[0].properties?.layerConfig, {
+      variable: "vh",
+    });
+    const rebuilt = await collection.buildLayers(item);
+
+    expect(rebuilt.layers[0].source).toMatchObject({ bands: ["vh"] });
+    expect(
+      rebuilt.layers[0].properties?.layerConfig.schema.properties.variable
+        .default,
+    ).toBe("vh");
   });
 
   test("builds a WebGLTile/GeoZarr layer starting with its first band", async () => {

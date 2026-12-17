@@ -498,7 +498,7 @@ useRenderItemsFeatures(
 useSearchOnMapMove(itemfilterEl, props.bboxFilter);
 useRenderOnFeatureClick(itemfilterEl, mapElement, onSelectItem);
 useInitMosaic(
-  props.useMosaic ? mosaicEndpoint.value : null,
+  props.useMosaic ? mosaicEndpoint : null,
   undefined,
   props.mosaicIndicators,
 );

@@ -16,7 +16,7 @@ import {
   poi,
 } from "@/store/states";
 import { updateIndicatorLayers } from "@/eodashSTAC/layers";
-import { collectionsPalette } from "@/utils/states";
+import { collectionsPalette, setSelectionOwner } from "@/utils/states";
 import log from "loglevel";
 import {
   toAbsolute,
@@ -237,6 +237,21 @@ export const useSTAcStore = defineStore("stac", () => {
     });
   }
 
+  const selectSelectionOwner = (
+    /** @type {boolean} */ isCompare,
+    /** @type {boolean} */ isPoi,
+    /** @type {import("@eodash/stac").STACCollection} */ stacData,
+  ) => {
+    const nextIndicatorId = isPoi
+      ? isCompare
+        ? compareIndicator.value
+        : indicator.value
+      : useGetSubCodeId(stacData);
+    const nextPoiId = isPoi ? (stacData?.id ?? "") : "";
+    setSelectionOwner(isCompare, nextIndicatorId, nextPoiId);
+    return { nextIndicatorId, nextPoiId };
+  };
+
   /**
    * Fetches the selected STAC object and assigns it to `selectedStac`.
    *
@@ -257,6 +272,12 @@ export const useSTAcStore = defineStore("stac", () => {
     }
 
     await axios.get(absoluteUrl.value).then(async (resp) => {
+      const { nextIndicatorId, nextPoiId } = selectSelectionOwner(
+        false,
+        isPoi,
+        resp.data,
+      );
+
       await updateEodashCollections(
         eodashCollections,
         resp.data,
@@ -272,11 +293,8 @@ export const useSTAcStore = defineStore("stac", () => {
             getProjectionCode(getProjection(resp.data)) || "EPSG:3857",
         },
       );
-      const nextIndicator = isPoi
-        ? indicator.value
-        : useGetSubCodeId(resp.data);
       const indicatorChanged =
-        indicator.value !== "" && indicator.value !== nextIndicator;
+        indicator.value !== "" && indicator.value !== nextIndicatorId;
       // A comparison keeps the shared date when the primary indicator changes.
       // The first selection can still use a datetime restored from the URL.
       if (!datetime.value || (indicatorChanged && !compareIndicator.value)) {
@@ -285,15 +303,17 @@ export const useSTAcStore = defineStore("stac", () => {
 
       selectedItem.value = /** @type {any} */ (stacItem) ?? undefined;
       selectedStac.value = resp.data;
-      indicator.value = nextIndicator;
-      poi.value = isPoi ? (selectedStac.value?.id ?? "") : "";
+      indicator.value = nextIndicatorId;
+      poi.value = nextPoiId;
 
-      await updateIndicatorLayers(mapEl.value, {
-        readers: eodashCollections,
-        stac: resp.data,
-        timeOrItem: /** @type {any} */ (stacItem) ?? datetime.value,
-        event: "layers:updated",
-      });
+      if (mapEl.value) {
+        await updateIndicatorLayers(mapEl.value, {
+          readers: eodashCollections,
+          stac: resp.data,
+          timeOrItem: /** @type {any} */ (stacItem) ?? datetime.value,
+          event: "layers:updated",
+        });
+      }
     });
   }
   /**
@@ -321,6 +341,12 @@ export const useSTAcStore = defineStore("stac", () => {
       absoluteUrl.value = constructPoiUrl(relativePath, compareIndicator.value);
     }
     await axios.get(absoluteUrl.value).then(async (resp) => {
+      const { nextIndicatorId, nextPoiId } = selectSelectionOwner(
+        true,
+        isPOI,
+        resp.data,
+      );
+
       await updateEodashCollections(
         eodashCompareCollections,
         resp.data,
@@ -338,21 +364,21 @@ export const useSTAcStore = defineStore("stac", () => {
       );
       selectedCompareItem.value = /** @type {any} */ (stacItem) ?? undefined;
       selectedCompareStac.value = resp.data;
-      compareIndicator.value = isPOI
-        ? compareIndicator.value
-        : useGetSubCodeId(selectedCompareStac.value);
-      comparePoi.value = isPOI ? (selectedCompareStac.value?.id ?? "") : "";
+      compareIndicator.value = nextIndicatorId;
+      comparePoi.value = nextPoiId;
 
       if (!datetime.value) {
         datetime.value = getLatestDatetime(resp.data).toISOString();
       }
 
-      await updateIndicatorLayers(mapCompareEl.value, {
-        readers: eodashCompareCollections,
-        stac: resp.data,
-        timeOrItem: /** @type {any} */ (stacItem) ?? datetime.value,
-        event: "compareLayers:updated",
-      });
+      if (mapCompareEl.value) {
+        await updateIndicatorLayers(mapCompareEl.value, {
+          readers: eodashCompareCollections,
+          stac: resp.data,
+          timeOrItem: /** @type {any} */ (stacItem) ?? datetime.value,
+          event: "compareLayers:updated",
+        });
+      }
     });
   }
 
@@ -365,6 +391,7 @@ export const useSTAcStore = defineStore("stac", () => {
     selectedCompareStac.value = null;
     compareIndicator.value = "";
     comparePoi.value = "";
+    setSelectionOwner(true, "");
   }
 
   /**

@@ -4,7 +4,9 @@ import {
   normalizeBaseLayers,
 } from "@eodash/stac";
 import {
+  applyVisibilityRoles,
   getProjectionCode,
+  getLayerCollectionPrefix,
   sanitizeBbox,
   OBSERVATION_POINT_THEMES,
 } from "@eodash/stac/helpers";
@@ -12,9 +14,18 @@ import { assignLayers } from "@/store/actions";
 import {
   defaultBaseLayers,
   hasRestoredView,
+  layerPanelState,
   layerTimeProperties,
   shouldZoomToExtent,
 } from "@/utils/states";
+import {
+  applyRestoredLayerProperties,
+  ensureLayerBaselineDatetime,
+  getFlatLayers,
+  retainLayerDatetimeBaseline,
+  stripDatetimeFromOverrides,
+  toShortLayerKey,
+} from "@/utils/layer-state-helpers";
 import { useSTAcStore } from "@/store/stac";
 import { availableMapProjection, isGlobe } from "@/store/states";
 import {
@@ -74,8 +85,20 @@ const GROUPS = {
  * @param {import("@eox/map").EoxLayer[]} layers - New layers for the group
  * @param {import("@/types").LayersEventBusKeys} [event] - Event name to emit after assignment
  */
-export const assignGroupLayers = (map, id, layers, event) =>
-  assignLayers(map, patchGroupLayers(map?.layers ?? [], id, layers), event);
+export const assignGroupLayers = (map, id, layers, event) => {
+  const patched = patchGroupLayers(map?.layers ?? [], id, layers);
+  const group = patched.find((layer) => layer.properties?.id === id);
+  if (group?.type === "Group") {
+    const currentGroup = map?.getLayerById?.(id);
+    const side =
+      map?.id === "compare" ? layerPanelState.compare : layerPanelState.main;
+    group.visible =
+      currentGroup?.getVisible?.() ??
+      side.overrides.value?.[id]?.visible ??
+      true;
+  }
+  return assignLayers(map, patched, event);
+};
 
 /**
  * Drops the base layers that do not cover the globe, keeping them for
@@ -126,18 +149,7 @@ export const updateIndicatorLayers = async (
     stac,
     timeOrItem,
   });
-  // here, not in `buildIndicatorLayers`: the timelapse builds layers in 3D too
-  await assignLayers(
-    map,
-    isGlobe.value && map
-      ? patchGroupLayers(
-          layers,
-          BASE_LAYERS_GROUP,
-          globeBaseLayers(map, groupLayers(layers, BASE_LAYERS_GROUP)),
-        )
-      : layers,
-    event,
-  );
+  await assignLayers(map, formatIndicatorLayersForGlobe(map, layers), event);
   // a hidden map can miss a 3D switch, e.g. compare
   if (map && (map.projection === "globe") !== isGlobe.value) {
     map.projection = isGlobe.value
@@ -229,22 +241,189 @@ export const buildIndicatorLayers = async (
     items,
   } = await buildDataLayers(map, { readers, stac, timeOrItem, context });
 
-  await registerProjections([...projections, ...dataProjections]);
-
   const footprints = map?.layers?.find(
     (layer) => layer.type === "Group" && layer.properties?.id === CATALOG_GROUP,
   );
 
+  const fullLayers = [
+    layerGroup(BASE_LAYERS_GROUP, baseLayers),
+    ...(footprints ? [footprints] : []),
+    layerGroup(ANALYSIS_GROUP, dataLayers),
+    ...(overLayers.length ? [layerGroup(OVERLAY_GROUP, overLayers)] : []),
+  ];
+
+  const extraProjections = await applyRestoredPropertiesForMap(
+    map,
+    fullLayers,
+    readers,
+    context,
+    stac,
+  );
+  await registerProjections([
+    ...projections,
+    ...dataProjections,
+    ...extraProjections,
+  ]);
+
   return {
-    layers: [
-      layerGroup(BASE_LAYERS_GROUP, baseLayers),
-      ...(footprints ? [footprints] : []),
-      layerGroup(ANALYSIS_GROUP, dataLayers),
-      ...(overLayers.length ? [layerGroup(OVERLAY_GROUP, overLayers)] : []),
-    ],
+    layers: fullLayers,
     items,
   };
 };
+
+/**
+ * Helper to apply restored layer properties (and per-layer datetime rebuilds) according to the map instance.
+ *
+ * @param {import("@eox/map").EOxMap | null} map
+ * @param {import("@eox/map").EoxLayer[]} layers
+ * @param {import("@eodash/stac").Reader[]} [readers]
+ * @param {import("@eodash/stac").BuildContext} [context]
+ * @param {import("@eodash/stac").STACCollection | null} [stac]
+ * @returns {Promise<import("@eodash/stac").Projection[]>}
+ */
+async function applyRestoredPropertiesForMap(
+  map,
+  layers,
+  readers = [],
+  context,
+  stac,
+) {
+  const isStateful = context?.stateful !== false;
+  const side =
+    map?.id === "compare" ? layerPanelState.compare : layerPanelState.main;
+  const rawOverrides = side.overrides.value;
+  const overrides = isStateful
+    ? rawOverrides
+    : stripDatetimeFromOverrides(rawOverrides);
+
+  /** @type {import("@eodash/stac").Projection[]} */
+  const extraProjections = [];
+
+  if (isStateful && overrides && readers.length) {
+    const dataContext = getDataBuildContext(map, context);
+    const flatBefore = getFlatLayers(layers);
+
+    /** @type {Set<string>} */
+    const updatedCollections = new Set();
+    for (const layer of flatBefore) {
+      if (!layer.properties?.id || layer.type === "Group") continue;
+      const id = layer.properties.id;
+      const shortKey = toShortLayerKey(id);
+      const override = overrides[shortKey];
+      const isGeoZarrSource =
+        "source" in layer && layer.source?.type === "GeoZarr";
+      if (
+        !override?.datetime ||
+        !layer.properties.layerDatetime ||
+        layer.properties.layerDatetime.sliceMap ||
+        (isGeoZarrSource && !layer.properties.layerDatetime.controlValues)
+      ) {
+        continue;
+      }
+      const defaultDt = ensureLayerBaselineDatetime(side, shortKey, layer);
+      if (override.datetime === defaultDt) {
+        continue;
+      }
+      const prefix = getLayerCollectionPrefix(id);
+      if (!prefix || updatedCollections.has(prefix)) continue;
+      const reader = readers.find((r) => r.stac?.id === prefix);
+      if (!reader?.updateLayers) continue;
+
+      updatedCollections.add(prefix);
+      if (defaultDt !== undefined) {
+        layer.properties.defaultDatetime = defaultDt;
+      }
+
+      const { layers: rebuilt, projections } = await reader.updateLayers(
+        override.datetime,
+        id,
+        layers,
+        dataContext,
+      );
+      if (rebuilt?.length) {
+        extraProjections.push(...(projections ?? []));
+        normalizeAnalysisLayers(rebuilt, stac);
+        retainLayerDatetimeBaseline(rebuilt, id, defaultDt);
+        layers.splice(0, layers.length, ...rebuilt);
+      }
+    }
+  }
+
+  applyRestoredLayerProperties(
+    layers,
+    overrides,
+    isStateful ? side : undefined,
+  );
+  return extraProjections;
+}
+
+/**
+ * Normalizes data layers after a single-collection `reader.updateLayers` rebuild so they
+ * carry the same `layerControlExpand`, `layerControlToolsExpand`, and collection visibility
+ * roles as layers built through `buildIndicatorDataLayers`.
+ *
+ * @param {import("@eox/map").EoxLayer[]} layers - Flat data layers or grouped map layers
+ * @param {import("@eodash/stac").STACCollection | null} [stac]
+ */
+export function normalizeAnalysisLayers(layers, stac) {
+  const analysisGroup = layers.find(
+    (layer) =>
+      layer.type === "Group" && layer.properties?.id === ANALYSIS_GROUP,
+  );
+  const targets =
+    analysisGroup && "layers" in analysisGroup ? analysisGroup.layers : layers;
+
+  for (const layer of targets) {
+    if (layer.type === "Group" || !layer.properties) continue;
+    if (!layer.properties.layerControlExclusive) {
+      layer.properties.layerControlExpand = true;
+      layer.properties.layerControlToolsExpand = true;
+    }
+  }
+  applyVisibilityRoles(stac, targets);
+}
+
+/**
+ * Builds the `BuildContext` shared by `buildDataLayers` and per-layer datetime `updateLayers` calls.
+ *
+ * @param {import("@eox/map").EOxMap | null | undefined} map
+ * @param {import("@eodash/stac").BuildContext} [context]
+ * @returns {import("@eodash/stac").BuildContext}
+ */
+export function getDataBuildContext(map, context) {
+  const { layerExtent } = useSTAcStore();
+  return {
+    layerExtent,
+    transformExtent,
+    // @ts-expect-error eox-map types this as ProjectionLike, it is a code here
+    viewProjection: getProjectionCode(map?.OLprojection) || "EPSG:3857",
+    ...layerTimeProperties,
+    ...context,
+  };
+}
+
+/**
+ * Applies 3D globe base-layer filtering to built indicator layers when `isGlobe` is active,
+ * and sorts top-level layer groups by canonical group order.
+ *
+ * @param {import("@eox/map").EOxMap | null} map
+ * @param {import("@eox/map").EoxLayer[]} layers
+ * @returns {import("@eox/map").EoxLayer[]}
+ */
+export function formatIndicatorLayersForGlobe(map, layers) {
+  // here, not in `buildIndicatorLayers`: the timelapse builds layers in 3D too
+  const adjusted =
+    isGlobe.value && map
+      ? patchGroupLayers(
+          layers,
+          BASE_LAYERS_GROUP,
+          globeBaseLayers(map, groupLayers(layers, BASE_LAYERS_GROUP)),
+        )
+      : [...layers];
+  return adjusted.sort(
+    (a, b) => groupOrder(a.properties?.id) - groupOrder(b.properties?.id),
+  );
+}
 
 /**
  * Rebuilds and assigns data layers for the given datetime or STAC item.
@@ -267,7 +446,15 @@ export const assignDataLayers = async (
     timeOrItem,
   });
 
-  await registerProjections(projections);
+  const extraProjections = await applyRestoredPropertiesForMap(
+    map,
+    layers,
+    readers,
+    undefined,
+    stac,
+  );
+
+  await registerProjections([...projections, ...extraProjections]);
   await assignGroupLayers(map, ANALYSIS_GROUP, layers, event);
   return items;
 };
@@ -283,7 +470,7 @@ export const assignDataLayers = async (
  * @param {import("@eodash/stac").BuildContext} [options.context] - Build context configuration
  */
 async function buildDataLayers(map, { readers, stac, timeOrItem, context }) {
-  const { layerExtent, observationPointThemes } = useSTAcStore();
+  const { observationPointThemes } = useSTAcStore();
   const themes = {
     ...OBSERVATION_POINT_THEMES,
     ...(observationPointThemes ?? {}),
@@ -292,14 +479,7 @@ async function buildDataLayers(map, { readers, stac, timeOrItem, context }) {
     readers,
     stac: stac ?? undefined,
     timeOrItem,
-    context: {
-      layerExtent,
-      transformExtent,
-      // @ts-expect-error eox-map types this as ProjectionLike, it is a code here
-      viewProjection: getProjectionCode(map?.OLprojection) || "EPSG:3857",
-      ...layerTimeProperties,
-      ...context,
-    },
+    context: getDataBuildContext(map, context),
     themes,
     currentLayers: map?.layers ?? [],
   });
@@ -337,7 +517,8 @@ function patchGroupLayers(currentLayers, id, newLayers) {
 function layerGroup(id, layers) {
   return {
     type: "Group",
-    properties: { id, ...GROUPS[id]?.properties },
+    visible: true,
+    properties: { id, defaultVisible: true, ...GROUPS[id]?.properties },
     layers,
   };
 }

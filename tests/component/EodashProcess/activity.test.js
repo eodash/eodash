@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import EodashProcess from "^/EodashProcess/index.vue";
-import { poi, comparePoi } from "@/store/states";
+import { compareIndicator, comparePoi, indicator, poi } from "@/store/states";
+import { processFormState } from "@/utils/states";
 import { mountComponent } from "../../support/mount";
 
 vi.mock("@eox/jsonform", () => ({}));
@@ -194,4 +195,51 @@ describe("process execution activity", () => {
       },
     });
   });
+
+  test.each([false, true])(
+    "reports process-reset when clicking Reset process form button (compare=%s)",
+    async (enableCompare) => {
+      const panel = enableCompare
+        ? processFormState.compare
+        : processFormState.main;
+      const indicatorRef = enableCompare ? compareIndicator : indicator;
+      indicatorRef.value = "test-ind";
+      panel.restored.value = { count: 9 };
+      panel.active.value = null;
+      panel.baseline.value = { count: 1 };
+      try {
+        await mountComponent(EodashProcess, { props: { enableCompare } });
+        await expect
+          .poll(() =>
+            document.querySelector(
+              '[aria-label="Reset process form to default"]',
+            ),
+          )
+          .toBeTruthy();
+        const root = /** @type {Element} */ (
+          document.querySelector(".eodash-process-container")
+        );
+        const activity = vi.fn();
+        root.addEventListener("eox:activity", activity);
+        /** @type {HTMLElement} */ (
+          document.querySelector('[aria-label="Reset process form to default"]')
+        ).click();
+        expect(activity).toHaveBeenCalledOnce();
+        expect(activity.mock.calls[0][0].detail).toMatchObject({
+          element: "eo-dash",
+          action: "process-reset",
+          payload: {
+            indicator: "test-ind",
+            source: "reset-button",
+            context: enableCompare ? "compare" : "primary",
+          },
+        });
+      } finally {
+        panel.restored.value = null;
+        panel.active.value = null;
+        panel.baseline.value = null;
+        indicatorRef.value = "";
+      }
+    },
+  );
 });
