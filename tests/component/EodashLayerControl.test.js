@@ -46,6 +46,7 @@ const layercontrolEl = () => document.querySelector("eox-layercontrol");
  */
 const mapStub = (id = "main") => ({
   id,
+  OLprojection: "EPSG:3035",
   layers: /** @type {Record<string, unknown>[]} */ ([]),
   updateComplete: Promise.resolve(),
   getLayerById: () => ({}),
@@ -215,12 +216,14 @@ describe("EodashLayerControl", () => {
       );
       await emitDatetime("2023-01-10T00:00:00Z");
 
-      // Debounced: only the trailing event reached the collection.
+      // Debounced: only the trailing event reached the collection, built for
+      // the map's current projection rather than the one the reader loaded with.
       expect(updateLayerJson).toHaveBeenCalledTimes(1);
       expect(updateLayerJson).toHaveBeenCalledWith(
         "2023-01-10T00:00:00Z",
         "coll;:;i1;:;3857",
         [],
+        { viewProjection: "EPSG:3035" },
       );
       // Characterization: expansion is forced on every analysis layer.
       const group = /** @type {any} */ (updated[0]);

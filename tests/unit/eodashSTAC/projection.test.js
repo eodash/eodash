@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import "@eox/map";
 import { setMapProjFromCol } from "@/eodashSTAC/projection";
-import { availableMapProjection, isGlobe, mapEl } from "@/store/states";
+import {
+  availableMapProjection,
+  isGlobe,
+  mapEl,
+  mapProjection,
+} from "@/store/states";
 import { stacCollection } from "../../support/fixtures";
 
 // South polar stereographic. The definition form registers through proj4
@@ -49,5 +54,22 @@ describe("setMapProjFromCol in 3D", () => {
 
     expect(map.getAttribute("projection")).toBeNull();
     expect(availableMapProjection.value).toBe("");
+  });
+});
+
+describe("setMapProjFromCol in 2D", () => {
+  test("applies the kept pick to a new map, e.g. after a template switch", async () => {
+    /** @type {any} */
+    const map = document.createElement("eox-map");
+    document.body.append(map);
+    mapEl.value = map;
+    mapProjection.value = "EPSG:4326";
+
+    await setMapProjFromCol(stacCollection());
+
+    expect(map.map.getView().getProjection().getCode()).toBe("EPSG:4326");
+    mapProjection.value = "";
+    mapEl.value = null;
+    map.remove();
   });
 });

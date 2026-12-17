@@ -453,7 +453,7 @@ export interface EodashStore {
     getLayers: (el?: string) => object[];
 
     /**
-     * Register EPSG projection in `eox-map` and adds it to  `availableMapProjection`
+     * Registers a projection code or definition in `eox-map`, once per code
      * */
     registerProjection: (
       code?: number | string | { name: string; def: string },
@@ -464,9 +464,9 @@ export interface EodashStore {
       projection?: import("@eodash/stac").Projection,
     ) => Promise<void>;
 
-    /** Switches to a projection the user picked and keeps it across indicator changes */
+    /** Switches to a projection the user picked, or `"globe"` for 3D, and keeps the 2D pick across indicator changes */
     selectMapProjection: (
-      projection: import("@eodash/stac").Projection,
+      projection: import("@eodash/stac").Projection | "globe",
     ) => Promise<void>;
   };
 

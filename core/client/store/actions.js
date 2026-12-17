@@ -142,14 +142,15 @@ export const changeMapProjection = async (projection) => {
  * @param {import("@eodash/stac").Projection | "globe"} projection
  */
 export const selectMapProjection = async (projection) => {
-  if (projection === "globe") {
-    if (isGlobe.value) return;
-    await switchGlobe();
-  } else {
-    await (isGlobe.value
-      ? switchGlobe(projection)
-      : changeMapProjection(projection));
-    const code = getProjectionCode(projection);
+  const code = getProjectionCode(projection);
+  // the shown projection needs no switch and no layer rebuild
+  if (code === (isGlobe.value ? "globe" : mapEl.value?.OLprojection)) return;
+  const viewProjection = mapEl.value?.OLprojection;
+  await (code === "globe" || isGlobe.value
+    ? switchGlobe(projection)
+    : changeMapProjection(projection));
+  if (code !== "globe") {
+    // writing the shown projection back would lock the collection's in as a pick
     if (code !== mapProjection.value) mapProjection.value = code;
 
     // a spot outside the projection's area renders nothing, so show the whole area instead
@@ -166,6 +167,8 @@ export const selectMapProjection = async (projection) => {
       }
     }
   }
+  // the globe runs on a Web Mercator view, so entering or leaving it from there keeps the view and its layers
+  if (mapEl.value?.OLprojection === viewProjection) return;
 
   const {
     selectedStac,
@@ -195,6 +198,7 @@ export const selectMapProjection = async (projection) => {
   await Promise.all([
     rebuildMain(),
     selectedCompareStac &&
+      selectedCompareItem !== null &&
       assignDataLayers(mapCompareEl.value, {
         readers: eodashCompareCollections,
         stac: selectedCompareStac,
@@ -274,9 +278,9 @@ export const shouldShowChartWidget = (compare = false) => {
 /**
  * Enters or leaves the 3D globe on main, and on compare when it shows a collection.
  *
- * @param {import("@eodash/stac").Projection} [projection] - leaves into this instead of {@link mapProjection}
+ * @param {import("@eodash/stac").Projection} [projection] - the 2D projection to leave into
  */
-async function switchGlobe(projection = mapProjection.value) {
+async function switchGlobe(projection) {
   if (!mapEl.value) return;
   const compareMap = mapCompareEl.value;
   const maps =
@@ -284,8 +288,13 @@ async function switchGlobe(projection = mapProjection.value) {
     (useSTAcStore().selectedCompareStac || compareMap.projection === "globe")
       ? [mapEl.value, compareMap]
       : [mapEl.value];
-  if (isGlobe.value) {
+  const leaving = isGlobe.value;
+  if (leaving) {
+    // eox-map leaves the globe at the end of a camera flight and only then shows the 2D
+    // view; touching the map earlier cancels that flight, so wait for the first 2D move end
+    const left = new Promise((resolve) => maps[0].map.once("moveend", resolve));
     await changeMapProjection(projection);
+    await left;
     maps.forEach(restoreBaseLayers2D);
   } else {
     // eox-map moves to Web Mercator for the globe without clamping the poles
@@ -296,8 +305,5 @@ async function switchGlobe(projection = mapProjection.value) {
       map.projection = "globe";
     }
   }
-  // a projection change gives each map a new view, which unlinks the compare map
-  const [main, compare] = maps;
-  if (compare) compare.sync = main.id;
-  isGlobe.value = !isGlobe.value;
+  isGlobe.value = !leaving;
 }

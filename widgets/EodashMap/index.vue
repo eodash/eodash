@@ -269,7 +269,7 @@ const props = defineProps({
    *
    * @example
    * [
-   *   "EPSG:3857"
+   *   "EPSG:3857",
    *   {
    *     projection: { name: "EPSG:5041", def: "+proj=stere +lat_0=90 ...", extent: [...] },
    *     icon: mdiEarthArrowUp,
@@ -336,19 +336,21 @@ const btnsProps = computed(() => ({
  * Projection menu entries `{ projection, icon? }`, keyed by projection code (`"globe"` for the
  * 3D globe). Keyed so the collection's own projection is listed once.
  */
-const projectionOptions = computed(() =>
-  Object.fromEntries(
-    [...props.projections, availableMapProjection.value]
-      .filter((entry) => !!entry)
-      .map((entry) => {
-        const option =
-          typeof entry === "object" && "projection" in entry
-            ? entry
-            : { projection: entry };
-        return [getProjectionCode(option.projection), option];
-      }),
-  ),
-);
+const projectionOptions = computed(() => {
+  const options = Object.fromEntries(
+    props.projections.map((entry) => {
+      const option =
+        typeof entry === "object" && "projection" in entry
+          ? entry
+          : { projection: entry };
+      return [getProjectionCode(option.projection), option];
+    }),
+  );
+  // a configured entry keeps its icon and definition
+  const native = availableMapProjection.value;
+  if (native) options[native] ??= { projection: native };
+  return options;
+});
 
 const enableGlobe = "globe" in projectionOptions.value;
 if (enableGlobe) {

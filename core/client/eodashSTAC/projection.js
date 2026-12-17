@@ -4,7 +4,12 @@
 import { changeMapProjection, registerProjection } from "@/store/actions";
 import log from "loglevel";
 import { getProjection, getProjectionCode } from "@eodash/stac/helpers";
-import { availableMapProjection, isGlobe, mapProjection } from "@/store/states";
+import {
+  availableMapProjection,
+  isGlobe,
+  mapEl,
+  mapProjection,
+} from "@/store/states";
 
 /**
  * Updates map projection from a collection's spatial metadata.
@@ -13,11 +18,10 @@ import { availableMapProjection, isGlobe, mapProjection } from "@/store/states";
 export const setMapProjFromCol = async (STAcCollection) => {
   const projection = getProjection(STAcCollection);
   await registerProjection(projection);
-  const previous = mapProjection.value;
   availableMapProjection.value = getProjectionCode(projection) || "";
-  // a user's pick keeps mapProjection unchanged; the globe re-applies it on exit
-  if (!isGlobe.value && mapProjection.value !== previous) {
-    log.debug("Changing map projection", previous, mapProjection.value);
+  // compared with the map, as a template switch mounts a new one in EPSG:3857
+  if (!isGlobe.value && mapEl.value?.OLprojection !== mapProjection.value) {
+    log.debug("Changing map projection to", mapProjection.value);
     await changeMapProjection(mapProjection.value);
   }
 };

@@ -33,7 +33,8 @@ export const availableMapProjection = ref("");
 const selectedMapProjection = ref("");
 
 /**
- * The map View projection code
+ * Projection code of the 2D map, e.g. `"EPSG:3857"`.
+ * Use the `selectMapProjection` action to change it.
  */
 export const mapProjection = computed({
   get: () =>

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import EodashMap from "^/EodashMap/index.vue";
 import {
+  availableMapProjection,
   compareIndicator,
   errorState,
   indicator,
@@ -58,8 +59,8 @@ vi.mock("^/EodashMap/EodashMapBtns.vue", () => ({
       "backToPOIs",
       "enableSearch",
       "enableZoom",
-      "enableGlobe",
       "enableFeedback",
+      "projectionOptions",
       "enableGeolocation",
       "searchParams",
     ],
@@ -110,6 +111,7 @@ const mainTooltip = () =>
 describe("EodashMap", () => {
   beforeEach(() => {
     seed.main = null;
+    availableMapProjection.value = "";
     indicator.value = "";
     compareIndicator.value = "";
     poi.value = "";
@@ -277,13 +279,38 @@ describe("EodashMap", () => {
     test("forwards the toolbar flags once an indicator is selected", async () => {
       indicator.value = "collA";
       await mountAsyncComponent(EodashMap, {
-        props: { btns: { enableExportMap: true, enableGlobe: false } },
+        props: { btns: { enableExportMap: true } },
       });
 
       await expect.poll(() => btnsCapture.props).toBeTruthy();
       expect(btnsCapture.props.exportMap).toBe(true);
-      expect(btnsCapture.props.enableGlobe).toBe(false);
     });
+
+    test.each([
+      ["EPSG:3857", ["EPSG:3857", "globe"]],
+      ["EPSG:3035", ["EPSG:3857", "globe", "EPSG:3035"]],
+    ])(
+      "offers the configured projections plus the collection's own (%s) once",
+      async (collectionProjection, codes) => {
+        indicator.value = "collA";
+        availableMapProjection.value = collectionProjection;
+        await mountAsyncComponent(EodashMap, {
+          props: {
+            projections: [
+              { projection: "EPSG:3857", icon: "M1" },
+              { projection: "globe", icon: "M0" },
+            ],
+          },
+        });
+
+        await expect.poll(() => btnsCapture.props).toBeTruthy();
+        expect(Object.keys(btnsCapture.props.projectionOptions)).toEqual(codes);
+        // the configured entry wins over the collection's own
+        expect(btnsCapture.props.projectionOptions["EPSG:3857"].icon).toBe(
+          "M1",
+        );
+      },
+    );
 
     test("forwards geolocation once an indicator is selected", async () => {
       indicator.value = "collA";
