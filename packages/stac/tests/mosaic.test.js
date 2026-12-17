@@ -155,7 +155,8 @@ describe("the mosaic layer of a collection", () => {
       reader: { rasterEndpoint: RASTER_ENDPOINT, tileMatrixSets: CUSTOM_TMS },
     });
 
-    const { layer } = (await col.buildMosaicLayer?.(null, { viewProjection: "EPSG:3035" })) ??
+    const { layer } =
+      (await col.buildMosaicLayer?.(null, { viewProjection: "EPSG:3035" })) ??
       {};
 
     expect(requestedTileJson().pathname).toBe(

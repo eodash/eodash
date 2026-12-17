@@ -1,4 +1,5 @@
 import {
+  mdiEarth,
   mdiEarthArrowDown,
   mdiEarthArrowUp,
   mdiLatitude,
@@ -14,6 +15,7 @@ const MAP_PROJECTIONS = [
     projection: {
       name: "EPSG:5041",
       def: "+proj=stere +lat_0=90 +lat_ts=90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84 +units=m +no_defs",
+      extent: [-14440759.35, -14440759.35, 18440759.35, 18440759.35],
     },
     icon: mdiEarthArrowUp,
   },
@@ -21,9 +23,11 @@ const MAP_PROJECTIONS = [
     projection: {
       name: "EPSG:5042",
       def: "+proj=stere +lat_0=-90 +lat_ts=-90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84 +units=m +no_defs",
+      extent: [-14440759.35, -14440759.35, 18440759.35, 18440759.35],
     },
     icon: mdiEarthArrowDown,
   },
+  { projection: "globe", icon: mdiEarth },
 ];
 
 /** @type {import("@/types").Template} */
@@ -82,7 +86,6 @@ export default {
           },
           enableBackToPOIs: true,
           enableSearch: true,
-          enableGlobe: true,
           // searchParams: {
           //   countrycode: "gb,ie,fr"
           //   bounds: "-84.26514,41.58998,-77.54150,46.14246"

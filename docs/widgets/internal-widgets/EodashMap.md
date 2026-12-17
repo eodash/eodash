@@ -15,7 +15,7 @@ As the dashboard background (its most common use):
       name: "EodashMap",
       properties: {
         enableCompare: true,
-        btns: { enableGlobe: true, enableExportMap: false },
+        btns: { enableExportMap: false },
       },
     },
   },
@@ -49,8 +49,7 @@ Every `btns` flag defaults to `true`; set one to `false` to hide that button.
 | --- | --- |
 | `enableZoom` | Zoom in and out. |
 | `enableExportMap` | Export the current view as an image. |
-| `enableChangeProjection` | Switch the map projection. |
-| `enableGlobe` | Toggle the 3D globe view. |
+| `enableChangeProjection` | The projection menu: the entries of `projections`, including the 3D globe. |
 | `enableSearch` | Search for a location. |
 | `enableFeedback` | Open the feedback form. |
 | `enableBackToPOIs` | Return to the points of interest. |
@@ -58,11 +57,13 @@ Every `btns` flag defaults to `true`; set one to `false` to hide that button.
 | `geolocationOptions` | Object containing [geolocation options](https://eox-a.github.io/EOxElements/?path=/story/elements-eox-map--geolocation&globals=code-language:vanilla). |
 | `enableCompareIndicators` | Pick the dataset shown on the compare map. May also be an object with `compareTemplate`, `fallbackTemplate`, and `itemFilterConfig`. |
 
-### 3D globe
+### Projections and 3D globe
+
+The projection menu lists the [`projections`](/api/Widgets/classes/EodashMap#projections) property, plus the selected collection's own projection. The 3D globe is the `"globe"` entry, included by default; leave it out of `projections` to offer no globe. The user's pick stays when another indicator is selected, and leaving the globe returns to it.
 
 ::: info What changes in 3D
 - **Base layers:** layers that cover only part of the globe, such as polar projections, are hidden in 3D and come back in 2D.
-- **Toolbar:** the projection switch and geolocation are not available.
+- **Toolbar:** geolocation is not available.
 - **Processing:** only available in 2D; the panel shows a note in 3D.
 :::
 

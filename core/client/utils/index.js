@@ -223,9 +223,9 @@ export const getOverlayParent = (el) => {
  * @param {[number, number, number?]} mapPosition - [lon, lat, zoom]; zoom stays when omitted
  */
 export const setMapView = (map, mapPosition) => {
-  const [lon,lat,zoom] = mapPosition
+  const [lon, lat, zoom] = mapPosition;
   const view = map?.map.getView();
   if (!view) return;
-  view.setCenter(transform([lon,lat], "EPSG:4326", view.getProjection()));
+  view.setCenter(transform([lon, lat], "EPSG:4326", view.getProjection()));
   if (zoom !== undefined) view.setZoom(zoom);
 };

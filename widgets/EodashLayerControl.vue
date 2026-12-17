@@ -40,10 +40,7 @@ import {
   layerControlFormValue,
   layerControlFormValueCompare,
 } from "@/utils/states";
-import {
-  findReaderByLayerId,
-  getProjectionCode,
-} from "@eodash/stac/helpers";
+import { findReaderByLayerId, getProjectionCode } from "@eodash/stac/helpers";
 import { ANALYSIS_GROUP } from "@/eodashSTAC/layers";
 import { updateGeoZarrBands, updateLayerUrl } from "@/eodashSTAC/helpers";
 import { storeToRefs } from "pinia";

@@ -7,11 +7,11 @@
       >
         <i class="small">
           <svg viewBox="0 0 24 24">
-            <path :d="options[mapProjection]?.icon ?? mdiEarthBox" />
+            <path :d="options[current]?.icon ?? mdiEarthBox" />
           </svg>
         </i>
         <div class="tooltip left">
-          Projection: {{ TITLES[mapProjection] ?? mapProjection }}
+          Projection: {{ TITLES[current] ?? current }}
         </div>
       </button>
     </template>
@@ -19,7 +19,7 @@
       <v-list-item
         v-for="(option, code) in options"
         :key="code"
-        :active="code === mapProjection"
+        :active="code === current"
         :title="TITLES[code] ?? code"
         :subtitle="TITLES[code] && code"
         @click="selectMapProjection(option.projection)"
@@ -39,14 +39,21 @@
   </v-menu>
 </template>
 <script setup>
+import { computed } from "vue";
 import { mdiDatabaseOutline, mdiEarthBox } from "@mdi/js";
 import { selectMapProjection } from "@/store/actions";
-import { availableMapProjection, mapProjection } from "@/store/states";
+import { availableMapProjection, isGlobe, mapProjection } from "@/store/states";
 
 defineProps({ options: { type: Object, required: true } });
 
 /** @type {Record<string, string>} */
-const TITLES = { "EPSG:3857": "Web Mercator", "EPSG:4326": "WGS 84" };
+const TITLES = {
+  "EPSG:3857": "Web Mercator",
+  "EPSG:4326": "WGS 84",
+  globe: "3D globe",
+};
+
+const current = computed(() => (isGlobe.value ? "globe" : mapProjection.value));
 </script>
 <style scoped>
 @import url("@eox/ui/style.css");

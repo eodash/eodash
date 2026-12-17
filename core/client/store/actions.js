@@ -11,13 +11,18 @@ import {
   areChartsSeparateLayout,
   chartData,
   compareChartData,
+  isGlobe,
 } from "@/store/states";
 import {
   eodashCollections,
   eodashCompareCollections,
   useSTAcStore,
 } from "@/store/stac";
-import { assignDataLayers } from "@/eodashSTAC/layers";
+import {
+  assignDataLayers,
+  assignGlobeBaseLayers,
+  restoreBaseLayers2D,
+} from "@/eodashSTAC/layers";
 import { renderMosaic, useMosaicState } from "@/eodashSTAC/mosaic";
 import { getProjectionCode } from "@eodash/stac/helpers";
 import registerProjectionDefinition from "@eox/map/src/helpers/register-projection";
@@ -131,16 +136,43 @@ export const changeMapProjection = async (projection) => {
 };
 
 /**
- * Switches both maps to a projection the user picked and keeps it across indicator changes.
+ * Switches the maps to a projection the user picked, or to the 3D globe, and keeps
+ * the 2D pick across indicator changes.
  *
- * @param {import("@eodash/stac").Projection} projection
+ * @param {import("@eodash/stac").Projection | "globe"} projection
  */
 export const selectMapProjection = async (projection) => {
-  await changeMapProjection(projection);
-  mapProjection.value = getProjectionCode(projection);
+  if (projection === "globe") {
+    if (isGlobe.value) return;
+    await switchGlobe();
+  } else {
+    await (isGlobe.value
+      ? switchGlobe(projection)
+      : changeMapProjection(projection));
+    const code = getProjectionCode(projection);
+    if (code !== mapProjection.value) mapProjection.value = code;
 
-  const { selectedStac, selectedCompareStac, selectedItem, selectedCompareItem } =
-    useSTAcStore();
+    // a spot outside the projection's area renders nothing, so show the whole area instead
+    const extent =
+      typeof projection === "object" ? projection.extent : undefined;
+    if (extent && mapEl.value) {
+      const [x, y] = transform(
+        mapEl.value.lonLatCenter,
+        "EPSG:4326",
+        mapProjection.value,
+      );
+      if (x < extent[0] || y < extent[1] || x > extent[2] || y > extent[3]) {
+        mapEl.value.zoomExtent = extent;
+      }
+    }
+  }
+
+  const {
+    selectedStac,
+    selectedCompareStac,
+    selectedItem,
+    selectedCompareItem,
+  } = useSTAcStore();
   // a new projection means a new view, which drops the compare map's sync
   if (mapCompareEl.value && selectedCompareStac) {
     mapCompareEl.value.sync = "main";
@@ -149,7 +181,8 @@ export const selectMapProjection = async (projection) => {
   // layers are built for the view projection: extents, ids and tile matrix sets
   const { latestLayer, isItemView, query } = useMosaicState();
   const rebuildMain = () => {
-    if (latestLayer.value && !isItemView.value) return renderMosaic(query.value);
+    if (latestLayer.value && !isItemView.value)
+      return renderMosaic(query.value);
     // null means the user cleared the item, so the map stays empty
     if (selectedItem === null) return;
     return assignDataLayers(mapEl.value, {
@@ -237,3 +270,34 @@ export const shouldShowChartWidget = (compare = false) => {
     !!(compare ? compareChartData.value : chartData.value)
   );
 };
+
+/**
+ * Enters or leaves the 3D globe on main, and on compare when it shows a collection.
+ *
+ * @param {import("@eodash/stac").Projection} [projection] - leaves into this instead of {@link mapProjection}
+ */
+async function switchGlobe(projection = mapProjection.value) {
+  if (!mapEl.value) return;
+  const compareMap = mapCompareEl.value;
+  const maps =
+    compareMap &&
+    (useSTAcStore().selectedCompareStac || compareMap.projection === "globe")
+      ? [mapEl.value, compareMap]
+      : [mapEl.value];
+  if (isGlobe.value) {
+    await changeMapProjection(projection);
+    maps.forEach(restoreBaseLayers2D);
+  } else {
+    // eox-map moves to Web Mercator for the globe without clamping the poles
+    await changeMapProjection();
+    for (const map of maps) {
+      // before entering, so the globe never builds the dropped layers
+      assignGlobeBaseLayers(map);
+      map.projection = "globe";
+    }
+  }
+  // a projection change gives each map a new view, which unlinks the compare map
+  const [main, compare] = maps;
+  if (compare) compare.sync = main.id;
+  isGlobe.value = !isGlobe.value;
+}

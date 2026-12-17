@@ -33,7 +33,7 @@
     <ExportState v-if="exportMap" v-model="showMapState" />
 
     <EodashProjectionSwitcher
-      v-if="changeProjection && !isGlobe"
+      v-if="changeProjection"
       :options="projectionOptions"
     />
     <button
@@ -46,20 +46,6 @@
       </i>
       <div class="tooltip left">
         {{ isInCompareMode ? "Close comparison" : "Compare mode" }}
-      </div>
-    </button>
-    <button
-      v-if="enableGlobe"
-      class="primary small circle small-elevate"
-      @click="switchGlobe"
-    >
-      <i class="small"
-        ><svg viewBox="0 0 24 24">
-          <path :d="mdiEarth" />
-        </svg>
-      </i>
-      <div class="tooltip left">
-        {{ isGlobe ? "switch to 2D" : "switch to 3D" }}
       </div>
     </button>
     <button
@@ -180,7 +166,6 @@ import {
   mdiMinus,
   mdiPlus,
   mdiStarFourPointsCircleOutline,
-  mdiEarth,
   mdiMessageQuestion,
   mdiCrosshairsGps,
 } from "@mdi/js";
@@ -196,7 +181,6 @@ import { loadPOiIndicator } from "^/EodashProcess/methods/handling";
 import {
   onCompareClick,
   onSelectCompareIndicator,
-  switchGlobe,
   onMapZoomOut,
   onMapZoomIn,
   showCompareIndicators,
@@ -217,7 +201,6 @@ const {
   enableSearch,
   enableZoom,
   searchParams,
-  enableGlobe,
   enableFeedback,
   enableGeolocation,
   projectionOptions,
@@ -257,10 +240,6 @@ const {
     type: Boolean,
     default: true,
   },
-  enableGlobe: {
-    type: Boolean,
-    default: true,
-  },
   enableFeedback: {
     type: Boolean,
     default: true,
@@ -269,6 +248,7 @@ const {
     type: Boolean,
     default: true,
   },
+  /** Projection menu entries `{ projection, icon? }` keyed by code, built by EodashMap */
   projectionOptions: {
     type: Object,
     default: () => ({}),
