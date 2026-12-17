@@ -328,6 +328,19 @@ describe("api collection", () => {
       ]);
     });
 
+    test("keeps milliseconds in both searches", async () => {
+      // Date holds milliseconds only, so microseconds drop out of the query
+      serve({ onSearch: () => ({ features: [] }) });
+      const col = await apiCollection();
+
+      await col.getItem("2026-12-15T09:11:38.632071Z");
+
+      expect(searchCalls().map(({ datetime }) => datetime)).toEqual([
+        "../2026-12-15T09:11:38.632Z",
+        "2026-12-15T09:11:38.632Z/..",
+      ]);
+    });
+
     test("returns the most recent item when no datetime is given", async () => {
       serve({ onSearch: () => ({ features: [stacItem({ id: "latest" })] }) });
       const col = await apiCollection();
