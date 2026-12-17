@@ -25,14 +25,31 @@ registerProjectionDefinition(
 const ANTARCTICA = [-180, -90, 180, -60];
 const GLOBE_TIMEOUT = 5000;
 
+// North UPS with its area, where the south pole has no position.
+const ARCTIC = "EPSG:5041";
+const ARCTIC_AREA = [-14440759.35, -14440759.35, 18440759.35, 18440759.35];
+registerProjectionDefinition(
+  ARCTIC,
+  "+proj=stere +lat_0=90 +lat_ts=90 +lon_0=0 +k=0.994 +x_0=2000000 " +
+    "+y_0=2000000 +datum=WGS84 +units=m +no_defs",
+  ARCTIC_AREA,
+);
+
 /**
  * A map stub standing in for eox-map: `zoomToCollection` only reads the view
- * projection and writes `zoomExtent`.
- * @param {{ id?: string, projection?: string }} [opts]
+ * projection and its extent, and writes `zoomExtent`.
+ * @param {{ id?: string, projection?: string, extent?: number[] | null }} [opts]
  */
-const mapWith = ({ id = "main", projection = "EPSG:3857" } = {}) => ({
+const mapWith = ({
+  id = "main",
+  projection = "EPSG:3857",
+  extent = null,
+} = {}) => ({
   id,
   OLprojection: projection,
+  map: {
+    getView: () => ({ getProjection: () => ({ getExtent: () => extent }) }),
+  },
   zoomExtent: undefined,
 });
 
@@ -59,13 +76,26 @@ describe("zoomToCollection", () => {
     expect(minY).toBeLessThan(maxY);
   });
 
-  test("collapses a polar bbox, having only the corners to go on", () => {
+  test("fits a polar bbox by its curved edges, not only its corners", () => {
     const map = mapWith({ projection: POLAR });
 
     zoomToCollection(map, collection(ANTARCTICA));
 
-    const [minX, , maxX] = map.zoomExtent;
-    expect(maxX - minX).toBeCloseTo(0);
+    // the corners alone collapse the cap to a line
+    const [minX, minY, maxX, maxY] = map.zoomExtent;
+    expect(maxX - minX).toBeGreaterThan(1e6);
+    expect(maxY - minY).toBeGreaterThan(1e6);
+  });
+
+  test("fits the projection's area for a bbox the view cannot show", () => {
+    const map = mapWith({ projection: ARCTIC, extent: ARCTIC_AREA });
+
+    zoomToCollection(map, collection([-180, -90, 180, 90]));
+
+    // the south pole has no position in the Arctic view
+    const [minX, minY, maxX, maxY] = map.zoomExtent;
+    expect([minY, maxY]).toEqual([ARCTIC_AREA[1], ARCTIC_AREA[3]]);
+    expect((minX + maxX) / 2).toBeCloseTo(2e6, 0);
   });
 
   test("gives a restored view precedence, once", () => {

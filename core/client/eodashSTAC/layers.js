@@ -4,6 +4,7 @@ import {
   normalizeBaseLayers,
 } from "@eodash/stac";
 import {
+  bboxToViewExtent,
   getProjectionCode,
   sanitizeBbox,
   OBSERVATION_POINT_THEMES,
@@ -175,13 +176,19 @@ export const zoomToCollection = (map, collection) => {
     return;
   }
 
-  const [minX, minY, maxX, maxY] = transformExtent(
+  const viewExtent = bboxToViewExtent(
     sanitizeBbox([...bbox]),
-    "EPSG:4326",
-    map.OLprojection,
+    // @ts-expect-error eox-map types this as ProjectionLike, it is a code here
+    getProjectionCode(map.OLprojection),
+    transformExtent,
+    map.map.getView().getProjection().getExtent(),
   );
+  if (!viewExtent) {
+    return;
+  }
+  const [minX, minY, maxX, maxY] = viewExtent;
   // Pad horizontal extent by 75% on each side so the collection fits within
-  // the central 30%–70% (40%) of the viewport width, avoiding side panel overlap.
+  // the central 30%-70% (40%) of the viewport width, avoiding side panel overlap.
   const padX = (maxX - minX) * 0.75;
   map.zoomExtent = [minX - padX, minY, maxX + padX, maxY];
 };
@@ -293,6 +300,7 @@ async function buildDataLayers(map, { readers, stac, timeOrItem, context }) {
     context: {
       layerExtent,
       transformExtent,
+      projectionExtent: map?.map.getView().getProjection().getExtent(),
       // @ts-expect-error eox-map types this as ProjectionLike, it is a code here
       viewProjection: getProjectionCode(map?.OLprojection) || "EPSG:3857",
       ...layerTimeProperties,

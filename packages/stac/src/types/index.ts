@@ -67,6 +67,7 @@ export type TransformExtent = (
   extent: number[],
   source: string,
   destination: string,
+  stops?: number,
 ) => number[];
 
 /** Marker styling per theme, keyed by theme name. */

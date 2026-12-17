@@ -40,18 +40,31 @@ export const bboxToCenterZoom = (
  * @param {number[] | undefined} bbox - 2D or 3D, in EPSG:4326
  * @param {string | undefined} viewProjection
  * @param {import("../types").TransformExtent | undefined} transformExtent
+ * @param {number[] | null} [projectionExtent] - The extent is clipped to it. Default: the world
  * @returns {number[] | undefined}
  */
-export const bboxToViewExtent = (bbox, viewProjection, transformExtent) => {
+export const bboxToViewExtent = (
+  bbox,
+  viewProjection,
+  transformExtent,
+  projectionExtent,
+) => {
   if (!transformExtent || !bbox) return undefined;
   const [west, south, east, north] =
     bbox.length === 6 ? [bbox[0], bbox[1], bbox[3], bbox[4]] : bbox;
   if (west > east) return undefined;
-  return transformExtent(
+  const code = viewProjection || "EPSG:3857";
+  const extent = transformExtent(
     [west, south, east, north],
     "EPSG:4326",
-    viewProjection || "EPSG:3857",
+    code,
+    8,
   );
+  // the poles have no position in some projections, e.g. the opposite pole of a polar one
+  const area = projectionExtent?.every(Number.isFinite)
+    ? projectionExtent
+    : transformExtent([-180, -85, 180, 85], "EPSG:4326", code, 8);
+  return clipToArea(extent, area);
 };
 
 /**
@@ -72,3 +85,22 @@ export const sanitizeBbox = (bbox) => {
 
   return [minX, minY, maxX, maxY];
 };
+
+/**
+ * Clips an extent to an area. An extent outside the area or not finite becomes the area.
+ *
+ * @param {number[]} extent
+ * @param {number[]} area
+ * @returns {number[]}
+ */
+function clipToArea(extent, area) {
+  const [west, south, east, north] = extent;
+  const clipped = [
+    Math.max(area[0], west),
+    Math.max(area[1], south),
+    Math.min(area[2], east),
+    Math.min(area[3], north),
+  ];
+  // NaN fails both checks; a point keeps its zero size
+  return clipped[0] <= clipped[2] && clipped[1] <= clipped[3] ? clipped : area;
+}

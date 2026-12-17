@@ -154,6 +154,17 @@ describe("expert template - the projection menu", () => {
 
     // Antarctica declares EPSG:3031, the pick wins
     expect(viewProjection()).toBe("EPSG:5041");
+    // the south pole has no position in the Arctic view, so the map fits the
+    // whole UPS area, centred on its false origin
+    await expect
+      .poll(
+        () => {
+          const [x, y] = map().map.getView().getCenter();
+          return Math.hypot(x - 2e6, y - 2e6) < 1000;
+        },
+        { timeout: TIMEOUT },
+      )
+      .toBe(true);
   });
 
   test("leaves 3D into a projection whose area the view lies outside of", async () => {
