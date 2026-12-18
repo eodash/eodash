@@ -63,9 +63,9 @@
         "
         :enableGeolocation="(indicator || compareIndicator || poi) ? btnsProps.enableGeolocation : false
         "
-        :enableGlobe="(indicator || compareIndicator || poi) ? btnsProps.enableGlobe : false"
         :enableFeedback="(indicator || compareIndicator || poi) ? btnsProps.enableFeedback : false"
         :searchParams="btnsProps.searchParams"
+        :projectionOptions="projectionOptions"
       />
     </div>
   </span>
@@ -92,7 +92,9 @@ import {
   isGlobe,
   poi,
   tooltipAdapter,
+  availableMapProjection,
 } from "@/store/states";
+import { mdiEarth } from "@mdi/js";
 import { storeToRefs } from "pinia";
 import {
   eodashCollections,
@@ -119,7 +121,8 @@ import {
 import { inAndOut } from "ol/easing.js";
 import mustache from "mustache";
 import EodashMapBtns from "^/EodashMap/EodashMapBtns.vue";
-import { switchGlobe } from "^/EodashMap/methods/btns";
+import { getProjectionCode } from "@eodash/stac/helpers";
+import { selectMapProjection } from "@/store/actions";
 
 const props = defineProps({
   /**
@@ -221,7 +224,6 @@ const props = defineProps({
        * enableSearch?: boolean;
        * searchParams?: object;
        * enableZoom?: boolean;
-       * enableGlobe?: boolean;
        * enableMosaic?: boolean;
        * enableFeedback?: boolean;
        * enableGeolocation?: boolean;
@@ -239,7 +241,6 @@ const props = defineProps({
       enableBackToPOIs: true,
       enableSearch: true,
       enableZoom: true,
-      enableGlobe: true,
       enableMosaic: true,
       enableFeedback: true,
       enableGeolocation: true,
@@ -253,6 +254,37 @@ const props = defineProps({
       },
       searchParams: {},
     }),
+  },
+  /**
+   * Projections offered in the map's projection menu, in menu order. Each entry is:
+   * - an EPSG code, e.g. `"EPSG:4326"`
+   * - a proj4 definition `{ name, def, extent? }`. With `extent`, picking it while the map
+   *   shows a spot outside the extent fits the map to the extent instead of keeping the view.
+   * - `"globe"` for the 3D globe.
+   * - any of the above wrapped as `{ projection, icon }`, where `icon` is an `@mdi/js` path
+   *   shown in the menu and on the button while that projection is active.
+   *
+   * The selected collection's own projection is added and marked in the menu.
+   * The user's pick is kept across indicator changes.
+   *
+   * @example
+   * [
+   *   "EPSG:3857",
+   *   {
+   *     projection: { name: "EPSG:5041", def: "+proj=stere +lat_0=90 ...", extent: [...] },
+   *     icon: mdiEarthArrowUp,
+   *   },
+   *   { projection: "globe", icon: mdiEarth },
+   * ]
+   */
+  projections: {
+    /** @type {import("vue").PropType<(import("@eodash/stac").Projection | { projection: import("@eodash/stac").Projection; icon?: string })[]>} */
+    type: Array,
+    default: () => [
+      "EPSG:3857",
+      "EPSG:4326",
+      { projection: "globe", icon: mdiEarth },
+    ],
   },
 });
 
@@ -293,7 +325,6 @@ const btnsProps = computed(() => ({
   backToPOIs: props.btns.enableBackToPOIs ?? true,
   enableSearch: props.btns.enableSearch ?? true,
   enableZoom: props.btns.enableZoom ?? true,
-  enableGlobe: props.btns.enableGlobe ?? true,
   enableMosaic: props.btns.enableMosaic ?? true,
   enableFeedback: props.btns.enableFeedback ?? true,
   enableGeolocation: props.btns.enableGeolocation ?? true,
@@ -301,12 +332,32 @@ const btnsProps = computed(() => ({
   searchParams: props.btns.searchParams,
 }));
 
-if (btnsProps.value.enableGlobe) {
+/**
+ * Projection menu entries `{ projection, icon? }`, keyed by projection code (`"globe"` for the
+ * 3D globe). Keyed so the collection's own projection is listed once.
+ */
+const projectionOptions = computed(() => {
+  const options = Object.fromEntries(
+    props.projections.map((entry) => {
+      const option =
+        typeof entry === "object" && "projection" in entry
+          ? entry
+          : { projection: entry };
+      return [getProjectionCode(option.projection), option];
+    }),
+  );
+  const native = availableMapProjection.value;
+  if (native) options[native] ??= { projection: native };
+  return options;
+});
+
+const hasGlobe = "globe" in projectionOptions.value;
+if (hasGlobe) {
   await import("@eox/map/src/plugins/globe");
 }
 // A template switch mounts a new map in 2D: start in 2D, then re-enter the
 // globe once the layers are set, so the 2D base layers are kept for the exit.
-const reenterGlobe = isGlobe.value && btnsProps.value.enableGlobe;
+const reenterGlobe = isGlobe.value && hasGlobe;
 isGlobe.value = false;
 // Prepare containers for scale line and cursor coordinates
 const scaleLineRef = useTemplateRef("scale-line");
@@ -446,7 +497,7 @@ onMounted(async () => {
   }
 
   if (reenterGlobe) {
-    switchGlobe();
+    selectMapProjection("globe");
   }
 });
 

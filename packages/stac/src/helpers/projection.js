@@ -2,7 +2,7 @@
  * Standardizes a projection input into a string identifier.
  * Supports EPSG numbers, raw strings, or projection objects.
  *
- * @param {string|number|{name: string, def: string}} [projection]
+ * @param {import("../types").Projection} [projection]
  * @returns {string}
  */
 export const getProjectionCode = (projection) => {
@@ -21,18 +21,58 @@ export const getProjectionCode = (projection) => {
 };
 
 /**
- * Extracts the projection code from a STAC item, link, or asset.
- * Checks modern `proj:code` first, falling back to `proj:epsg` or `eodash:proj4_def`.
+ * Extracts the projection from a STAC collection, item, link, or asset: `eodash:mapProjection`,
+ * then the definitions `eodash:proj4_def` and `proj:wkt2` or `proj:projjson` (named by
+ * `proj:code`), then `proj:code` and `proj:epsg`.
  *
- * @param {import("../types").STACCollection | import("../types").STACItem | import("../types").STACAsset | import("../types").STACLink | { "proj:code"?: string, "proj:epsg"?: number | null, "eodash:proj4_def"?: import("../types").Projection, "eodash:mapProjection"?: import("../types").Projection } | Record<string, any> | undefined | null} [source]
+ * @param {import("../types").STACCollection | import("../types").STACItem | import("../types").STACAsset | import("../types").STACLink | Record<string, any> | undefined | null} [source]
  * @returns {import("../types").Projection | undefined}
  */
-export const getProjection = (source) =>
-  source?.["eodash:mapProjection"] ||
-  source?.["proj:code"] ||
-  source?.["proj:epsg"] ||
-  source?.["eodash:proj4_def"] ||
-  undefined;
+export const getProjection = (source) => {
+  if (source?.["eodash:mapProjection"]) return source["eodash:mapProjection"];
+  /** @param {string} key */
+  const field = (key) => source?.[key] ?? source?.properties?.[key];
+  // a definition registers offline, where a bare code is looked up online
+  if (field("eodash:proj4_def")) return field("eodash:proj4_def");
+  const code = field("proj:code");
+  const def = field("proj:wkt2") || field("proj:projjson");
+  if (def) {
+    return {
+      name: code || getDefinitionName(def),
+      def,
+      lonLatExtent: getProjExtent(def),
+    };
+  }
+  return code || field("proj:epsg") || undefined;
+};
+
+/**
+ * Reads the area of use of a WKT2 (`BBOX[south, west, north, east]`) or PROJJSON
+ * (`bbox`, else the first usage's) definition. proj4 strings carry none.
+ *
+ * @param {string | import("../types").PROJJSON} [def]
+ * @returns {number[] | undefined} `[west, south, east, north]` in EPSG:4326
+ */
+export const getProjExtent = (def) => {
+  let extent;
+  if (typeof def === "string") {
+    const bbox = def
+      .match(/BBOX\[([^\]]+)\]/)?.[1]
+      .split(",")
+      .map(Number);
+    extent = bbox && [bbox[1], bbox[0], bbox[3], bbox[2]];
+  } else {
+    const bbox = def?.bbox ?? def?.usages?.[0]?.bbox;
+    extent = bbox && [
+      bbox.west_longitude,
+      bbox.south_latitude,
+      bbox.east_longitude,
+      bbox.north_latitude,
+    ];
+  }
+  // an area across the antimeridian has no single lon/lat extent
+  return extent && extent[0] <= extent[2] ? extent : undefined;
+};
 
 /**
  * Resolves a TileMatrixSet definition by projection code.
@@ -106,4 +146,18 @@ export function tmsToTileGridOptions(tms, targetTileSize = [512, 512]) {
     tileSize,
     extent,
   };
+}
+
+/**
+ * Names a definition without `proj:code`: the PROJJSON id or name, else the
+ * first quoted name of the WKT.
+ *
+ * @param {string | import("../types").PROJJSON} def
+ * @returns {string}
+ */
+function getDefinitionName(def) {
+  if (typeof def !== "string") {
+    return def.id ? `${def.id.authority}:${def.id.code}` : def.name;
+  }
+  return def.match(/"([^"]+)"/)?.[1] ?? "";
 }

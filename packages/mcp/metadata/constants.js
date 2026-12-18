@@ -108,6 +108,9 @@ export const STAC_EXTENSIONS_MAP = {
   EodashMap: [
     "eox:flatstyle",
     "eodash:rasterform",
+    "proj:code",
+    "proj:wkt2",
+    "proj:projjson",
     "proj:epsg",
     "eodash:mapProjection",
     "eodash:proj4_def",

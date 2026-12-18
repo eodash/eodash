@@ -439,8 +439,14 @@ export interface EodashStore {
 
     registeredProjections: `EPSG${number}`[];
 
-    /** available projection to be rendered by the Map */
+    /** Projection code the selected collection declares */
     availableMapProjection: import("vue").Ref<string>;
+
+    /** Projection code of the 2D map. Change it with {@link selectMapProjection} */
+    mapProjection: import("vue").WritableComputedRef<string>;
+
+    /** Zoom level from which the mosaic shows */
+    mosaicMinZoom: import("vue").Ref<number>;
   };
   actions: {
     /**
@@ -450,15 +456,20 @@ export interface EodashStore {
     getLayers: (el?: string) => object[];
 
     /**
-     * Register EPSG projection in `eox-map` and adds it to  `availableMapProjection`
+     * Registers a projection code or definition in `eox-map`
      * */
     registerProjection: (
-      code?: number | string | { name: string; def: string },
+      code?: import("@eodash/stac").Projection,
     ) => Promise<void>;
 
-    /** Change `eox-map` projection from an EPSG code or a registered projection code */
+    /** Sets the projection of both maps; no code means EPSG:3857 */
     changeMapProjection: (
-      code?: number | string | { name: string; def: string },
+      projection?: import("@eodash/stac").Projection,
+    ) => Promise<void>;
+
+    /** Switches to a projection the user picked, or `"globe"` for 3D, and keeps the 2D pick across indicator changes */
+    selectMapProjection: (
+      projection: import("@eodash/stac").Projection | "globe",
     ) => Promise<void>;
   };
 

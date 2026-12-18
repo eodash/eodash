@@ -72,7 +72,7 @@ describe("layers from the render extension", () => {
       { ...RASTER_ITEM, bbox: [10, 47, 11, 48] },
     );
 
-    expect(renderLayer(layers).extent).toBe(viewExtent);
+    expect(renderLayer(layers).extent).toEqual(viewExtent);
   });
 
   test("takes the raster endpoint from the reader", async () => {

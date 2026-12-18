@@ -1,5 +1,5 @@
 import axios from "@/plugins/axios";
-import { datetime, mapEl, mapPosition } from "@/store/states";
+import { datetime, mapEl, mapPosition, mosaicMinZoom } from "@/store/states";
 import { ANALYSIS_GROUP, assignGroupLayers } from "@/eodashSTAC/layers";
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import {
@@ -38,8 +38,6 @@ export const useMosaicState = createSharedComposable(() => {
         : {};
     },
   });
-  /** @type {import("vue").Ref<number>} */
-  const visibilityThreshold = ref(8);
   /** @type {import("vue").Ref<boolean>} */
   const isItemView = ref(false);
   /** @type {import("vue").Ref<boolean>} */
@@ -56,7 +54,7 @@ export const useMosaicState = createSharedComposable(() => {
   return {
     latestLayer,
     query,
-    visibilityThreshold,
+    visibilityThreshold: mosaicMinZoom,
     isItemView,
     hasDataInView,
     returnToOverview,
@@ -77,7 +75,10 @@ export async function renderMosaic(params) {
     );
     return;
   }
-  const { layer, projection } = await eodashCol.buildMosaicLayer(params);
+  const { layer, projection } = await eodashCol.buildMosaicLayer(params, {
+    // @ts-expect-error eox-map types this as ProjectionLike, it is a code here
+    viewProjection: mapEl.value?.OLprojection,
+  });
   if (!layer) {
     return;
   }

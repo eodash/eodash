@@ -54,6 +54,10 @@ export async function createAnimationLayers(
 
   // the passes below write in place, and the fallback is shared app state
   const baseLayers = structuredClone(defaultBaseLayers.value);
+  // the map's own base layers: a projection switch keeps them without a rebuild
+  const baseGroup = structuredClone(
+    getLayers().find((layer) => layer.properties?.id === BASE_LAYERS_GROUP),
+  );
 
   return await Promise.all(
     frames.map(async (timeOrItem) => {
@@ -66,11 +70,17 @@ export async function createAnimationLayers(
         defaultBaseLayers: baseLayers,
       });
       // the export renders base, data and overlay groups only
-      const frameLayers = layers.filter((layer) =>
-        [BASE_LAYERS_GROUP, ANALYSIS_GROUP, OVERLAY_GROUP].includes(
-          layer.properties?.id ?? "",
-        ),
-      );
+      const frameLayers = layers
+        .filter((layer) =>
+          [BASE_LAYERS_GROUP, ANALYSIS_GROUP, OVERLAY_GROUP].includes(
+            layer.properties?.id ?? "",
+          ),
+        )
+        .map((layer) =>
+          layer.properties?.id === BASE_LAYERS_GROUP
+            ? (baseGroup ?? layer)
+            : layer,
+        );
       return {
         layers: anonimizeLayersCORS(
           restoreLayersVisibility(removeLayers(frameLayers, hiddenLayers)),
@@ -79,6 +89,7 @@ export async function createAnimationLayers(
           typeof timeOrItem === "string"
             ? timeOrItem
             : /** @type {string} */ (timeOrItem.properties.datetime),
+        center: mapEl.value?.lonLatCenter,
       };
     }),
   );

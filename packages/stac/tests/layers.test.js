@@ -526,10 +526,25 @@ describe("building layers", () => {
       [10, 47, 11, 48],
       "EPSG:4326",
       "EPSG:3035",
+      8,
     );
-    expect(data.extent).toBe(viewExtent);
+    expect(data.extent).toEqual(viewExtent);
     // a base layer covers the world, not the item
     expect(base.extent).toBeUndefined();
+  });
+
+  test("clips to the projection's extent a bbox the view cannot show", async () => {
+    serve({ links: [] });
+    const projectionExtent = [-10, -10, 10, 10];
+
+    const [layer] = await buildFrom(xyzItem({ bbox: [-180, -90, 180, 90] }), {
+      layerExtent: true,
+      // the opposite pole of a polar view transforms to NaN
+      transformExtent: () => [NaN, NaN, NaN, NaN],
+      projectionExtent,
+    });
+
+    expect(layer.extent).toEqual(projectionExtent);
   });
 
   test("keeps layers unclipped unless asked, since an item's bbox may be inaccurate", async () => {

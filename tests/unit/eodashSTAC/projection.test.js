@@ -1,7 +1,16 @@
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import "@eox/map";
-import { setMapProjFromCol } from "@/eodashSTAC/projection";
-import { availableMapProjection, isGlobe, mapEl } from "@/store/states";
+import {
+  registerProjections,
+  setMapProjFromCol,
+} from "@/eodashSTAC/projection";
+import { UTM_28N_WKT1 } from "../../../packages/stac/tests/projection.fixtures.js";
+import {
+  availableMapProjection,
+  isGlobe,
+  mapEl,
+  mapProjection,
+} from "@/store/states";
 import { stacCollection } from "../../support/fixtures";
 
 // South polar stereographic. The definition form registers through proj4
@@ -49,5 +58,46 @@ describe("setMapProjFromCol in 3D", () => {
 
     expect(map.getAttribute("projection")).toBeNull();
     expect(availableMapProjection.value).toBe("");
+  });
+});
+
+// An EOPF item brings its CRS as a definition, its asset only the code.
+describe("registerProjections", () => {
+  test("registers a definition rather than looking its bare code up online", async () => {
+    const lookup = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("no network in this test"));
+
+    try {
+      await registerProjections([
+        { name: "EPSG:32628", def: UTM_28N_WKT1 },
+        "EPSG:32628",
+      ]);
+      expect(lookup).not.toHaveBeenCalled();
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+});
+
+describe("setMapProjFromCol in 2D", () => {
+  /** @type {any} */
+  let map;
+
+  afterEach(() => {
+    mapProjection.value = "";
+    mapEl.value = null;
+    map.remove();
+  });
+
+  test("applies the kept pick to a new map, e.g. after a template switch", async () => {
+    map = document.createElement("eox-map");
+    document.body.append(map);
+    mapEl.value = map;
+    mapProjection.value = "EPSG:4326";
+
+    await setMapProjFromCol(stacCollection());
+
+    expect(map.map.getView().getProjection().getCode()).toBe("EPSG:4326");
   });
 });

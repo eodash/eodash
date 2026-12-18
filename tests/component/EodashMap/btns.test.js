@@ -3,7 +3,6 @@ import { mdiCompare, mdiCompareRemove } from "@mdi/js";
 import EodashMapBtns from "^/EodashMap/EodashMapBtns.vue";
 import {
   activeTemplate,
-  availableMapProjection,
   compareIndicator,
   comparePoi,
   isGlobe,
@@ -27,8 +26,7 @@ const actions = vi.hoisted(() => ({
   getLayers: vi.fn(() => []),
   getCompareLayers: vi.fn(() => []),
   assignLayers: vi.fn(),
-  registerProjection: vi.fn(),
-  changeMapProjection: vi.fn(),
+  selectMapProjection: vi.fn(),
   setActiveTemplate: vi.fn(),
   includesProcess: vi.fn(() => false),
   shouldShowChartWidget: vi.fn(() => false),
@@ -41,7 +39,6 @@ const btns = vi.hoisted(() => ({
   onMapZoomOut: vi.fn(),
   onCompareClick: vi.fn(),
   onSelectCompareIndicator: vi.fn(),
-  switchGlobe: vi.fn(),
   onGeolocationClick: vi.fn(),
   showCompareIndicators: { value: false },
 }));
@@ -63,6 +60,11 @@ vi.mock("@/eodashSTAC/mosaic", () => ({
 }));
 
 const stubs = { ExportState: true, PopUp: true, EodashItemFilter: true };
+
+const projectionOptions = {
+  "EPSG:3857": { projection: "EPSG:3857" },
+  globe: { projection: "globe" },
+};
 
 /** @param {import("../../support/mount").MountOptions} [options] */
 const mountBtns = (options = {}) =>
@@ -89,7 +91,6 @@ describe("EodashMapBtns", () => {
   beforeEach(() => {
     isGlobe.value = false;
     activeTemplate.value = "";
-    availableMapProjection.value = "EPSG:3857";
     poi.value = "";
     comparePoi.value = "";
     compareIndicator.value = "";
@@ -108,10 +109,8 @@ describe("EodashMapBtns", () => {
       btns.onMapZoomIn,
       btns.onMapZoomOut,
       btns.onCompareClick,
-      btns.switchGlobe,
       btns.onGeolocationClick,
       loadPOiIndicator,
-      actions.changeMapProjection,
     ]) {
       fn.mockClear();
     }
@@ -125,8 +124,6 @@ describe("EodashMapBtns", () => {
       expect(btnByTooltip("Zoom in")).toBeTruthy();
       expect(btnByTooltip("Zoom out")).toBeTruthy();
       expect(btnByTooltip("Compare mode")).toBeTruthy();
-      expect(btnByTooltip("switch to 3D")).toBeTruthy();
-      expect(btnByTooltip("Change map projection")).toBeTruthy();
       expect(btnByTooltip("Back to POIs")).toBeTruthy();
       expect(btnByTooltip("Provide Feedback")).toBeTruthy();
       expect(btnByTooltip("Show your location")).toBeTruthy();
@@ -138,36 +135,23 @@ describe("EodashMapBtns", () => {
       expect(btnByTooltip("Zoom in")).toBeFalsy();
     });
 
-    test("keeps zoom and compare, hides projection and geolocation, and shows the 2D label in globe mode", async () => {
+    test("keeps zoom, compare and the projection menu, hides geolocation in globe mode", async () => {
       isGlobe.value = true;
-      await mountBtns();
+      await mountBtns({ props: { projectionOptions } });
 
       expect(btnByTooltip("Zoom in")).toBeTruthy();
       expect(btnByTooltip("Compare mode")).toBeTruthy();
-      // its projection write would leave the globe behind eodash's back
-      expect(btnByTooltip("Change map projection")).toBeFalsy();
+      // the menu is the way back to 2D
+      expect(btnByTooltip("Projection:")).toBeTruthy();
       expect(btnByTooltip("Show your location")).toBeFalsy();
-      expect(btnByTooltip("switch to 2D")).toBeTruthy();
     });
 
-    test("hides the projection button without an available projection", async () => {
-      availableMapProjection.value = "";
-      await mountBtns();
+    test("hides the projection menu when changeProjection is false", async () => {
+      await mountBtns({
+        props: { projectionOptions, changeProjection: false },
+      });
 
-      expect(btnByTooltip("Change map projection")).toBeFalsy();
-    });
-
-    test("hides the globe button when enableGlobe is false", async () => {
-      await mountBtns({ props: { enableGlobe: false } });
-
-      expect(btnByTooltip("switch to")).toBeFalsy();
-    });
-
-    test("shows the globe button in compare mode", async () => {
-      activeTemplate.value = "compare";
-      await mountBtns();
-
-      expect(btnByTooltip("switch to 3D")).toBeTruthy();
+      expect(btnByTooltip("Projection:")).toBeFalsy();
     });
 
     test("hides back-to-POIs without a poi or comparePoi", async () => {
@@ -204,18 +188,6 @@ describe("EodashMapBtns", () => {
       expect(btns.onCompareClick).toHaveBeenCalledWith({
         compareTemplate: "cmp",
       });
-    });
-
-    test("globe delegates to switchGlobe", async () => {
-      await mountBtns();
-      btnByTooltip("switch to 3D")?.click();
-      expect(btns.switchGlobe).toHaveBeenCalled();
-    });
-
-    test("projection delegates to changeMapProjection", async () => {
-      await mountBtns();
-      btnByTooltip("Change map projection")?.click();
-      expect(actions.changeMapProjection).toHaveBeenCalledWith("EPSG:3857");
     });
 
     test("back-to-POIs delegates to loadPOiIndicator", async () => {

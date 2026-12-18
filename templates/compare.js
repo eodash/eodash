@@ -1,5 +1,33 @@
 import { includesProcess, shouldShowChartWidget } from "@/store/actions";
+import {
+  mdiEarth,
+  mdiEarthArrowDown,
+  mdiEarthArrowUp,
+  mdiLatitude,
+  mdiMapOutline,
+} from "@mdi/js";
 
+const MAP_PROJECTIONS = [
+  { projection: "EPSG:3857", icon: mdiMapOutline },
+  { projection: "EPSG:4326", icon: mdiLatitude },
+  {
+    projection: {
+      name: "EPSG:5041",
+      def: "+proj=stere +lat_0=90 +lat_ts=90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84 +units=m +no_defs",
+      extent: [-14440759.35, -14440759.35, 18440759.35, 18440759.35],
+    },
+    icon: mdiEarthArrowUp,
+  },
+  {
+    projection: {
+      name: "EPSG:5042",
+      def: "+proj=stere +lat_0=-90 +lat_ts=-90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84 +units=m +no_defs",
+      extent: [-14440759.35, -14440759.35, 18440759.35, 18440759.35],
+    },
+    icon: mdiEarthArrowDown,
+  },
+  { projection: "globe", icon: mdiEarth },
+];
 /** @type {import("@/types").Template} */
 export default {
   gap: 16,
@@ -25,6 +53,7 @@ export default {
       name: "EodashMap",
       properties: {
         enableCompare: true,
+        projections: MAP_PROJECTIONS,
         baseLayers: [
           {
             type: "Tile",

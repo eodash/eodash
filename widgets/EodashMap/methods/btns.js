@@ -1,48 +1,8 @@
-import {
-  assignGlobeBaseLayers,
-  restoreBaseLayers2D,
-} from "@/eodashSTAC/layers";
 import { setActiveTemplate } from "@/store/actions";
 import { useSTAcStore } from "@/store/stac";
-import {
-  activeTemplate,
-  availableMapProjection,
-  compareIndicator,
-  isGlobe,
-  mapCompareEl,
-  mapEl,
-} from "@/store/states";
+import { activeTemplate, compareIndicator, mapEl } from "@/store/states";
 import { easeOut } from "ol/easing.js";
 import { ref } from "vue";
-
-export const switchGlobe = () => {
-  if (!mapEl.value) {
-    return;
-  }
-  const compareMap = mapCompareEl.value;
-  const maps =
-    compareMap &&
-    (useSTAcStore().selectedCompareStac || compareMap.projection === "globe")
-      ? [mapEl.value, compareMap]
-      : [mapEl.value];
-  for (const map of maps) {
-    if (isGlobe.value) {
-      // exit using the selected collection's projection
-      map.projection = availableMapProjection.value || "EPSG:3857";
-      restoreBaseLayers2D(map);
-    } else {
-      // before entering, so the globe never builds the dropped layers
-      assignGlobeBaseLayers(map);
-      map.projection = "globe";
-    }
-  }
-  // a projection change gives each map a new view, which unlinks the compare map
-  const [main, compare] = maps;
-  if (compare) {
-    compare.sync = main.id;
-  }
-  isGlobe.value = !isGlobe.value;
-};
 
 export const onMapZoomOut = () => {
   const map = mapEl.value?.map;

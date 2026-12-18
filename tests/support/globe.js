@@ -67,35 +67,54 @@ export const leftGlobe = (mapEl) =>
   !isGlobe.value;
 
 /**
- * Switch to the globe through the map button and wait for OpenGlobus to build
- * its planet.
+ * Pick an entry of the map's projection menu.
+ * @param {Element} root
+ * @param {string} label entry text, e.g. "3D globe" or "Web Mercator"
+ */
+export async function pickProjection(root, label) {
+  // the menu mounts once an indicator is selected
+  const projectionMenu = /** @type {HTMLElement} */ (
+    await until(
+      () => root.querySelector(".projection-switcher"),
+      "projection menu",
+    )
+  );
+  // the icon button has no accessible name (its text is a hidden tooltip), so a
+  // Playwright locator cannot address it; click the element directly
+  projectionMenu.click();
+  // the menu items render in Vuetify's overlay, outside `root`
+  const entry = await until(
+    () =>
+      [...document.querySelectorAll(".projection-menu .v-list-item")].find(
+        (item) => item.textContent?.includes(label),
+      ),
+    `${label} entry`,
+  );
+  await userEvent.click(entry);
+}
+
+/**
+ * Switch to the globe through the projection menu and wait for OpenGlobus to
+ * build its planet.
  * @param {Element} root
  * @param {any} mapEl
  */
 export async function enterGlobe(root, mapEl) {
-  // the button mounts once an indicator is selected
-  const button = await until(
-    () => mapButton("switch to 3D", root),
-    "3D button",
-  );
-  await userEvent.click(button);
+  await pickProjection(root, "3D globe");
   await until(() => inGlobe(mapEl), "globe enabled");
   await until(() => mapEl.globe.planet.layers.length, "globe layers");
 }
 
 /**
- * Switch back to 2D through the map button and wait for eox-map's teardown.
+ * Switch back to 2D through the projection menu and wait until eox-map's
+ * teardown finished and eodash left 3D.
  * @param {Element} root
  * @param {any} mapEl
+ * @param {string} [label] the 2D entry to pick
  */
-export async function leaveGlobe(root, mapEl) {
-  const button = mapButton("switch to 2D", root);
-  if (!button) throw new Error("no 2D button");
-  await userEvent.click(button);
-  await until(
-    () => mapEl.shadowRoot.querySelector("#map")?.style.display === "",
-    "2D map shown",
-  );
+export async function leaveGlobe(root, mapEl, label = "Web Mercator") {
+  await pickProjection(root, label);
+  await until(() => leftGlobe(mapEl), "globe left");
 }
 
 /**

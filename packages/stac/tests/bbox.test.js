@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { bboxToCenterZoom, sanitizeBbox } from "../src/helpers/bbox.js";
+import {
+  bboxToCenterZoom,
+  bboxToViewExtent,
+  sanitizeBbox,
+} from "../src/helpers/bbox.js";
 
 describe("bboxToCenterZoom", () => {
   test("centers on the midpoint of a bbox within range", () => {
@@ -36,6 +40,44 @@ describe("bboxToCenterZoom", () => {
       center: [5, 5],
       zoom: 20,
     });
+  });
+});
+
+describe("bboxToViewExtent", () => {
+  const AREA = [-100, -100, 100, 100];
+  // lon/lat as view units, except that the south pole has no position, the way
+  // a north polar view treats it
+  /** @param {number[]} extent */
+  const transformExtent = (extent) =>
+    extent[1] === -90 ? [NaN, NaN, NaN, NaN] : extent;
+  /** @param {number[]} bbox @param {number[]} [area] */
+  const toView = (bbox, area = AREA) =>
+    bboxToViewExtent(bbox, "EPSG:5041", transformExtent, area);
+
+  test("leaves a bbox within the projection's extent alone", () => {
+    expect(toView([-10, -10, 10, 10])).toEqual([-10, -10, 10, 10]);
+  });
+
+  test("clips a bbox reaching beyond the projection's extent", () => {
+    expect(toView([50, -10, 170, 10])).toEqual([50, -10, 100, 10]);
+  });
+
+  test("keeps a point", () => {
+    expect(toView([5, 5, 5, 5])).toEqual([5, 5, 5, 5]);
+  });
+
+  test("falls back to the projection's extent for a bbox outside of it", () => {
+    expect(toView([120, 20, 170, 30])).toEqual(AREA);
+  });
+
+  test("falls back to the projection's extent for a bbox the view cannot show", () => {
+    expect(toView([-180, -90, 180, 90])).toEqual(AREA);
+  });
+
+  test("falls back to the world without a projection extent", () => {
+    expect(
+      bboxToViewExtent([-180, -90, 180, 90], "EPSG:5041", transformExtent),
+    ).toEqual([-180, -85, 180, 85]);
   });
 });
 

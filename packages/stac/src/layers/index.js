@@ -36,6 +36,7 @@ import { createLayerFromRender } from "./renders.js";
  * @property {boolean} [observationPointIcons] - whether to render observation point markers with theme SVG icons or simple circles. Default `true`.
  * @property {boolean} [layerExtent] - whether the tile layers of an item's links and renders carry the item's bbox as their `extent`, so no tiles are requested or drawn outside it. Needs `transformExtent`. Default `false`.
  * @property {import("../types").TransformExtent} [transformExtent] - e.g. eox-map's; this package has no projection library.
+ * @property {number[] | null} [projectionExtent] - the view projection's extent; `layerExtent` extents are clipped to it.
  */
 
 /** Link relations supported for layer rendering. */
@@ -73,6 +74,7 @@ export const buildLayers = async (item, context) => {
     layerConfigHelpers = createLayerConfigHelpers(),
     layerExtent = false,
     transformExtent,
+    projectionExtent,
     layerDatetime: withLayerDatetime = true,
     timeControlValues: withTimeControlValues = true,
   } = context;
@@ -85,7 +87,12 @@ export const buildLayers = async (item, context) => {
     layerConfigHelpers,
     mergeAssets: context.mergeAssets,
     extent: layerExtent
-      ? bboxToViewExtent(item.bbox, viewProjection, transformExtent)
+      ? bboxToViewExtent(
+          item.bbox,
+          viewProjection,
+          transformExtent,
+          projectionExtent,
+        )
       : undefined,
     timeControlValues: withTimeControlValues,
   };

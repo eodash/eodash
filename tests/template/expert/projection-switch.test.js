@@ -2,6 +2,12 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { transformExtent } from "@eox/map";
 import { serveByPath, stacCollection } from "../../support/fixtures";
 import { bootTemplate, selectIndicator, TIMEOUT } from "../../support/template";
+import {
+  enterGlobe,
+  leftGlobe,
+  pickProjection,
+  until,
+} from "../../support/globe";
 
 const axiosMock = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/plugins/axios", () => ({ default: axiosMock, axios: axiosMock }));
@@ -120,6 +126,67 @@ describe("expert template - switching to a collection with its own projection", 
     await expect.poll(viewProjection, { timeout: TIMEOUT }).toBe("EPSG:3857");
     await expect
       .poll(() => shows(EUROPE_BBOX), { timeout: TIMEOUT })
+      .toBe(true);
+  });
+});
+
+// The expert template offers EPSG:5041/5042 (with their UPS extents) and the globe.
+describe("expert template - the projection menu", () => {
+  /** @type {Awaited<ReturnType<typeof bootTemplate>>} */
+  let ctx;
+
+  const map = () => ctx.query("eox-map");
+  const viewProjection = () => map().map.getView().getProjection().getCode();
+
+  beforeAll(async () => {
+    serveByPath(axiosMock, routes);
+    ctx = await bootTemplate({ endpoint: ENDPOINT });
+    await selectIndicator(ctx.store, EUROPE_ID);
+  });
+
+  afterAll(() => ctx?.app.unmount());
+
+  test("keeps the picked projection when a collection with its own is selected", async () => {
+    await pickProjection(ctx.container, "EPSG:5041");
+    await expect.poll(viewProjection, { timeout: TIMEOUT }).toBe("EPSG:5041");
+
+    await selectIndicator(ctx.store, POLAR_ID);
+
+    // Antarctica declares EPSG:3031, the pick wins
+    expect(viewProjection()).toBe("EPSG:5041");
+    // the south pole has no position in the Arctic view, so the map fits the
+    // whole UPS area, centred on its false origin
+    await expect
+      .poll(
+        () => {
+          const [x, y] = map().map.getView().getCenter();
+          return Math.hypot(x - 2e6, y - 2e6) < 1000;
+        },
+        { timeout: TIMEOUT },
+      )
+      .toBe(true);
+  });
+
+  test("leaves 3D into a projection whose area the view lies outside of", async () => {
+    await selectIndicator(ctx.store, EUROPE_ID);
+    await enterGlobe(ctx.container, map());
+
+    // Europe is outside the Antarctic UPS area; the fit must not cancel the globe's exit flight
+    await pickProjection(ctx.container, "EPSG:5042");
+
+    await until(() => leftGlobe(map()), "globe left");
+    expect(viewProjection()).toBe("EPSG:5042");
+    const [minX, minY, maxX, maxY] = [
+      -14440759.35, -14440759.35, 18440759.35, 18440759.35,
+    ];
+    await expect
+      .poll(
+        () => {
+          const [x, y] = map().map.getView().getCenter();
+          return x >= minX && y >= minY && x <= maxX && y <= maxY;
+        },
+        { timeout: TIMEOUT },
+      )
       .toBe(true);
   });
 });

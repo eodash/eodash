@@ -3,6 +3,7 @@ import {
   mapEl,
   mapCompareEl,
   registeredProjections,
+  mapProjection,
   activeTemplate,
   datetime,
   poi,
@@ -17,11 +18,19 @@ import {
   eodashCompareCollections,
   useSTAcStore,
 } from "@/store/stac";
-import { assignDataLayers } from "@/eodashSTAC/layers";
+import {
+  assignDataLayers,
+  assignWorldBaseLayers,
+  restoreBaseLayers,
+  showsWorldBaseLayers,
+} from "@/eodashSTAC/layers";
+import { renderMosaic, useMosaicState } from "@/eodashSTAC/mosaic";
 import { getProjectionCode } from "@eodash/stac/helpers";
 import registerProjectionDefinition from "@eox/map/src/helpers/register-projection";
 import registerProjectionFromCode from "@eox/map/src/helpers/register-projection-from-code";
 import { useEmitLayersUpdate } from "@/composables";
+import { setMapView } from "@/utils";
+import { transform } from "@eox/map";
 import log from "loglevel";
 
 /**
@@ -93,44 +102,119 @@ export const assignLayers = async (map, layers, event) => {
 /**
  * Registers a spatial projection definition globally in proj4 and OpenLayers.
  *
- * @param {string | number | { name: string, def: string, extent?: number[] }} [projection] - Projection code or definition object
+ * @param {import("@eodash/stac").Projection} [projection] - Projection code or definition object
  */
 export const registerProjection = async (projection) => {
   const code = getProjectionCode(projection);
-  if (!code || registeredProjections.includes(code)) {
+  const registered = registeredProjections.includes(code);
+  if (
+    !code ||
+    (registered && !(typeof projection === "object" && projection.extent))
+  ) {
     return;
   }
-  log.debug("Unregistered projection found, registering it", code);
+  log.debug("Registering projection", code);
   if (typeof projection === "object") {
+    // @ts-expect-error eox-map types `def` as a proj4 string or object; proj4 also parses PROJJSON
     registerProjectionDefinition(code, projection.def, projection.extent);
   } else {
-    await registerProjectionFromCode(code);
+    await registerProjectionFromCode(code).catch((e) => {
+      // an unknown code in a catalog must not stop the collection from opening
+      console.warn("[eodash] Could not register projection", code, e);
+    });
   }
-  registeredProjections.push(code);
+  if (!registered) registeredProjections.push(code);
 };
 /**
- * Changes `eox-map` projection to an EPSG projection.
+ * Sets the projection of both maps. No projection means EPSG:3857.
  *
- * @param {string | number | { name: string, def: string }} [projection]
+ * @param {import("@eodash/stac").Projection} [projection]
  */
 export const changeMapProjection = async (projection) => {
-  // a 2D projection would exit the globe; `switchGlobe` applies it on exit
-  if (isGlobe.value) return;
-  let code = getProjectionCode(projection);
+  const code = getProjectionCode(projection) || "EPSG:3857";
+  await registerProjection(projection);
+  for (const map of [mapEl.value, mapCompareEl.value]) {
+    if (!map) continue;
+    // eox-map turns a center the target cannot show, e.g. a pole in Mercator, into NaN
+    const [lon, lat] = map.lonLatCenter;
+    if (!transform([lon, lat], "EPSG:4326", code).every(Number.isFinite)) {
+      setMapView(map, [lon, Math.max(-85, Math.min(85, lat))]);
+    }
+    map.projection = code;
+  }
+};
 
-  if (!code) {
-    mapEl.value?.setAttribute("projection", "EPSG:3857");
-    mapCompareEl.value?.setAttribute("projection", "EPSG:3857");
-    return;
+/**
+ * Switches the maps to a projection the user picked, or to the 3D globe, and keeps
+ * the 2D pick across indicator changes.
+ *
+ * @param {import("@eodash/stac").Projection | "globe"} projection
+ */
+export const selectMapProjection = async (projection) => {
+  const code = getProjectionCode(projection);
+  if (!mapEl.value) return;
+  if (code === (isGlobe.value ? "globe" : mapEl.value.OLprojection)) return;
+  const viewProjection = mapEl.value.OLprojection;
+  const maps = mapCompareEl.value
+    ? [mapEl.value, mapCompareEl.value]
+    : [mapEl.value];
+  const worldOnly = showsWorldBaseLayers(code);
+  if (worldOnly) await Promise.all(maps.map(assignWorldBaseLayers));
+  await (code === "globe" || isGlobe.value
+    ? switchGlobe(projection)
+    : changeMapProjection(projection));
+  if (!worldOnly) await Promise.all(maps.map(restoreBaseLayers));
+  if (code !== "globe") {
+    // writing the shown projection back would lock the collection's in as a pick
+    if (code !== mapProjection.value) mapProjection.value = code;
+
+    const extent =
+      typeof projection === "object" ? projection.extent : undefined;
+    if (extent) {
+      const [x, y] = transform(mapEl.value.lonLatCenter, "EPSG:4326", code);
+      if (x < extent[0] || y < extent[1] || x > extent[2] || y > extent[3]) {
+        mapEl.value.zoomExtent = extent;
+      }
+    }
+  }
+  // the globe shares a Web Mercator view, so entering or leaving it from there keeps the layers
+  if (mapEl.value?.OLprojection === viewProjection) return;
+
+  const {
+    selectedStac,
+    selectedCompareStac,
+    selectedItem,
+    selectedCompareItem,
+  } = useSTAcStore();
+  // a new projection means a new view, which drops the compare map's sync
+  if (mapCompareEl.value && selectedCompareStac) {
+    mapCompareEl.value.sync = "main";
   }
 
-  if (!registeredProjections.includes(code)) {
-    await registerProjection(projection);
-  }
-
-  code = mapEl.value?.OLprojection === code ? "EPSG:3857" : code;
-  mapEl.value?.setAttribute("projection", code);
-  mapCompareEl.value?.setAttribute("projection", code);
+  const { latestLayer, isItemView, query } = useMosaicState();
+  const rebuildMain = () => {
+    if (latestLayer.value && !isItemView.value)
+      return renderMosaic(query.value);
+    // null means the user cleared the item, so the map stays empty
+    if (selectedItem === null) return;
+    return assignDataLayers(mapEl.value, {
+      readers: eodashCollections,
+      stac: selectedStac,
+      timeOrItem: selectedItem ?? datetime.value,
+      event: "time:updated",
+    });
+  };
+  await Promise.all([
+    rebuildMain(),
+    selectedCompareStac &&
+      selectedCompareItem !== null &&
+      assignDataLayers(mapCompareEl.value, {
+        readers: eodashCompareCollections,
+        stac: selectedCompareStac,
+        timeOrItem: selectedCompareItem ?? datetime.value,
+        event: "compareTime:updated",
+      }),
+  ]);
 };
 
 /**
@@ -199,3 +283,31 @@ export const shouldShowChartWidget = (compare = false) => {
     !!(compare ? compareChartData.value : chartData.value)
   );
 };
+
+/**
+ * Enters or leaves the 3D globe on main, and on compare when it shows a collection.
+ *
+ * @param {import("@eodash/stac").Projection} [projection] - the 2D projection to leave into
+ */
+async function switchGlobe(projection) {
+  if (!mapEl.value) return;
+  const compareMap = mapCompareEl.value;
+  const maps =
+    compareMap &&
+    (useSTAcStore().selectedCompareStac || compareMap.projection === "globe")
+      ? [mapEl.value, compareMap]
+      : [mapEl.value];
+  const leaving = isGlobe.value;
+  if (leaving) {
+    // eox-map leaves the globe at the end of a camera flight and only then shows the 2D
+    // view; touching the map earlier cancels that flight, so wait for the first 2D move end
+    const left = new Promise((resolve) => maps[0].map.once("moveend", resolve));
+    await changeMapProjection(projection);
+    await left;
+  } else {
+    // eox-map moves to Web Mercator for the globe without clamping the poles
+    await changeMapProjection();
+    for (const map of maps) map.projection = "globe";
+  }
+  isGlobe.value = !leaving;
+}

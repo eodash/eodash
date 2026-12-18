@@ -46,9 +46,17 @@ const useDefaultBaseLayers = (layers) => {
   defaultBaseLayers.value = layers;
 };
 
-/** @param {any} map */
+/**
+ * Stands in for eox-map, whose OL view projection has no extent here.
+ * @param {any} map
+ */
 const setMap = (map) => {
-  mapEl.value = map;
+  mapEl.value = {
+    map: {
+      getView: () => ({ getProjection: () => ({ getExtent: () => null }) }),
+    },
+    ...map,
+  };
 };
 
 /**

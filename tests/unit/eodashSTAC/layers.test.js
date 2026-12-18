@@ -3,16 +3,17 @@ import "@eox/map";
 import "@eox/map/src/plugins/globe";
 import registerProjectionDefinition from "@eox/map/src/helpers/register-projection";
 import {
-  assignGlobeBaseLayers,
+  assignWorldBaseLayers,
   BASE_LAYERS_GROUP,
-  restoreBaseLayers2D,
+  restoreBaseLayers,
   updateIndicatorLayers,
   zoomToCollection,
 } from "@/eodashSTAC/layers";
 import { useSTAcStore } from "@/store/stac";
-import { isGlobe } from "@/store/states";
+import { availableMapProjection, isGlobe, mapProjection } from "@/store/states";
 import { hasRestoredView, shouldZoomToExtent } from "@/utils/states";
 import { stacCollection } from "../../support/fixtures";
+import { UPS_NORTH_WKT2 } from "../../../packages/stac/tests/projection.fixtures.js";
 
 // South polar stereographic, the projection an Antarctic collection declares.
 const POLAR = "EPSG:3031";
@@ -25,14 +26,31 @@ registerProjectionDefinition(
 const ANTARCTICA = [-180, -90, 180, -60];
 const GLOBE_TIMEOUT = 5000;
 
+// North UPS with its area, where the south pole has no position.
+const ARCTIC = "EPSG:5041";
+const ARCTIC_AREA = [-14440759.35, -14440759.35, 18440759.35, 18440759.35];
+registerProjectionDefinition(
+  ARCTIC,
+  "+proj=stere +lat_0=90 +lat_ts=90 +lon_0=0 +k=0.994 +x_0=2000000 " +
+    "+y_0=2000000 +datum=WGS84 +units=m +no_defs",
+  ARCTIC_AREA,
+);
+
 /**
  * A map stub standing in for eox-map: `zoomToCollection` only reads the view
- * projection and writes `zoomExtent`.
- * @param {{ id?: string, projection?: string }} [opts]
+ * projection and its extent, and writes `zoomExtent`.
+ * @param {{ id?: string, projection?: string, extent?: number[] | null }} [opts]
  */
-const mapWith = ({ id = "main", projection = "EPSG:3857" } = {}) => ({
+const mapWith = ({
+  id = "main",
+  projection = "EPSG:3857",
+  extent = null,
+} = {}) => ({
   id,
   OLprojection: projection,
+  map: {
+    getView: () => ({ getProjection: () => ({ getExtent: () => extent }) }),
+  },
   zoomExtent: undefined,
 });
 
@@ -59,13 +77,41 @@ describe("zoomToCollection", () => {
     expect(minY).toBeLessThan(maxY);
   });
 
-  test("collapses a polar bbox, having only the corners to go on", () => {
+  test("fits a polar bbox by its curved edges, not only its corners", () => {
     const map = mapWith({ projection: POLAR });
 
     zoomToCollection(map, collection(ANTARCTICA));
 
-    const [minX, , maxX] = map.zoomExtent;
-    expect(maxX - minX).toBeCloseTo(0);
+    // the corners alone collapse the cap to a line
+    const [minX, minY, maxX, maxY] = map.zoomExtent;
+    expect(maxX - minX).toBeGreaterThan(1e6);
+    expect(maxY - minY).toBeGreaterThan(1e6);
+  });
+
+  test("fits the projection's area for a bbox the view cannot show", () => {
+    const map = mapWith({ projection: ARCTIC, extent: ARCTIC_AREA });
+
+    zoomToCollection(map, collection([-180, -90, 180, 90]));
+
+    // the south pole has no position in the Arctic view
+    const [minX, minY, maxX, maxY] = map.zoomExtent;
+    expect([minY, maxY]).toEqual([ARCTIC_AREA[1], ARCTIC_AREA[3]]);
+    expect((minX + maxX) / 2).toBeCloseTo(2e6, 0);
+  });
+
+  test("fits the area of use of the collection's projection, which has no extent", () => {
+    const map = mapWith({ projection: ARCTIC });
+
+    // the WKT2's area of use is north of 60°N
+    zoomToCollection(map, {
+      ...collection([-180, -90, 180, 90]),
+      "proj:code": ARCTIC,
+      "proj:wkt2": UPS_NORTH_WKT2,
+    });
+
+    const [, minY, , maxY] = map.zoomExtent;
+    expect(minY).toBeCloseTo(-1405880.7, 0);
+    expect(maxY).toBeCloseTo(5405880.7, 0);
   });
 
   test("gives a restored view precedence, once", () => {
@@ -111,9 +157,9 @@ describe("zoomToCollection", () => {
   });
 });
 
-// A base layer in a polar projection covers part of the globe and leaves the
-// rest white, so the globe swaps it for one in a world projection.
-describe("globe base layers", () => {
+// A base layer in a polar projection covers part of the world: the globe and the
+// projections other than the collection's swap it for one in a world projection.
+describe("world base layers", () => {
   const ORTHO = {
     name: "ORTHO:680500",
     def: "+proj=ortho +lat_0=90 +lon_0=0 +x_0=0 +y_0=0 +ellps=WGS84 +units=m +no_defs",
@@ -174,31 +220,56 @@ describe("globe base layers", () => {
 
   afterEach(() => {
     isGlobe.value = false;
+    mapProjection.value = "";
+    availableMapProjection.value = "";
     map.remove();
   });
 
   test("entering drops the polar base layer and shows the world one", async () => {
-    await assignGlobeBaseLayers(map);
+    await assignWorldBaseLayers(map);
 
     expect(baseIds()).toEqual([WORLD_ID]);
     expect(shows(WORLD_ID)).toBe(true);
   });
 
   test("leaving brings the polar base layer back as the visible one", async () => {
-    await assignGlobeBaseLayers(map);
-    await restoreBaseLayers2D(map);
+    await assignWorldBaseLayers(map);
+    await restoreBaseLayers(map);
 
     expect(baseIds()).toEqual([WORLD_ID, POLAR_ID]);
     expect(shows(POLAR_ID)).toBe(true);
     expect(shows(WORLD_ID)).toBe(false);
   });
 
+  test("a second switch keeps the stored base layers", async () => {
+    await assignWorldBaseLayers(map);
+    await assignWorldBaseLayers(map);
+    await restoreBaseLayers(map);
+
+    expect(baseIds()).toEqual([WORLD_ID, POLAR_ID]);
+  });
+
+  test("a second switch keeps a base layer picked in between", async () => {
+    await assignWorldBaseLayers(map);
+    map.getLayerById(WORLD_ID).setVisible(false);
+
+    await assignWorldBaseLayers(map);
+
+    expect(shows(WORLD_ID)).toBe(false);
+  });
+
+  test("restoring without a switch leaves the base layers alone", async () => {
+    await restoreBaseLayers(map);
+
+    expect(baseIds()).toEqual([WORLD_ID, POLAR_ID]);
+  });
+
   test("a base layer picked in the layer control survives the round trip", async () => {
     map.getLayerById(POLAR_ID).setVisible(false);
     map.getLayerById(WORLD_ID).setVisible(true);
 
-    await assignGlobeBaseLayers(map);
-    await restoreBaseLayers2D(map);
+    await assignWorldBaseLayers(map);
+    await restoreBaseLayers(map);
 
     expect(shows(WORLD_ID)).toBe(true);
     expect(shows(POLAR_ID)).toBe(false);
@@ -215,10 +286,10 @@ describe("globe base layers", () => {
       },
     ];
 
-    await assignGlobeBaseLayers(map);
-    await assignGlobeBaseLayers(compare);
-    await restoreBaseLayers2D(map);
-    await restoreBaseLayers2D(compare);
+    await assignWorldBaseLayers(map);
+    await assignWorldBaseLayers(compare);
+    await restoreBaseLayers(map);
+    await restoreBaseLayers(compare);
 
     expect([baseIds(), baseIds(compare)]).toEqual([
       [WORLD_ID, POLAR_ID],
@@ -227,9 +298,9 @@ describe("globe base layers", () => {
     compare.remove();
   });
 
-  test("a map given a collection follows 3D: enters without the polar base layer, leaves with it", async () => {
-    isGlobe.value = true;
-    const arctic = stacCollection({
+  /** @param {Record<string, unknown>} [fields] */
+  const arcticCollection = (fields) =>
+    stacCollection({
       id: "arctic",
       links: [
         {
@@ -249,7 +320,25 @@ describe("globe base layers", () => {
           "eodash:proj4_def": ORTHO,
         },
       ],
+      ...fields,
     });
+
+  test("a projection other than the collection's shows only the world base layer", async () => {
+    const arctic = arcticCollection({ "eodash:mapProjection": ORTHO });
+
+    mapProjection.value = "EPSG:3857";
+    await updateIndicatorLayers(map, { readers: [], stac: arctic });
+    expect(baseIds()).toHaveLength(1);
+    expect(baseIds()[0]).toContain(WORLD_ID);
+
+    mapProjection.value = "";
+    await updateIndicatorLayers(map, { readers: [], stac: arctic });
+    expect(baseIds()).toHaveLength(2);
+  });
+
+  test("a map given a collection follows 3D: enters without the polar base layer, leaves with it", async () => {
+    isGlobe.value = true;
+    const arctic = arcticCollection();
 
     // a hidden map, e.g. compare, misses the 3D switch and follows `isGlobe` here
     await updateIndicatorLayers(map, { readers: [], stac: arctic });

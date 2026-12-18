@@ -2,7 +2,7 @@
 import log from "loglevel";
 log.setLevel(log.levels.WARN, true);
 
-import { reactive, ref, shallowRef } from "vue";
+import { computed, reactive, ref, shallowRef } from "vue";
 
 /** Currently selected STAC endpoint */
 export const currentUrl = ref("");
@@ -27,8 +27,23 @@ export const mapPosition = ref([]);
 
 export const registeredProjections = ["EPSG:4326", "EPSG:3857"];
 
-/** available projection to be rendered by `EodashMap` */
-export const availableMapProjection = ref("EPSG:3857");
+/** Zoom level from which the mosaic shows. */
+export const mosaicMinZoom = ref(7.5);
+
+/** Projection code the selected collection declares. For the map's projection, use {@link mapProjection}. */
+export const availableMapProjection = ref("");
+
+const selectedMapProjection = ref("");
+
+/**
+ * Projection code of the 2D map, e.g. `"EPSG:3857"`.
+ * Change it with {@link selectMapProjection}.
+ */
+export const mapProjection = computed({
+  get: () =>
+    selectedMapProjection.value || availableMapProjection.value || "EPSG:3857",
+  set: (code) => (selectedMapProjection.value = code),
+});
 
 /** @type {import("vue").Ref<import("@eox/map").EOxMap & { mapUpdateId?: number } | null>} */
 export const mapEl = shallowRef(null);

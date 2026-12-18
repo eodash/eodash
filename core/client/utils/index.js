@@ -3,6 +3,7 @@ import { collectionsPalette } from "./states";
 import { createEodashIndicator } from "@eodash/stac";
 import { axios } from "@/plugins/axios";
 import WebFontLoader from "webfontloader";
+import { transform } from "@eox/map";
 
 /**
  * Loads font in the app using `webfontloader`
@@ -211,4 +212,19 @@ export const getOverlayParent = (el) => {
     el = el.parentElement;
   }
   return null;
+};
+
+/**
+ * Sets a map's view without animating, which eox-map's `center`/`zoom` setters
+ * do once `animationOptions` is set. Their values go stale; nothing reads them.
+ *
+ * @param {import("@eox/map").EOxMap | null} map
+ * @param {[number, number, number?]} mapPosition - [lon, lat, zoom]; zoom stays when omitted
+ */
+export const setMapView = (map, mapPosition) => {
+  const [lon, lat, zoom] = mapPosition;
+  const view = map?.map.getView();
+  if (!view) return;
+  view.setCenter(transform([lon, lat], "EPSG:4326", view.getProjection()));
+  if (zoom !== undefined) view.setZoom(zoom);
 };

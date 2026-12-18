@@ -4,7 +4,6 @@ import {
 } from "../helpers/layer-config.js";
 import { LAYER_ID_SEPARATOR } from "../helpers/layers.js";
 import {
-  getProjectionCode,
   resolveTmsByProjection,
   tmsToTileGridOptions,
 } from "../helpers/projection.js";
@@ -25,6 +24,7 @@ import { createHTTPInstance } from "../http.js";
  * @param {Record<string, string> | null} [query] - TileJSON query, e.g. `datetime` or a cql2 `filter`
  * @param {object} [options]
  * @param {Record<string, Record<string, import("../types").Render>>} [options.renders]
+ * @param {string} [options.viewProjection] - tiles are requested in this projection when a tile matrix set exists for it
  * @param {Record<string, any> | null} [options.tileMatrixSets]
  * @param {import("../http.js").HttpClient} [options.http]
  * @param {import("../types").LayerConfigHelpers} [options.layerConfigHelpers]
@@ -38,6 +38,7 @@ export const createLayerFromMosaic = async (
 ) => {
   const {
     renders: configRenders,
+    viewProjection = "EPSG:3857",
     tileMatrixSets = null,
     http = createHTTPInstance(),
     layerConfigHelpers = createLayerConfigHelpers(),
@@ -53,11 +54,10 @@ export const createLayerFromMosaic = async (
     return { layer: undefined, projection: undefined };
   }
 
-  const projection = preset.projection ?? "EPSG:3857";
-  const projectionCode = getProjectionCode(projection);
-
-  const tms = resolveTmsByProjection(projectionCode, tileMatrixSets);
+  const tms = resolveTmsByProjection(viewProjection, tileMatrixSets);
   const tmsId = tms?.id || "WebMercatorQuad";
+  // without a tile matrix for the view, Web Mercator tiles are reprojected by the map
+  const projectionCode = tms ? viewProjection : "EPSG:3857";
 
   const renderParamsStr = encodeURLObject({
     // TiTiler treats assets and expression as mutually exclusive band selection
@@ -118,5 +118,5 @@ export const createLayerFromMosaic = async (
     layer.source.tileGrid = { ...layer.source.tileGrid, ...tmsOptions };
   }
   applyRasterFormValue(layer);
-  return { layer, projection };
+  return { layer, projection: projectionCode };
 };

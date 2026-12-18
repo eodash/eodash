@@ -32,16 +32,10 @@
     </button>
     <ExportState v-if="exportMap" v-model="showMapState" />
 
-    <button
-      v-if="changeProjection && !!availableMapProjection && !isGlobe"
-      class="primary small circle small-elevate"
-      @click="changeMapProjection(availableMapProjection)"
-    >
-      <i class="small">
-        <svg viewBox="0 0 24 24"><path :d="mdiEarthBox"></path></svg>
-      </i>
-      <div class="tooltip left">Change map projection</div>
-    </button>
+    <EodashProjectionSwitcher
+      v-if="changeProjection"
+      :options="projectionOptions"
+    />
     <button
       v-if="compareIndicators || isInCompareMode"
       class="primary small circle small-elevate"
@@ -52,20 +46,6 @@
       </i>
       <div class="tooltip left">
         {{ isInCompareMode ? "Close comparison" : "Compare mode" }}
-      </div>
-    </button>
-    <button
-      v-if="enableGlobe"
-      class="primary small circle small-elevate"
-      @click="switchGlobe"
-    >
-      <i class="small"
-        ><svg viewBox="0 0 24 24">
-          <path :d="mdiEarth" />
-        </svg>
-      </i>
-      <div class="tooltip left">
-        {{ isGlobe ? "switch to 2D" : "switch to 3D" }}
       </div>
     </button>
     <button
@@ -168,10 +148,8 @@
 <script setup>
 import { useTransparentPanel, useEodash } from "@/composables";
 import { useEodashActivity } from "@/composables/useActivity";
-import { changeMapProjection } from "@/store/actions";
 import {
   activeTemplate,
-  availableMapProjection,
   compareIndicator,
   comparePoi,
   isGlobe,
@@ -184,16 +162,15 @@ import { useMosaicState } from "@/eodashSTAC/mosaic";
 import {
   mdiCompare,
   mdiCompareRemove,
-  mdiEarthBox,
   mdiMapPlus,
   mdiMinus,
   mdiPlus,
   mdiStarFourPointsCircleOutline,
-  mdiEarth,
   mdiMessageQuestion,
   mdiCrosshairsGps,
 } from "@mdi/js";
 import ExportState from "^/ExportState.vue";
+import EodashProjectionSwitcher from "^/EodashMap/EodashProjectionSwitcher.vue";
 import { computed, ref } from "vue";
 import { storeToRefs } from "pinia";
 import { useSTAcStore } from "@/store/stac";
@@ -204,7 +181,6 @@ import { loadPOiIndicator } from "^/EodashProcess/methods/handling";
 import {
   onCompareClick,
   onSelectCompareIndicator,
-  switchGlobe,
   onMapZoomOut,
   onMapZoomIn,
   showCompareIndicators,
@@ -225,9 +201,9 @@ const {
   enableSearch,
   enableZoom,
   searchParams,
-  enableGlobe,
   enableFeedback,
   enableGeolocation,
+  projectionOptions,
 } = defineProps({
   exportMap: {
     type: Boolean,
@@ -264,10 +240,6 @@ const {
     type: Boolean,
     default: true,
   },
-  enableGlobe: {
-    type: Boolean,
-    default: true,
-  },
   enableFeedback: {
     type: Boolean,
     default: true,
@@ -275,6 +247,11 @@ const {
   enableGeolocation: {
     type: Boolean,
     default: true,
+  },
+  /** Projection menu entries `{ projection, icon? }` keyed by code, built by EodashMap */
+  projectionOptions: {
+    type: Object,
+    default: () => ({}),
   },
 });
 

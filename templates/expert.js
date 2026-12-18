@@ -1,5 +1,34 @@
-import { mdiViewDashboard } from "@mdi/js";
+import {
+  mdiEarth,
+  mdiEarthArrowDown,
+  mdiEarthArrowUp,
+  mdiLatitude,
+  mdiMapOutline,
+  mdiViewDashboard,
+} from "@mdi/js";
 import { includesProcess, shouldShowChartWidget } from "@/store/actions";
+
+const MAP_PROJECTIONS = [
+  { projection: "EPSG:3857", icon: mdiMapOutline },
+  { projection: "EPSG:4326", icon: mdiLatitude },
+  {
+    projection: {
+      name: "EPSG:5041",
+      def: "+proj=stere +lat_0=90 +lat_ts=90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84 +units=m +no_defs",
+      extent: [-14440759.35, -14440759.35, 18440759.35, 18440759.35],
+    },
+    icon: mdiEarthArrowUp,
+  },
+  {
+    projection: {
+      name: "EPSG:5042",
+      def: "+proj=stere +lat_0=-90 +lat_ts=-90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84 +units=m +no_defs",
+      extent: [-14440759.35, -14440759.35, 18440759.35, 18440759.35],
+    },
+    icon: mdiEarthArrowDown,
+  },
+  { projection: "globe", icon: mdiEarth },
+];
 
 /** @type {import("@/types").Template} */
 export default {
@@ -47,6 +76,7 @@ export default {
         ],
         enableCompare: true,
         zoomToExtent: true,
+        projections: MAP_PROJECTIONS,
         btns: {
           enableZoom: true,
           enableExportMap: true,
@@ -56,7 +86,6 @@ export default {
           },
           enableBackToPOIs: true,
           enableSearch: true,
-          enableGlobe: true,
           // searchParams: {
           //   countrycode: "gb,ie,fr"
           //   bounds: "-84.26514,41.58998,-77.54150,46.14246"
