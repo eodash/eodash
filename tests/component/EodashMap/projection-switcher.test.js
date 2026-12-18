@@ -6,6 +6,8 @@ import { mountComponent } from "../../support/mount";
 
 const actions = vi.hoisted(() => ({ selectMapProjection: vi.fn() }));
 vi.mock("@/store/actions", () => actions);
+const emit = vi.hoisted(() => vi.fn());
+vi.mock("@/composables/useActivity", () => ({ useEodashActivity: () => emit }));
 
 const ARCTIC = { name: "EPSG:5041", def: "+proj=stere +lat_0=90" };
 const options = {
@@ -42,7 +44,8 @@ describe("EodashProjectionSwitcher", () => {
     isGlobe.value = false;
     availableMapProjection.value = "";
     mapProjection.value = "";
-    actions.selectMapProjection.mockClear();
+    actions.selectMapProjection.mockReset();
+    emit.mockClear();
   });
 
   test("marks the shown 2D projection and shows its icon on the button", async () => {
@@ -74,6 +77,30 @@ describe("EodashProjectionSwitcher", () => {
 
     /** @type {HTMLElement | undefined} */ (entry("EPSG:5041"))?.click();
     expect(actions.selectMapProjection).toHaveBeenCalledWith(ARCTIC);
+  });
+
+  test("reports projection-change only when the projection changed", async () => {
+    actions.selectMapProjection.mockImplementation(() => {
+      isGlobe.value = true;
+    });
+    await mountSwitcher();
+    await openMenu();
+
+    /** @type {HTMLElement | undefined} */ (entry("3D globe"))?.click();
+    await vi.waitFor(() =>
+      expect(emit).toHaveBeenCalledExactlyOnceWith(
+        "projection-change",
+        { projection: "globe", previousProjection: "EPSG:3857" },
+        expect.any(MouseEvent),
+      ),
+    );
+
+    await openMenu();
+    /** @type {HTMLElement | undefined} */ (entry("3D globe"))?.click();
+    await vi.waitFor(() =>
+      expect(actions.selectMapProjection).toHaveBeenCalledTimes(2),
+    );
+    expect(emit).toHaveBeenCalledOnce();
   });
 
   test("marks the selected collection's own projection", async () => {

@@ -42,6 +42,7 @@ Every dashboard interaction emits an `eox:activity` envelope with `element: "eo-
 | `process-download` | A user clicks a button to download process results (`download-button` or `job-list`). |
 | `layer-config-change` | A user edits layer configuration or layer datetime. |
 | `mosaic-range-change` | A user commits the start/end range used for a mosaic. |
+| `projection-change` | A user picks a map projection or the 3D globe (`"globe"`). Includes `projection` and `previousProjection`. |
 | `map-view-change` | Map view updates on `moveend` (2D or 3D globe), including both user pan/zoom interactions and programmatic transitions (fly-tos, extent zooms, and 2D/3D switches). Includes geographic center `x`/`y`, zoom `z`, and `mapId`. |
 | `map-button-open` | A user opens a supported map toolbar panel. Includes a stable button `id` and `mapId`. |
 

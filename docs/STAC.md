@@ -90,7 +90,7 @@ eodash supports various properties in [web map links](https://github.com/stac-ex
     "streets",
     "satellite"
   ],
-  "proj:epsg": 4326
+  "proj:code": "EPSG:4326"
 }
 ```
 ### Data Assets
@@ -181,7 +181,7 @@ eodash supports multiple approaches for defining coordinate reference systems (C
 
 #### Standard EPSG Codes
 
-For standard coordinate reference systems, eodash uses the `proj:epsg` property from the [Projection Extension](https://github.com/stac-extensions/projection) to define EPSG codes.
+For standard coordinate reference systems, eodash uses `proj:code` from the [Projection Extension](https://github.com/stac-extensions/projection), or `proj:wkt2` / `proj:projjson` to register the definition without a lookup. `proj:epsg` is deprecated.
 
 #### Custom Projections
 
@@ -199,7 +199,7 @@ For custom or specialized projections not covered by standard EPSG codes, eodash
 }
 ```
 
-**`eodash:proj4_def`** - Used for custom Proj4 projection definitions. Can exist in Link, Asset, or inside Item `properties`:
+**`eodash:proj4_def`** (deprecated) is a proj4 definition on a Link, Asset, or in Item `properties`. Use `proj:code` with `proj:wkt2` or `proj:projjson` instead;
 ```json
 {
   "eodash:proj4_def": {

@@ -22,7 +22,7 @@
         :active="code === current"
         :title="TITLES[code] ?? code"
         :subtitle="TITLES[code] && code"
-        @click="selectMapProjection(option.projection)"
+        @click="selectProjection(option.projection, $event)"
       >
         <template v-if="option.icon" #prepend>
           <v-icon :icon="[option.icon]" class="tiny" />
@@ -42,6 +42,7 @@
 import { computed } from "vue";
 import { mdiDatabaseOutline, mdiEarthBox } from "@mdi/js";
 import { selectMapProjection } from "@/store/actions";
+import { useEodashActivity } from "@/composables/useActivity";
 import { availableMapProjection, isGlobe, mapProjection } from "@/store/states";
 
 defineProps({ options: { type: Object, required: true } });
@@ -54,6 +55,22 @@ const TITLES = {
 };
 
 const current = computed(() => (isGlobe.value ? "globe" : mapProjection.value));
+
+const emitActivity = useEodashActivity();
+/**
+ * @param {import("@eodash/stac").Projection} projection
+ * @param {Event} event
+ */
+const selectProjection = async (projection, event) => {
+  const previousProjection = current.value;
+  await selectMapProjection(projection);
+  if (current.value === previousProjection) return;
+  emitActivity(
+    "projection-change",
+    { projection: current.value, previousProjection },
+    event,
+  );
+};
 </script>
 <style scoped>
 @import url("@eox/ui/style.css");
