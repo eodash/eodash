@@ -346,19 +346,18 @@ const projectionOptions = computed(() => {
       return [getProjectionCode(option.projection), option];
     }),
   );
-  // a configured entry keeps its icon and definition
   const native = availableMapProjection.value;
   if (native) options[native] ??= { projection: native };
   return options;
 });
 
-const enableGlobe = "globe" in projectionOptions.value;
-if (enableGlobe) {
+const hasGlobe = "globe" in projectionOptions.value;
+if (hasGlobe) {
   await import("@eox/map/src/plugins/globe");
 }
 // A template switch mounts a new map in 2D: start in 2D, then re-enter the
 // globe once the layers are set, so the 2D base layers are kept for the exit.
-const reenterGlobe = isGlobe.value && enableGlobe;
+const reenterGlobe = isGlobe.value && hasGlobe;
 isGlobe.value = false;
 // Prepare containers for scale line and cursor coordinates
 const scaleLineRef = useTemplateRef("scale-line");

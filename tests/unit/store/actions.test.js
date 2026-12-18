@@ -2,16 +2,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import "@eox/map";
 import "@eox/map/src/plugins/globe";
 import registerProjectionDefinition from "@eox/map/src/helpers/register-projection";
-import { selectMapProjection } from "@/store/actions";
+import { registerProjection, selectMapProjection } from "@/store/actions";
 import { useSTAcStore } from "@/store/stac";
 import { isGlobe, mapCompareEl, mapEl } from "@/store/states";
 
 const POLAR = "EPSG:3031";
-registerProjectionDefinition(
-  POLAR,
-  "+proj=stere +lat_0=-90 +lat_ts=-71 +lon_0=0 +k=1 +x_0=0 +y_0=0 " +
-    "+datum=WGS84 +units=m +no_defs",
-);
+const POLAR_DEF =
+  "+proj=stere +lat_0=-90 +lat_ts=-71 +lon_0=0 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs +type=crs";
+registerProjectionDefinition(POLAR, POLAR_DEF);
 
 /** @param {string} id */
 const createMap = (id) => {
@@ -24,6 +22,22 @@ const createMap = (id) => {
 
 /** @param {any} map */
 const projectionOf = (map) => map.map.getView().getProjection().getCode();
+
+// A collection's links can declare a code without an extent while its
+// `eodash:mapProjection` brings one; after a reload the links register first.
+describe("registerProjection", () => {
+  test("applies the extent a later definition brings", async () => {
+    const def = POLAR_DEF;
+    const extent = [-3299207.53, -3333134.03, 3299207.53, 3333134.03];
+    await registerProjection({ name: POLAR, def });
+    await registerProjection({ name: POLAR, def, extent });
+
+    const map = createMap("main");
+    map.projection = POLAR;
+    expect(map.map.getView().getProjection().getExtent()).toEqual(extent);
+    map.remove();
+  });
+});
 
 // Leaving 3D only: entering is eox-map's, which builds and tests the globe.
 // The unsized test maps never render, so the exit's wait for the 2D view never

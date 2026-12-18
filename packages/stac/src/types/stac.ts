@@ -18,9 +18,7 @@ type LiteralUnion<T extends string> = T | (string & {});
 export interface ItemExtensions {
   /** The schemes this item's links and assets reference by `auth:refs`. */
   "auth:schemes"?: Record<string, AuthScheme>;
-  "proj:code"?: string;
-  /** @deprecated superseded by `proj:code` in projection extension v1.2. */
-  "proj:epsg"?: number;
+  /** @deprecated superseded by `proj:wkt2` and `proj:projjson`. */
   "eodash:proj4_def"?: Projection;
   renders?: Record<string, Render>;
   "eodash:rasterform"?: string | RasterForm;
@@ -28,11 +26,25 @@ export interface ItemExtensions {
   "eodash:mapProjection"?: Projection;
 }
 
+/** What an item's properties carry beyond the common metadata. */
+export interface ItemProperties {
+  /** Projection extension v2.1: authority and code, e.g. `EPSG:3035`; null without a CRS or a registry code for it. */
+  "proj:code"?: string | null;
+  "proj:wkt2"?: string | null;
+  "proj:projjson"?: PROJJSON | null;
+  /** @deprecated removed in projection extension v2.0, superseded by `proj:code`. */
+  "proj:epsg"?: number | null;
+}
+
 /** What a collection carries beyond the baseline. */
 export interface CollectionExtensions {
-  "proj:code"?: string;
-  /** @deprecated superseded by `proj:code` in projection extension v1.2. */
-  "proj:epsg"?: number;
+  /** Projection extension v2.1: authority and code, e.g. `EPSG:3035`; null without a CRS or a registry code for it. */
+  "proj:code"?: string | null;
+  "proj:wkt2"?: string | null;
+  "proj:projjson"?: PROJJSON | null;
+  /** @deprecated removed in projection extension v2.0, superseded by `proj:code`. */
+  "proj:epsg"?: number | null;
+  /** @deprecated superseded by `proj:wkt2` and `proj:projjson`. */
   "eodash:proj4_def"?: Projection;
   renders?: Record<string, Render>;
   /** Point locations are carried by `child` links rather than `item` links. */
@@ -50,7 +62,12 @@ export interface CollectionExtensions {
   "eox:colorlegend"?: ColorLegend;
 }
 
-export type STACItem = BaseItem<ItemExtensions, STACLink, STACAsset>;
+export type STACItem = BaseItem<
+  ItemExtensions,
+  STACLink,
+  STACAsset,
+  ItemProperties
+>;
 
 export type STACCollection = BaseCollection<
   CollectionExtensions,
@@ -99,9 +116,40 @@ export interface RasterForm {
   legend?: BoundLegend;
 }
 
+/** A PROJJSON area of use, in degrees. */
+export interface PROJJSONBBox {
+  south_latitude: number;
+  west_longitude: number;
+  north_latitude: number;
+  east_longitude: number;
+}
+
+/**
+ * A PROJJSON CRS, typed only as far as eodash reads it.
+ * @see https://proj.org/schemas/v0.7/projjson.schema.json
+ */
+export interface PROJJSON {
+  type: string;
+  name: string;
+  id?: { authority: string; code: string | number };
+  bbox?: PROJJSONBBox;
+  usages?: { scope?: string; area?: string; bbox?: PROJJSONBBox }[];
+  [key: string]: unknown;
+}
+
 /** A projection code, or a definition to register with proj4. */
 export type Projection =
-  string | number | { name: string; def: string; extent?: number[] };
+  | string
+  | number
+  | {
+      name: string;
+      /** proj4 string, WKT or PROJJSON */
+      def: string | PROJJSON;
+      /** Valid area in projection units */
+      extent?: number[];
+      /** Area of use in EPSG:4326, to fit the map */
+      lonLatExtent?: number[];
+    };
 
 /** A scheme carrying the key in the request itself. */
 export interface ApiKeyAuthScheme {
@@ -132,9 +180,13 @@ export interface AuthLink extends BaseLink, AuthRefs {}
 export interface WebMapLink extends BaseLink, AuthRefs {
   roles?: string[];
   attribution?: string;
-  "proj:code"?: string;
-  /** @deprecated superseded by `proj:code` in projection extension v1.2. */
-  "proj:epsg"?: number;
+  /** Projection extension v2.1: authority and code, e.g. `EPSG:3035`; null without a CRS or a registry code for it. */
+  "proj:code"?: string | null;
+  "proj:wkt2"?: string | null;
+  "proj:projjson"?: PROJJSON | null;
+  /** @deprecated removed in projection extension v2.0, superseded by `proj:code`. */
+  "proj:epsg"?: number | null;
+  /** @deprecated superseded by `proj:wkt2` and `proj:projjson`. */
   "eodash:proj4_def"?: Projection;
   "eodash:rasterform"?: string | RasterForm;
   "eox:colorlegend"?: ColorLegend;
@@ -288,13 +340,13 @@ interface BaseSTACAsset extends BaseAsset, AuthRefs {
   attribution?: string;
   /** File extension: the asset's size in bytes. */
   "file:size"?: number;
-  /** Projection extension: the code, e.g. `EPSG:3035`. */
-  "proj:code"?: string;
-  /**
-   * Projection extension: the EPSG code, null where the projection has none.
-   * @deprecated superseded by `proj:code` in v1.2.
-   */
+  /** Projection extension v2.1: authority and code, e.g. `EPSG:3035`; null without a CRS or a registry code for it. */
+  "proj:code"?: string | null;
+  "proj:wkt2"?: string | null;
+  "proj:projjson"?: PROJJSON | null;
+  /** @deprecated removed in projection extension v2.0, superseded by `proj:code`. */
   "proj:epsg"?: number | null;
+  /** @deprecated superseded by `proj:wkt2` and `proj:projjson`. */
   "eodash:proj4_def"?: Projection;
   "eox:flatstyle"?: FlatStyle;
 }

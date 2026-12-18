@@ -215,9 +215,8 @@ export const getOverlayParent = (el) => {
 };
 
 /**
- * Sets a map's view without animating. eox-map's `center`/`zoom` setters
- * animate once EodashMap sets `animationOptions`, so this goes to the
- * OpenLayers view directly; eox-map's own `center`/`zoom` go stale, nothing reads them.
+ * Sets a map's view without animating, which eox-map's `center`/`zoom` setters
+ * do once `animationOptions` is set. Their values go stale; nothing reads them.
  *
  * @param {import("@eox/map").EOxMap | null} map
  * @param {[number, number, number?]} mapPosition - [lon, lat, zoom]; zoom stays when omitted

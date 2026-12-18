@@ -1,8 +1,100 @@
 import { describe, expect, test } from "vitest";
 import {
+  getProjection,
+  getProjExtent,
   resolveTmsByProjection,
   tmsToTileGridOptions,
 } from "../src/helpers/projection.js";
+import {
+  EOPF_ITEM_WITH_CODE,
+  EOPF_ITEM_WITH_WKT,
+  NZGD2000_WKT2,
+  PARQUET_ITEM_WITH_PROJ4_DEF,
+  UPS_NORTH_WKT2,
+  UTM_28N_WKT1,
+  UTM_33N_PROJJSON,
+  UTM_33N_PROJJSON_USAGES,
+  WMS_LINK_WITH_PROJ4_DEF,
+} from "./projection.fixtures.js";
+
+const ARCTIC = [-180, 60, 180, 90];
+const UTM_33N_AREA = [12, 0, 18, 84];
+
+describe("getProjection", () => {
+  test("prefers the map projection eodash declares over the data's", () => {
+    expect(
+      getProjection({
+        "eodash:mapProjection": "EPSG:3031",
+        "proj:code": "EPSG:4326",
+      }),
+    ).toBe("EPSG:3031");
+  });
+
+  test("turns a WKT2 definition into one named by its code, with its area of use", () => {
+    expect(
+      getProjection({ "proj:code": "EPSG:5041", "proj:wkt2": UPS_NORTH_WKT2 }),
+    ).toEqual({ name: "EPSG:5041", def: UPS_NORTH_WKT2, lonLatExtent: ARCTIC });
+  });
+
+  test("reads an EOPF item: code and WKT1 in its properties, no area of use", () => {
+    expect(getProjection(EOPF_ITEM_WITH_WKT)).toEqual({
+      name: "EPSG:32628",
+      def: UTM_28N_WKT1,
+      lonLatExtent: undefined,
+    });
+  });
+
+  test("names a PROJJSON definition by its id where the code is null", () => {
+    expect(
+      getProjection({ "proj:code": null, "proj:projjson": UTM_33N_PROJJSON }),
+    ).toEqual({
+      name: "EPSG:32633",
+      def: UTM_33N_PROJJSON,
+      lonLatExtent: UTM_33N_AREA,
+    });
+  });
+
+  test("reads an item's fields from its properties", () => {
+    expect(getProjection(EOPF_ITEM_WITH_CODE)).toBe("EPSG:32637");
+  });
+
+  test("prefers a definition over a code, which would be looked up online", () => {
+    expect(getProjection(PARQUET_ITEM_WITH_PROJ4_DEF)).toBe(
+      PARQUET_ITEM_WITH_PROJ4_DEF.properties["eodash:proj4_def"],
+    );
+  });
+
+  test("still reads the older fields catalogs carry", () => {
+    // a collection with the removed `proj:epsg`
+    expect(getProjection({ "proj:epsg": 3031 })).toBe(3031);
+    expect(getProjection(WMS_LINK_WITH_PROJ4_DEF)).toBe(
+      WMS_LINK_WITH_PROJ4_DEF["eodash:proj4_def"],
+    );
+  });
+});
+
+describe("getProjExtent", () => {
+  test("reads a WKT2 BBOX, which lists the latitudes first", () => {
+    expect(getProjExtent(UPS_NORTH_WKT2)).toEqual(ARCTIC);
+  });
+
+  test("reads a PROJJSON bbox", () => {
+    expect(getProjExtent(UTM_33N_PROJJSON)).toEqual(UTM_33N_AREA);
+  });
+
+  test("reads the first area of use of a PROJJSON with several", () => {
+    expect(getProjExtent(UTM_33N_PROJJSON_USAGES)).toEqual(UTM_33N_AREA);
+  });
+
+  test("finds none for an area across the antimeridian, which no single lon/lat extent holds", () => {
+    expect(getProjExtent(NZGD2000_WKT2)).toBeUndefined();
+  });
+
+  test("finds none in a proj4 string or a WKT1 definition", () => {
+    expect(getProjExtent("+proj=utm +zone=33 +datum=WGS84")).toBeUndefined();
+    expect(getProjExtent(UTM_28N_WKT1)).toBeUndefined();
+  });
+});
 
 describe("resolveTmsByProjection", () => {
   const customRegistry = {

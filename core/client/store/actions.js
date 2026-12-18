@@ -20,8 +20,9 @@ import {
 } from "@/store/stac";
 import {
   assignDataLayers,
-  assignGlobeBaseLayers,
-  restoreBaseLayers2D,
+  assignWorldBaseLayers,
+  restoreBaseLayers,
+  showsWorldBaseLayers,
 } from "@/eodashSTAC/layers";
 import { renderMosaic, useMosaicState } from "@/eodashSTAC/mosaic";
 import { getProjectionCode } from "@eodash/stac/helpers";
@@ -101,20 +102,28 @@ export const assignLayers = async (map, layers, event) => {
 /**
  * Registers a spatial projection definition globally in proj4 and OpenLayers.
  *
- * @param {string | number | { name: string, def: string, extent?: number[] }} [projection] - Projection code or definition object
+ * @param {import("@eodash/stac").Projection} [projection] - Projection code or definition object
  */
 export const registerProjection = async (projection) => {
   const code = getProjectionCode(projection);
-  if (!code || registeredProjections.includes(code)) {
+  const registered = registeredProjections.includes(code);
+  if (
+    !code ||
+    (registered && !(typeof projection === "object" && projection.extent))
+  ) {
     return;
   }
-  log.debug("Unregistered projection found, registering it", code);
+  log.debug("Registering projection", code);
   if (typeof projection === "object") {
+    // @ts-expect-error eox-map types `def` as a proj4 string or object; proj4 also parses PROJJSON
     registerProjectionDefinition(code, projection.def, projection.extent);
   } else {
-    await registerProjectionFromCode(code);
+    await registerProjectionFromCode(code).catch((e) => {
+      // an unknown code in a catalog must not stop the collection from opening
+      console.warn("[eodash] Could not register projection", code, e);
+    });
   }
-  registeredProjections.push(code);
+  if (!registered) registeredProjections.push(code);
 };
 /**
  * Sets the projection of both maps. No projection means EPSG:3857.
@@ -126,7 +135,7 @@ export const changeMapProjection = async (projection) => {
   await registerProjection(projection);
   for (const map of [mapEl.value, mapCompareEl.value]) {
     if (!map) continue;
-    // the poles have no Mercator position, so eox-map would carry a NaN center over
+    // eox-map turns a center the target cannot show, e.g. a pole in Mercator, into NaN
     const [lon, lat] = map.lonLatCenter;
     if (!transform([lon, lat], "EPSG:4326", code).every(Number.isFinite)) {
       setMapView(map, [lon, Math.max(-85, Math.min(85, lat))]);
@@ -143,31 +152,32 @@ export const changeMapProjection = async (projection) => {
  */
 export const selectMapProjection = async (projection) => {
   const code = getProjectionCode(projection);
-  // the shown projection needs no switch and no layer rebuild
-  if (code === (isGlobe.value ? "globe" : mapEl.value?.OLprojection)) return;
-  const viewProjection = mapEl.value?.OLprojection;
+  if (!mapEl.value) return;
+  if (code === (isGlobe.value ? "globe" : mapEl.value.OLprojection)) return;
+  const viewProjection = mapEl.value.OLprojection;
+  const maps = mapCompareEl.value
+    ? [mapEl.value, mapCompareEl.value]
+    : [mapEl.value];
+  const worldOnly = showsWorldBaseLayers(code);
+  if (worldOnly) await Promise.all(maps.map(assignWorldBaseLayers));
   await (code === "globe" || isGlobe.value
     ? switchGlobe(projection)
     : changeMapProjection(projection));
+  if (!worldOnly) await Promise.all(maps.map(restoreBaseLayers));
   if (code !== "globe") {
     // writing the shown projection back would lock the collection's in as a pick
     if (code !== mapProjection.value) mapProjection.value = code;
 
-    // a spot outside the projection's area renders nothing, so show the whole area instead
     const extent =
       typeof projection === "object" ? projection.extent : undefined;
-    if (extent && mapEl.value) {
-      const [x, y] = transform(
-        mapEl.value.lonLatCenter,
-        "EPSG:4326",
-        mapProjection.value,
-      );
+    if (extent) {
+      const [x, y] = transform(mapEl.value.lonLatCenter, "EPSG:4326", code);
       if (x < extent[0] || y < extent[1] || x > extent[2] || y > extent[3]) {
         mapEl.value.zoomExtent = extent;
       }
     }
   }
-  // the globe runs on a Web Mercator view, so entering or leaving it from there keeps the view and its layers
+  // the globe shares a Web Mercator view, so entering or leaving it from there keeps the layers
   if (mapEl.value?.OLprojection === viewProjection) return;
 
   const {
@@ -181,7 +191,6 @@ export const selectMapProjection = async (projection) => {
     mapCompareEl.value.sync = "main";
   }
 
-  // layers are built for the view projection: extents, ids and tile matrix sets
   const { latestLayer, isItemView, query } = useMosaicState();
   const rebuildMain = () => {
     if (latestLayer.value && !isItemView.value)
@@ -295,15 +304,10 @@ async function switchGlobe(projection) {
     const left = new Promise((resolve) => maps[0].map.once("moveend", resolve));
     await changeMapProjection(projection);
     await left;
-    maps.forEach(restoreBaseLayers2D);
   } else {
     // eox-map moves to Web Mercator for the globe without clamping the poles
     await changeMapProjection();
-    for (const map of maps) {
-      // before entering, so the globe never builds the dropped layers
-      assignGlobeBaseLayers(map);
-      map.projection = "globe";
-    }
+    for (const map of maps) map.projection = "globe";
   }
   isGlobe.value = !leaving;
 }

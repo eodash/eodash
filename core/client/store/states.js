@@ -27,14 +27,14 @@ export const mapPosition = ref([]);
 
 export const registeredProjections = ["EPSG:4326", "EPSG:3857"];
 
-/** Projection code the selected collection declares, For the projection the map shows, use {@link mapProjection} */
+/** Projection code the selected collection declares. For the map's projection, use {@link mapProjection}. */
 export const availableMapProjection = ref("");
 
 const selectedMapProjection = ref("");
 
 /**
  * Projection code of the 2D map, e.g. `"EPSG:3857"`.
- * Use the `selectMapProjection` action to change it.
+ * Change it with {@link selectMapProjection}.
  */
 export const mapProjection = computed({
   get: () =>

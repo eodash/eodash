@@ -171,8 +171,7 @@ describe("expert template - the projection menu", () => {
     await selectIndicator(ctx.store, EUROPE_ID);
     await enterGlobe(ctx.container, map());
 
-    // Europe is outside the Antarctic UPS area: fitting it used to cancel the
-    // globe's exit flight and leave the globe stuck
+    // Europe is outside the Antarctic UPS area; the fit must not cancel the globe's exit flight
     await pickProjection(ctx.container, "EPSG:5042");
 
     await until(() => leftGlobe(map()), "globe left");

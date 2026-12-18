@@ -119,7 +119,7 @@ const copyBtns = [
 /** The view as eox-map attributes; eox-map reads `center` in map units except in these projections */
 const getMapViewAttributes = () => {
   const [x = 0, y = 0, z] = mapPosition.value;
-  //@ts-expect-error eoxmap projection is typed ProjectionLike
+  // @ts-expect-error eox-map types this as ProjectionLike, it is a code here
   const projection = getProjectionCode(mapEl.value?.projection ?? "EPSG:3857");
   const center = ["EPSG:3857", "EPSG:4326", "globe"].includes(projection)
     ? [x, y]

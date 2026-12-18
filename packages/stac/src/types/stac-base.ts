@@ -31,6 +31,7 @@ export type BaseItem<
   Extensions = unknown,
   Link extends BaseLink = BaseLink,
   Asset extends BaseAsset = BaseAsset,
+  Properties = unknown,
 > = GeoJSONFeature &
   Extensions & {
     stac_version: string;
@@ -40,7 +41,7 @@ export type BaseItem<
     collection?: string;
     links: Link[];
     assets: Record<string, Asset>;
-    properties: CommonMetadata & Record<string, unknown>;
+    properties: CommonMetadata & Properties & Record<string, unknown>;
     [k: string]: unknown;
   };
 

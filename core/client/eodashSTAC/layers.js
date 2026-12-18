@@ -5,6 +5,7 @@ import {
 } from "@eodash/stac";
 import {
   bboxToViewExtent,
+  getProjection,
   getProjectionCode,
   sanitizeBbox,
   OBSERVATION_POINT_THEMES,
@@ -17,7 +18,7 @@ import {
   shouldZoomToExtent,
 } from "@/utils/states";
 import { useSTAcStore } from "@/store/stac";
-import { isGlobe, mapProjection } from "@/store/states";
+import { availableMapProjection, isGlobe, mapProjection } from "@/store/states";
 import {
   registerProjections,
   setMapProjFromCol,
@@ -32,15 +33,15 @@ export const PROCESS_GROUP = "ProcessGroup";
 export const OVERLAY_GROUP = "OverlayGroup";
 
 // base layers in other projections, e.g. polar stereographic, cover part of
-// the globe and leave the rest white
-const GLOBE_PROJECTIONS = ["EPSG:3857", "EPSG:4326", "CRS:84"];
+// the world: shown in another projection they leave the rest white or break
+const WORLD_PROJECTIONS = ["EPSG:3857", "EPSG:4326", "CRS:84"];
 
 /**
- * Each map's base layers before the globe dropped the ones that do not cover
- * it, restored when leaving the globe.
+ * Each map's base layers before the ones that do not cover the world were
+ * dropped, for {@link restoreBaseLayers}.
  * @type {WeakMap<import("@eox/map").EOxMap, import("@eox/map").EoxLayer[]>}
  */
-const baseLayers2D = new WeakMap();
+const collectionBaseLayers = new WeakMap();
 
 /**
  * @typedef {object} LayerGroupDefinition
@@ -79,25 +80,43 @@ export const assignGroupLayers = (map, id, layers, event) =>
   assignLayers(map, patchGroupLayers(map?.layers ?? [], id, layers), event);
 
 /**
- * Drops the base layers that do not cover the globe, keeping them for
- * {@link restoreBaseLayers2D}.
+ * Drops the base layers that do not cover the world, keeping them for
+ * {@link restoreBaseLayers}.
  *
  * @param {import("@eox/map").EOxMap} map - Main or compare map instance
  */
-export const assignGlobeBaseLayers = (map) =>
-  assignGroupLayers(
+export const assignWorldBaseLayers = async (map) => {
+  // an earlier switch already dropped them; keeps a base layer picked since
+  if (collectionBaseLayers.has(map)) return;
+  await assignGroupLayers(
     map,
     BASE_LAYERS_GROUP,
-    globeBaseLayers(map, groupLayers(map.layers, BASE_LAYERS_GROUP)),
+    worldBaseLayers(map, groupLayers(map.layers, BASE_LAYERS_GROUP)),
   );
+};
 
 /**
- * Brings back the base layers the globe dropped.
+ * Whether a projection shows only the base layers covering the world: the globe,
+ * or a projection other than the one the collection declares.
+ *
+ * @param {string} code - Projection code, or `"globe"`
+ */
+export const showsWorldBaseLayers = (code) => {
+  const native = availableMapProjection.value;
+  return code === "globe" || (!!native && code !== native);
+};
+
+/**
+ * Brings back the base layers {@link assignWorldBaseLayers} dropped.
  *
  * @param {import("@eox/map").EOxMap} map - Main or compare map instance
  */
-export const restoreBaseLayers2D = (map) =>
-  assignGroupLayers(map, BASE_LAYERS_GROUP, baseLayers2D.get(map) ?? []);
+export const restoreBaseLayers = async (map) => {
+  const baseLayers = collectionBaseLayers.get(map);
+  if (!baseLayers) return;
+  collectionBaseLayers.delete(map);
+  await assignGroupLayers(map, BASE_LAYERS_GROUP, baseLayers);
+};
 
 /**
  * Builds and assigns all base, data, and overlay layers for a selected indicator.
@@ -127,14 +146,17 @@ export const updateIndicatorLayers = async (
     stac,
     timeOrItem,
   });
-  // here, not in `buildIndicatorLayers`: the timelapse builds layers in 3D too
+  // not in `buildIndicatorLayers`: the timelapse must not touch the kept base layers
+  const worldOnly =
+    map && showsWorldBaseLayers(isGlobe.value ? "globe" : mapProjection.value);
+  if (map && !worldOnly) collectionBaseLayers.delete(map);
   await assignLayers(
     map,
-    isGlobe.value && map
+    worldOnly
       ? patchGroupLayers(
           layers,
           BASE_LAYERS_GROUP,
-          globeBaseLayers(map, groupLayers(layers, BASE_LAYERS_GROUP)),
+          worldBaseLayers(map, groupLayers(layers, BASE_LAYERS_GROUP)),
         )
       : layers,
     event,
@@ -176,12 +198,17 @@ export const zoomToCollection = (map, collection) => {
     return;
   }
 
+  // @ts-expect-error eox-map types this as ProjectionLike, it is a code here
+  const code = getProjectionCode(map.OLprojection);
+  const projection = getProjection(collection);
   const viewExtent = bboxToViewExtent(
     sanitizeBbox([...bbox]),
-    // @ts-expect-error eox-map types this as ProjectionLike, it is a code here
-    getProjectionCode(map.OLprojection),
+    code,
     transformExtent,
     map.map.getView().getProjection().getExtent(),
+    typeof projection === "object" && projection.name === code
+      ? projection.lonLatExtent
+      : undefined,
   );
   if (!viewExtent) {
     return;
@@ -349,22 +376,22 @@ function layerGroup(id, layers) {
 }
 
 /**
- * Keeps `baseLayers` for leaving the globe and returns the ones in a world
- * projection, with one of them visible.
+ * Keeps `baseLayers` for {@link restoreBaseLayers} and returns the ones in a
+ * world projection, with one of them visible.
  *
  * @param {import("@eox/map").EOxMap} map - The map the base layers belong to
  * @param {import("@eox/map").EoxLayer[]} baseLayers
  * @returns {import("@eox/map").EoxLayer[]}
  */
-function globeBaseLayers(map, baseLayers) {
+function worldBaseLayers(map, baseLayers) {
   // a copy: eox-map keeps writing visibility into the definitions it was given
-  baseLayers2D.set(
+  collectionBaseLayers.set(
     map,
     normalizeBaseLayers(baseLayers, defaultBaseLayers.value),
   );
   return normalizeBaseLayers(
     baseLayers.filter((layer) =>
-      GLOBE_PROJECTIONS.includes(
+      WORLD_PROJECTIONS.includes(
         // @ts-expect-error eox-map types this as ProjectionLike, it is a code here
         ("source" in layer && getProjectionCode(layer.source?.projection)) ||
           "EPSG:3857",

@@ -442,7 +442,7 @@ export interface EodashStore {
     /** Projection code the selected collection declares */
     availableMapProjection: import("vue").Ref<string>;
 
-    /** The map view projection code; setting it keeps the user's pick across indicator changes */
+    /** Projection code of the 2D map. Change it with {@link selectMapProjection} */
     mapProjection: import("vue").WritableComputedRef<string>;
   };
   actions: {
@@ -453,10 +453,10 @@ export interface EodashStore {
     getLayers: (el?: string) => object[];
 
     /**
-     * Registers a projection code or definition in `eox-map`, once per code
+     * Registers a projection code or definition in `eox-map`
      * */
     registerProjection: (
-      code?: number | string | { name: string; def: string },
+      code?: import("@eodash/stac").Projection,
     ) => Promise<void>;
 
     /** Sets the projection of both maps; no code means EPSG:3857 */

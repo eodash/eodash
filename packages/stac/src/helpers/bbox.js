@@ -40,7 +40,8 @@ export const bboxToCenterZoom = (
  * @param {number[] | undefined} bbox - 2D or 3D, in EPSG:4326
  * @param {string | undefined} viewProjection
  * @param {import("../types").TransformExtent | undefined} transformExtent
- * @param {number[] | null} [projectionExtent] - The extent is clipped to it. Default: the world
+ * @param {number[] | null} [projectionExtent] - The extent is clipped to it
+ * @param {number[]} [lonLatExtent] - Without a projection extent, the area in EPSG:4326 to clip to instead. Default: the world
  * @returns {number[] | undefined}
  */
 export const bboxToViewExtent = (
@@ -48,22 +49,23 @@ export const bboxToViewExtent = (
   viewProjection,
   transformExtent,
   projectionExtent,
+  lonLatExtent = [-180, -85, 180, 85],
 ) => {
   if (!transformExtent || !bbox) return undefined;
   const [west, south, east, north] =
     bbox.length === 6 ? [bbox[0], bbox[1], bbox[3], bbox[4]] : bbox;
   if (west > east) return undefined;
   const code = viewProjection || "EPSG:3857";
+  const stops = 8;
   const extent = transformExtent(
     [west, south, east, north],
     "EPSG:4326",
     code,
-    8,
+    stops,
   );
-  // the poles have no position in some projections, e.g. the opposite pole of a polar one
   const area = projectionExtent?.every(Number.isFinite)
     ? projectionExtent
-    : transformExtent([-180, -85, 180, 85], "EPSG:4326", code, 8);
+    : transformExtent(lonLatExtent, "EPSG:4326", code, stops);
   return clipToArea(extent, area);
 };
 

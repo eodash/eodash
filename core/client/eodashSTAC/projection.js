@@ -33,11 +33,17 @@ export const setMapProjFromCol = async (STAcCollection) => {
  * @param {import("@eodash/stac").Projection[]} projections
  */
 export const registerProjections = async (projections) => {
-  const byCode = new Map(
-    projections.map((projection) => [
-      getProjectionCode(projection),
-      projection,
-    ]),
-  );
-  await Promise.all([...byCode.values()].map(registerProjection));
+  /** @type {Map<string, import("@eodash/stac").Projection>} */
+  const projectionsByCode = new Map();
+  for (const projection of projections) {
+    const code = getProjectionCode(projection);
+    // a definition beats a bare code, one with an extent beats one without
+    if (
+      typeof projectionsByCode.get(code) !== "object" ||
+      (typeof projection === "object" && projection.extent)
+    ) {
+      projectionsByCode.set(code, projection);
+    }
+  }
+  await Promise.all([...projectionsByCode.values()].map(registerProjection));
 };

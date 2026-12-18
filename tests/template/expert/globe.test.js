@@ -180,7 +180,7 @@ describe("expert globe - layers", () => {
     expect(await staysInGlobe(mapEl)).toBe(true);
   });
 
-  test("the projection menu, the way back to 2D, takes a pointer click", () => {
+  test("the projection menu takes a pointer click in 3D", () => {
     // the toolbar moves to the right-hand panels' column in 3D (point 14)
     const button = ctx.container.querySelector(".projection-switcher");
     if (!button) throw new Error("no projection menu");
