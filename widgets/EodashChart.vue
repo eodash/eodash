@@ -4,6 +4,8 @@
     class="eodash-chart-wrapper"
     :class="{
       'fit-x-layout': isFitX,
+      'intrinsic-height-layout': isIntrinsicHeight,
+      'intrinsic-width-layout': isIntrinsicWidth,
       maximized: areChartsSeparateLayout,
       'fit-x-maximized': isFitX && areChartsSeparateLayout,
     }"
@@ -19,22 +21,35 @@
       </svg>
     </button>
     <div
+      ref="frame"
       class="chart-frame"
-      :class="{ 'fit-x-layout': isFitX }"
-      :style="{ paddingBottom: hasBindings ? '25px' : '0px' }"
+      :class="{
+        'fit-x-layout': isFitX,
+        'intrinsic-height-layout': isIntrinsicHeight,
+        'intrinsic-width-layout': isIntrinsicWidth,
+      }"
     >
       <eox-chart
         v-if="usedChartData && renderedChartSpec"
-        :key="chartRenderKey"
+        ref="eoxChartRef"
         .spec="toRaw(renderedChartSpec)"
         .dataValues="toRaw(usedChartData)"
         :style="chartStyles"
-        :class="{ 'fit-x-layout': isFitX }"
-        .opt="vegaEmbedOptions"
+        :class="{
+          'fit-x-layout': isFitX,
+          'intrinsic-height-layout': isIntrinsicHeight,
+          'intrinsic-width-layout': isIntrinsicWidth,
+        }"
+        .opt="effectiveVegaEmbedOptions"
         @click:item="onDateChartClick"
         @eox:activity="onChildActivity"
       />
     </div>
+    <div
+      ref="bindingsEl"
+      class="eodash-chart-bindings"
+      @change="onBindingsChange"
+    />
   </div>
 </template>
 <script setup>
@@ -64,6 +79,71 @@ import {
   useEodashActivity,
   createTransientSuppressor,
 } from "@/composables/useActivity";
+
+const EODASH_CHART_SHADOW_STYLE = `
+  * {
+    box-sizing: border-box !important;
+  }
+  :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) {
+    display: block !important;
+    height: 100% !important;
+    overflow-y: hidden !important;
+  }
+  :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) #vis,
+  :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .chart-container,
+  :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed,
+  :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed .chart-wrapper {
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow-y: hidden !important;
+  }
+  :host(:not(.intrinsic-width-layout):not(.fit-x-layout)) {
+    width: 100% !important;
+    overflow-x: hidden !important;
+  }
+  :host(:not(.intrinsic-width-layout):not(.fit-x-layout)) #vis,
+  :host(:not(.intrinsic-width-layout):not(.fit-x-layout)) .chart-container,
+  :host(:not(.intrinsic-width-layout):not(.fit-x-layout)) .vega-embed,
+  :host(:not(.intrinsic-width-layout):not(.fit-x-layout)) .vega-embed .chart-wrapper {
+    width: 100% !important;
+    overflow-x: hidden !important;
+  }
+  :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed > canvas,
+  :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed > svg,
+  :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed > .chart-wrapper > canvas,
+  :host(:not(.intrinsic-height-layout):not(.fit-x-layout)) .vega-embed > .chart-wrapper > svg {
+    max-height: 100% !important;
+  }
+  :host(:not(.intrinsic-width-layout)) .vega-embed > canvas,
+  :host(:not(.intrinsic-width-layout)) .vega-embed > svg,
+  :host(:not(.intrinsic-width-layout)) .vega-embed > .chart-wrapper > canvas,
+  :host(:not(.intrinsic-width-layout)) .vega-embed > .chart-wrapper > svg {
+    max-width: 100% !important;
+  }
+  .vega-embed > canvas,
+  .vega-embed > svg,
+  .vega-embed > .chart-wrapper > canvas,
+  .vega-embed > .chart-wrapper > svg {
+    display: block !important;
+  }
+  .vega-embed .vega-actions {
+    right: 0 !important;
+  }
+  .vega-embed .vega-actions::before {
+    right: 5px !important;
+  }
+  .vega-embed .vega-actions::after {
+    right: 6px !important;
+  }
+  .vega-embed .vega-actions .vega-fullscreen,
+  .vega-embed > .vega-fullscreen-close {
+    display: none !important;
+  }
+  .vega-bindings:empty {
+    display: none !important;
+  }
+`;
 
 const emitActivity = useEodashActivity();
 const chartSuppressor = createTransientSuppressor(
@@ -111,7 +191,12 @@ const { enableCompare, vegaEmbedOptions } = defineProps({
     /** @type {import("vue").PropType<import("vega-embed").EmbedOptions>} */
     type: Object,
     default() {
-      return { actions: true };
+      return {
+        actions:
+          /** @type {import("vega-embed").Actions & { fullscreen?: boolean }} */ ({
+            fullscreen: false,
+          }),
+      };
     },
   },
 });
@@ -125,16 +210,31 @@ const usedChartSpec = computed(() => {
 });
 
 /**
- * @param {any} spec
+ * @param {unknown} mark
+ * @returns {boolean}
+ */
+function isImageMarkValue(mark) {
+  if (mark === "image") return true;
+  if (mark && typeof mark === "object" && "type" in mark) {
+    return /** @type {{ type?: unknown }} */ (mark).type === "image";
+  }
+  return false;
+}
+
+/**
+ * @param {unknown} spec
  * @returns {boolean}
  */
 function hasImageMark(spec) {
-  if (!spec) return false;
-  if (spec.mark === "image" || spec.mark?.type === "image") return true;
-  if (Array.isArray(spec.layer)) {
-    return spec.layer.some(
-      (/** @type {any} */ layer) =>
-        layer.mark === "image" || layer.mark?.type === "image",
+  if (!spec || typeof spec !== "object") return false;
+  const record = /** @type {Record<string, unknown>} */ (spec);
+  if (isImageMarkValue(record.mark)) return true;
+  if (Array.isArray(record.layer)) {
+    return record.layer.some(
+      (layer) =>
+        Boolean(layer) &&
+        typeof layer === "object" &&
+        isImageMarkValue(/** @type {Record<string, unknown>} */ (layer).mark),
     );
   }
   return false;
@@ -144,12 +244,87 @@ const isImageChart = computed(() => {
   return hasImageMark(usedChartSpec.value);
 });
 
+/**
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function hasExplicitDimension(value) {
+  return (
+    typeof value === "number" ||
+    value === "step" ||
+    (typeof value === "object" && value !== null)
+  );
+}
+
+/**
+ * @param {unknown} autosize
+ * @returns {unknown}
+ */
+function getAutosizeType(autosize) {
+  if (typeof autosize === "string") return autosize;
+  if (autosize && typeof autosize === "object" && "type" in autosize) {
+    return /** @type {{ type?: unknown }} */ (autosize).type;
+  }
+  return undefined;
+}
+
 const isFitX = computed(() => {
   const spec = usedChartSpec.value;
-  if (!spec) return false;
-  const autosize = /** @type {any} */ (spec.autosize);
-  const fitX = spec.autosize === "fit-x" || autosize?.type === "fit-x";
-  return fitX && isImageChart.value;
+  if (!spec || typeof spec !== "object") return false;
+  const record = /** @type {Record<string, unknown>} */ (spec);
+  return getAutosizeType(record.autosize) === "fit-x" && isImageChart.value;
+});
+
+const isMultiView = computed(() => {
+  const spec = usedChartSpec.value;
+  if (!spec || typeof spec !== "object") return false;
+  const record = /** @type {Record<string, unknown>} */ (spec);
+  return (
+    "vconcat" in record ||
+    "hconcat" in record ||
+    "concat" in record ||
+    "facet" in record ||
+    "repeat" in record
+  );
+});
+
+/**
+ * Multi-view compositions (vconcat/hconcat/concat/facet/repeat), explicit numeric/step
+ * heights, and non-image specs with `autosize` of `"pad"`, `"none"`, or `"fit-x"` cannot
+ * use `height: "container"` without Vega-Lite dropping `.fit-y`.
+ */
+const isIntrinsicHeight = computed(() => {
+  if (isFitX.value) return false;
+  const spec = usedChartSpec.value;
+  if (!spec || typeof spec !== "object") return false;
+  const record = /** @type {Record<string, unknown>} */ (spec);
+  if (hasExplicitDimension(record.height)) {
+    return true;
+  }
+  const autosizeType = getAutosizeType(record.autosize);
+  if (
+    autosizeType === "pad" ||
+    autosizeType === "none" ||
+    autosizeType === "fit-x"
+  ) {
+    return true;
+  }
+  return isMultiView.value;
+});
+
+/**
+ * Specs with explicit non-container width or multi-view compositions without `width: "container"`
+ * render at their natural pixel width and scroll horizontally instead of compressing `<canvas>`.
+ */
+const isIntrinsicWidth = computed(() => {
+  if (isFitX.value) return false;
+  const spec = usedChartSpec.value;
+  if (!spec || typeof spec !== "object") return false;
+  const record = /** @type {Record<string, unknown>} */ (spec);
+  if (hasExplicitDimension(record.width)) {
+    return true;
+  }
+  return isMultiView.value && record.width !== "container";
 });
 
 const hasBindings = computed(() => {
@@ -158,51 +333,179 @@ const hasBindings = computed(() => {
 
   // Recursively search for any object with a 'bind' key that represents a physical UI input
   let found = false;
-  /** @param {any} obj */
+  /** @param {unknown} obj */
   const searchBindings = (obj) => {
     if (found || !obj || typeof obj !== "object") return;
+    const record = /** @type {Record<string, unknown>} */ (obj);
 
     // UI bindings that take up physical DOM space are objects with an 'input' property.
     if (
-      "bind" in obj &&
-      typeof obj.bind === "object" &&
-      obj.bind !== null &&
-      "input" in obj.bind
+      "bind" in record &&
+      typeof record.bind === "object" &&
+      record.bind !== null &&
+      "input" in record.bind
     ) {
       found = true;
       return;
     }
-    Object.values(obj).forEach(searchBindings);
+    Object.values(record).forEach(searchBindings);
   };
   searchBindings(spec);
   return found;
 });
 
+/** @type {import("vue").Ref<import("vega-embed").VisualizationSpec | null>} */
 const renderedChartSpec = ref(null);
+const containerEl = useTemplateRef("container");
+const frameEl = useTemplateRef("frame");
+const bindingsEl = useTemplateRef("bindingsEl");
+const eoxChartRef =
+  /** @type {Readonly<import("vue").ShallowRef<import("@eox/chart").EOxChart | null>>} */ (
+    useTemplateRef("eoxChartRef")
+  );
 
 /**
- * @param {any} data
- * @param {any} spec
+ * Disable Vega's built-in fullscreen menu item across all eodash charts so users rely on
+ * eodash's own maximize toggle (which preserves tooltips and dashboard interactions).
+ * @param {import("vega-embed").EmbedOptions} options
+ * @returns {import("vega-embed").EmbedOptions}
+ */
+function normalizeEmbedActions(options) {
+  if (options.actions === true) {
+    return {
+      ...options,
+      actions:
+        /** @type {import("vega-embed").Actions & { fullscreen?: boolean }} */ ({
+          fullscreen: false,
+        }),
+    };
+  }
+  if (typeof options.actions === "object" && options.actions !== null) {
+    const currentActions =
+      /** @type {import("vega-embed").Actions & { fullscreen?: boolean }} */ (
+        options.actions
+      );
+    if (currentActions.fullscreen !== false) {
+      return {
+        ...options,
+        actions:
+          /** @type {import("vega-embed").Actions & { fullscreen?: boolean }} */ ({
+            ...currentActions,
+            fullscreen: false,
+          }),
+      };
+    }
+  }
+  return options;
+}
+
+const effectiveVegaEmbedOptions = computed(() => {
+  const normalizedOptions = normalizeEmbedActions(vegaEmbedOptions);
+  if (
+    hasBindings.value &&
+    bindingsEl.value &&
+    normalizedOptions.bind === undefined
+  ) {
+    return {
+      ...normalizedOptions,
+      bind: bindingsEl.value,
+    };
+  }
+  return normalizedOptions;
+});
+
+watch(
+  [hasBindings, usedChartData, usedChartSpec],
+  ([hasBind, data, spec]) => {
+    if ((!hasBind || !data || !spec) && bindingsEl.value) {
+      bindingsEl.value.replaceChildren();
+    }
+  },
+  { flush: "post" },
+);
+
+/** @param {Event & { isUser?: boolean }} event */
+function onBindingsChange(event) {
+  if (!event.isTrusted && event.isUser !== true) return;
+  const target = event.target;
+  if (!(
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLSelectElement ||
+    target instanceof HTMLTextAreaElement
+  )) {
+    return;
+  }
+  const value =
+    target instanceof HTMLInputElement && target.type === "checkbox"
+      ? target.checked
+      : target.value;
+  const dispatchTarget = eoxChartRef.value ?? containerEl.value;
+  if (!dispatchTarget) return;
+  dispatchTarget.dispatchEvent(
+    new CustomEvent("eox:activity", {
+      detail: {
+        element: "eox-chart",
+        action: "change:binding",
+        payload: {
+          name:
+            target.getAttribute("name") ||
+            target.getAttribute("id") ||
+            target.className,
+          value,
+        },
+        originalEvent: event,
+      },
+      bubbles: true,
+      composed: true,
+    }),
+  );
+}
+
+/** @param {HTMLElement | null} chartNode */
+function ensureShadowStyles(chartNode) {
+  if (!chartNode?.shadowRoot) return;
+  if (!chartNode.shadowRoot.querySelector("#eodash-chart-styles")) {
+    const style = document.createElement("style");
+    style.id = "eodash-chart-styles";
+    style.textContent = EODASH_CHART_SHADOW_STYLE;
+    chartNode.shadowRoot.appendChild(style);
+  }
+}
+
+watch(
+  eoxChartRef,
+  (el) => {
+    ensureShadowStyles(el);
+  },
+  { flush: "post" },
+);
+
+/**
+ * @param {unknown} data
+ * @param {unknown} spec
  * @returns {string | null}
  */
 function getImageUrl(data, spec) {
   let url = findUrlInArray(data);
   if (url) return url;
 
-  if (spec && spec.data && Array.isArray(spec.data.values)) {
-    url = findUrlInArray(spec.data.values);
-    if (url) return url;
+  if (spec && typeof spec === "object" && "data" in spec) {
+    const specData = /** @type {{ data?: { values?: unknown } }} */ (spec).data;
+    if (specData && Array.isArray(specData.values)) {
+      url = findUrlInArray(specData.values);
+      if (url) return url;
+    }
   }
   return null;
 }
 
 /**
- * @param {any} arr
+ * @param {unknown} arr
  * @returns {string | null}
  */
 function findUrlInArray(arr) {
   if (!Array.isArray(arr) || arr.length === 0) return null;
-  const firstItem = arr[0];
+  const firstItem = /** @type {Record<string, unknown> | null} */ (arr[0]);
   if (!firstItem || typeof firstItem !== "object") return null;
   for (const key of Object.keys(firstItem)) {
     const val = firstItem[key];
@@ -240,13 +543,16 @@ const dynamicFitHeight = computed(() => {
   return Math.round(containerWidth.value * aspectRatio.value);
 });
 
-function updateWidth() {
+/** @param {number} [measuredWidth] */
+function updateWidth(measuredWidth) {
   const el = containerEl.value;
   if (el) {
-    const frame = el.querySelector(".chart-frame");
-    const newWidth = Math.round(
-      (frame ? frame.clientWidth : el.clientWidth) || 400,
-    );
+    const frame = frameEl.value ?? el.querySelector(".chart-frame");
+    const rawWidth =
+      typeof measuredWidth === "number" && measuredWidth > 0
+        ? Math.floor(measuredWidth)
+        : Math.floor((frame ? frame.clientWidth : el.clientWidth) || 400);
+    const newWidth = rawWidth || 400;
     if (Math.abs(containerWidth.value - newWidth) > 2) {
       containerWidth.value = newWidth;
     }
@@ -254,7 +560,11 @@ function updateWidth() {
 }
 
 watch(
-  [usedChartSpec, aspectRatio],
+  [
+    usedChartSpec,
+    aspectRatio,
+    () => (isFitX.value ? dynamicFitHeight.value : 0),
+  ],
   ([newSpec]) => {
     if (!newSpec) {
       renderedChartSpec.value = null;
@@ -262,133 +572,78 @@ watch(
     }
 
     // Create a deep copy so we can safely mutate it
-    const adjustedSpec = JSON.parse(JSON.stringify(newSpec));
+    const adjustedSpec =
+      /** @type {import("vega-embed").VisualizationSpec & Record<string, unknown>} */ (
+        JSON.parse(JSON.stringify(newSpec))
+      );
 
-    // Force the chart to be fully responsive to its CSS container width
-    adjustedSpec.width = "container";
+    const specRecord = /** @type {Record<string, unknown>} */ (newSpec);
+    if (hasExplicitDimension(specRecord.width)) {
+      adjustedSpec.width = specRecord.width;
+    } else if (!isIntrinsicWidth.value) {
+      adjustedSpec.width = "container";
+    }
 
-    // Set height dynamically based on container width and aspect ratio if fit-x,
-    // otherwise use "container" or custom numeric height.
-    const specAny = /** @type {any} */ (newSpec);
     if (isFitX.value) {
       adjustedSpec.height = dynamicFitHeight.value;
-    } else if (typeof specAny.height === "number") {
-      adjustedSpec.height = specAny.height;
-    } else {
+    } else if (hasExplicitDimension(specRecord.height)) {
+      adjustedSpec.height = specRecord.height;
+    } else if (!isIntrinsicHeight.value) {
       adjustedSpec.height = "container";
     }
 
-    // Delay passing the spec to eox-chart until the next DOM update cycle.
-    // This ensures the dynamic chartStyles are physically applied
-    // to the container BEFORE Vega calculates its canvas size.
+    // Defer until next DOM update so container styles and bindings slot ref are ready
+    // before Vega measures containerSize().
     nextTick(() => {
       renderedChartSpec.value = adjustedSpec;
-      chartRenderKey.value = Math.random(); // Force eox-chart to completely remount
-
-      // Force a browser-level resize event after the chart mounts.
-      // This tells Vega to re-read the container dimensions once the CSS has finished painting.
-      setTimeout(() => {
-        window.dispatchEvent(new Event("resize"));
-      }, 150);
     });
   },
   { immediate: true },
 );
 
-const chartRenderKey = ref(0);
-const containerEl = useTemplateRef("container");
-
 /** @type {MutationObserver | null} */
-let observer = null;
-/** @type {number | null} */
-let styleInterval = null;
+let overlayObserver = null;
+/** @type {ResizeObserver | null} */
+let frameResizeObserver = null;
 
 onMounted(() => {
   const el = containerEl.value;
   if (!el) return;
 
   updateWidth();
-  window.addEventListener("resize", updateWidth);
 
-  // Continuously inject basic styling for the bindings form to make it look decent
-  styleInterval = window.setInterval(() => {
-    if (el) {
-      const eoxChart = el.querySelector("eox-chart");
-      if (eoxChart && eoxChart.shadowRoot) {
-        if (!eoxChart.shadowRoot.querySelector("#eodash-chart-styles")) {
-          const style = document.createElement("style");
-          style.id = "eodash-chart-styles";
-          style.innerHTML = `
-            * {
-              box-sizing: border-box !important;
-            }
-            #vis {
-              min-height: 100px !important;
-              flex: 1 1 auto !important;
-            }
-            :host, .vega-embed {
-              display: flex !important;
-              flex-direction: column !important;
-              height: 100% !important;
-              padding: 0 !important;
-              margin: 0 !important;
-            }
-            .vega-bindings {
-              flex: 0 0 auto !important;
-              display: flex !important;
-              flex-wrap: wrap;
-              gap: 2px !important;
-              background: rgba(255, 255, 255, 0.85);
-              padding: 6px 12px !important;
-              border-radius: 6px;
-              box-shadow: 0 2px 5px rgba(0,0,0,0.15);
-              margin: 0 !important;
-              margin-top: -10px !important;
-              z-index: 10;
-            }
-            .vega-bindings:empty {
-              display: none !important;
-            }
-            .vega-embed > canvas, .vega-embed > svg {
-              height: 100% !important;
-              max-width: 100% !important;
-              object-fit: contain;
-            }
-            .vega-bind {
-              display: flex;
-              align-items: center;
-              gap: 6px;
-              margin-bottom: 0 !important;
-            }
-          `;
-          eoxChart.shadowRoot.appendChild(style);
-        }
-      }
-    }
-  }, 200);
+  if (typeof ResizeObserver !== "undefined" && frameEl.value) {
+    frameResizeObserver = new ResizeObserver((entries) => {
+      if (!isFitX.value) return;
+      const entry = entries[0];
+      updateWidth(entry ? entry.contentRect.width : undefined);
+    });
+    frameResizeObserver.observe(frameEl.value);
+  }
+
+  ensureShadowStyles(eoxChartRef.value);
 
   // For mobile view, handle overlay display changes
   const overlay = getOverlayParent(el);
   if (!overlay) return;
 
-  observer = new MutationObserver(async () => {
+  overlayObserver = new MutationObserver(() => {
     const style = getComputedStyle(overlay);
     const visible = style.display !== "none";
     if (visible) {
-      chartRenderKey.value = Math.random();
+      updateWidth();
     }
   });
 
-  observer.observe(overlay, {
+  overlayObserver.observe(overlay, {
     attributes: true,
     attributeFilter: ["style", "class"],
   });
 });
 
 onBeforeUnmount(() => {
-  window.removeEventListener("resize", updateWidth);
-  observer?.disconnect();
-  if (styleInterval) window.clearInterval(styleInterval);
+  frameResizeObserver?.disconnect();
+  overlayObserver?.disconnect();
 });
 
 const chartStyles = computed(() => {
@@ -400,8 +655,9 @@ const chartStyles = computed(() => {
     };
   }
   return {
-    height: "100%",
-    width: "100%",
+    height: isIntrinsicHeight.value ? "auto" : "100%",
+    width: isIntrinsicWidth.value ? "max-content" : "100%",
+    ...(isIntrinsicWidth.value ? { minWidth: "100%" } : {}),
   };
 });
 
@@ -415,57 +671,148 @@ function toggleLayout() {
 </script>
 
 <style>
-/* Force the outer dashboard panel wrapping this component to utilize 100% height in fullscreen mode */
-.bg-surface:not(:has(.eodash-process-container)):has(.eodash-chart-wrapper) {
+/* Lock standalone/fullscreen panel against scrollbar hysteresis on responsive container charts */
+.bg-surface:not(:has(.eodash-process-container)):has(
+    .eodash-chart-wrapper:not(.fit-x-layout):not(.intrinsic-height-layout)
+  ) {
   height: 100%;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+/* Keep vertical scrolling with stable scrollbar gutter for aspect-ratio or multi-view charts */
+.bg-surface:not(:has(.eodash-process-container)):has(
+    .eodash-chart-wrapper.fit-x-layout
+  ),
+.bg-surface:not(:has(.eodash-process-container)):has(
+    .eodash-chart-wrapper.intrinsic-height-layout
+  ) {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
 }
 </style>
 
 <style scoped>
 .eodash-chart-wrapper {
-  position: relative; /* Base for absolute toggle positioning */
-  height: 100%; /* Force full height in fullscreen layout */
-  flex-grow: 1;
-  min-height: 180px; /* Prevent chart from becoming unusably small */
+  position: relative;
+  height: 100%;
+  flex: 1 1 0;
+  min-height: 180px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
-.eodash-chart-wrapper.fit-x-layout {
+.eodash-chart-wrapper.fit-x-layout,
+.eodash-chart-wrapper.intrinsic-height-layout {
   height: auto !important;
+  flex: none;
+  overflow: visible;
 }
 .eodash-chart-wrapper.fit-x-maximized {
-  padding: 16px 10%; /* Elegant breathing room on the sides */
-  align-items: center; /* Center the document */
-  background: rgba(0, 0, 0, 0.03); /* Soft paper-like surrounding background */
-  overflow-y: auto; /* Enable scrolling on the wrapper itself if needed */
+  padding: 16px 10%;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.03);
+  box-sizing: border-box;
 }
 
 .chart-frame {
   position: relative;
-  flex-grow: 1;
-  min-height: 180px; /* Prevent chart from becoming unusably small */
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  contain: size layout;
+  box-sizing: border-box;
 }
 .chart-frame.fit-x-layout {
   height: auto !important;
+  flex: none;
+  min-height: 180px;
+  overflow: visible;
+  contain: none;
+}
+.chart-frame.intrinsic-height-layout {
+  height: auto !important;
+  flex: none;
+  min-height: 0;
+  overflow-y: hidden;
+  contain: none;
+}
+.chart-frame.intrinsic-width-layout {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  contain: none;
 }
 .eodash-chart-wrapper.fit-x-maximized .chart-frame {
   width: 100%;
-  max-width: 900px; /* Perfect max-width for an A4/portrait plot to stay sharp and readable */
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1); /* Elegant paper-like shadow */
+  max-width: 900px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
   background: white;
   border-radius: 8px;
 }
 
 eox-chart {
-  flex-grow: 1;
+  flex: 1 1 0;
   min-height: 0;
+  min-width: 0;
+  display: block;
+  overflow: hidden;
 }
 eox-chart.fit-x-layout {
+  flex: none;
   height: var(--fit-height) !important;
+}
+eox-chart.intrinsic-height-layout {
+  flex: none;
+  height: auto !important;
+  overflow: visible;
+}
+eox-chart.intrinsic-width-layout {
+  width: max-content !important;
+  min-width: 100%;
+  overflow: visible;
+}
+
+.eodash-chart-bindings {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 12px 6px;
+  box-sizing: border-box;
+  background: transparent;
+  border-radius: 6px;
+  z-index: 2;
+}
+.eodash-chart-bindings:empty {
+  display: none;
+}
+.eodash-chart-bindings :deep(.vega-bind) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  font-size: 0.85rem;
+}
+.eodash-chart-bindings :deep(select),
+.eodash-chart-bindings :deep(input) {
+  appearance: auto;
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px solid rgba(var(--v-theme-on-surface, 0, 0, 0), 0.25);
+  border-radius: 4px;
+  background-color: transparent;
+  color: rgb(var(--v-theme-on-surface, 0, 0, 0));
 }
 
 .chart-toggle {

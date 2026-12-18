@@ -120,7 +120,7 @@ describe("EodashChart", () => {
     await mountComponent(EodashChart);
 
     await expect.poll(() => chartEl()).toBeTruthy();
-    expect(chartEl()?.opt).toEqual({ actions: true });
+    expect(chartEl()?.opt).toEqual({ actions: { fullscreen: false } });
   });
 
   test("passes custom vega embed options from the prop", async () => {
