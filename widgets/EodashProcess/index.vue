@@ -3,7 +3,7 @@
     <p v-if="isGlobe" class="pa-4 text-body-2">
       Processing is available in the 2D map.
     </p>
-    <div v-show="!isGlobe">
+    <div v-show="!isGlobe" class="eodash-process-body">
       <div class="eodash-process-content">
         <ProcessList
           :map-element="mapElement"
@@ -374,8 +374,16 @@ eox-jsonform {
   overflow: hidden;
 }
 
+.eodash-process-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .eodash-process-content {
-  flex-grow: 1;
+  flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;

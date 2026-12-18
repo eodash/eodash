@@ -28,11 +28,9 @@
         'intrinsic-height-layout': isIntrinsicHeight,
         'intrinsic-width-layout': isIntrinsicWidth,
       }"
-      :style="{ paddingBottom: hasBindings ? '25px' : '0px' }"
     >
       <eox-chart
         v-if="usedChartData && renderedChartSpec"
-        :key="chartRenderKey"
         ref="eoxChartRef"
         .spec="toRaw(renderedChartSpec)"
         .dataValues="toRaw(usedChartData)"
@@ -246,17 +244,35 @@ const isImageChart = computed(() => {
   return hasImageMark(usedChartSpec.value);
 });
 
+/**
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function hasExplicitDimension(value) {
+  return (
+    typeof value === "number" ||
+    value === "step" ||
+    (typeof value === "object" && value !== null)
+  );
+}
+
+/**
+ * @param {unknown} autosize
+ * @returns {unknown}
+ */
+function getAutosizeType(autosize) {
+  if (typeof autosize === "string") return autosize;
+  if (autosize && typeof autosize === "object" && "type" in autosize) {
+    return /** @type {{ type?: unknown }} */ (autosize).type;
+  }
+  return undefined;
+}
+
 const isFitX = computed(() => {
   const spec = usedChartSpec.value;
   if (!spec || typeof spec !== "object") return false;
   const record = /** @type {Record<string, unknown>} */ (spec);
-  const autosize = record.autosize;
-  const fitX =
-    autosize === "fit-x" ||
-    (Boolean(autosize) &&
-      typeof autosize === "object" &&
-      /** @type {{ type?: unknown }} */ (autosize).type === "fit-x");
-  return fitX && isImageChart.value;
+  return getAutosizeType(record.autosize) === "fit-x" && isImageChart.value;
 });
 
 const isMultiView = computed(() => {
@@ -273,18 +289,23 @@ const isMultiView = computed(() => {
 });
 
 /**
- * Multi-view compositions (vconcat/hconcat/concat/facet/repeat) and explicit numeric or step
- * heights cannot use `height: "container"` without Vega-Lite dropping `.fit-y`.
+ * Multi-view compositions (vconcat/hconcat/concat/facet/repeat), explicit numeric/step
+ * heights, and non-image specs with `autosize` of `"pad"`, `"none"`, or `"fit-x"` cannot
+ * use `height: "container"` without Vega-Lite dropping `.fit-y`.
  */
 const isIntrinsicHeight = computed(() => {
   if (isFitX.value) return false;
   const spec = usedChartSpec.value;
   if (!spec || typeof spec !== "object") return false;
   const record = /** @type {Record<string, unknown>} */ (spec);
+  if (hasExplicitDimension(record.height)) {
+    return true;
+  }
+  const autosizeType = getAutosizeType(record.autosize);
   if (
-    typeof record.height === "number" ||
-    record.height === "step" ||
-    (typeof record.height === "object" && record.height !== null)
+    autosizeType === "pad" ||
+    autosizeType === "none" ||
+    autosizeType === "fit-x"
   ) {
     return true;
   }
@@ -300,11 +321,7 @@ const isIntrinsicWidth = computed(() => {
   const spec = usedChartSpec.value;
   if (!spec || typeof spec !== "object") return false;
   const record = /** @type {Record<string, unknown>} */ (spec);
-  if (
-    typeof record.width === "number" ||
-    record.width === "step" ||
-    (typeof record.width === "object" && record.width !== null)
-  ) {
+  if (hasExplicitDimension(record.width)) {
     return true;
   }
   return isMultiView.value && record.width !== "container";
@@ -339,7 +356,6 @@ const hasBindings = computed(() => {
 
 /** @type {import("vue").Ref<import("vega-embed").VisualizationSpec | null>} */
 const renderedChartSpec = ref(null);
-const chartRenderKey = ref(0);
 const containerEl = useTemplateRef("container");
 const frameEl = useTemplateRef("frame");
 const bindingsEl = useTemplateRef("bindingsEl");
@@ -527,13 +543,16 @@ const dynamicFitHeight = computed(() => {
   return Math.round(containerWidth.value * aspectRatio.value);
 });
 
-function updateWidth() {
+/** @param {number} [measuredWidth] */
+function updateWidth(measuredWidth) {
   const el = containerEl.value;
   if (el) {
     const frame = frameEl.value ?? el.querySelector(".chart-frame");
-    const newWidth = Math.round(
-      (frame ? frame.clientWidth : el.clientWidth) || 400,
-    );
+    const rawWidth =
+      typeof measuredWidth === "number" && measuredWidth > 0
+        ? Math.floor(measuredWidth)
+        : Math.floor((frame ? frame.clientWidth : el.clientWidth) || 400);
+    const newWidth = rawWidth || 400;
     if (Math.abs(containerWidth.value - newWidth) > 2) {
       containerWidth.value = newWidth;
     }
@@ -559,11 +578,7 @@ watch(
       );
 
     const specRecord = /** @type {Record<string, unknown>} */ (newSpec);
-    if (
-      typeof specRecord.width === "number" ||
-      specRecord.width === "step" ||
-      (typeof specRecord.width === "object" && specRecord.width !== null)
-    ) {
+    if (hasExplicitDimension(specRecord.width)) {
       adjustedSpec.width = specRecord.width;
     } else if (!isIntrinsicWidth.value) {
       adjustedSpec.width = "container";
@@ -571,11 +586,7 @@ watch(
 
     if (isFitX.value) {
       adjustedSpec.height = dynamicFitHeight.value;
-    } else if (
-      typeof specRecord.height === "number" ||
-      specRecord.height === "step" ||
-      (typeof specRecord.height === "object" && specRecord.height !== null)
-    ) {
+    } else if (hasExplicitDimension(specRecord.height)) {
       adjustedSpec.height = specRecord.height;
     } else if (!isIntrinsicHeight.value) {
       adjustedSpec.height = "container";
@@ -600,13 +611,12 @@ onMounted(() => {
   if (!el) return;
 
   updateWidth();
-  window.addEventListener("resize", updateWidth);
 
   if (typeof ResizeObserver !== "undefined" && frameEl.value) {
-    frameResizeObserver = new ResizeObserver(() => {
-      if (isFitX.value) {
-        updateWidth();
-      }
+    frameResizeObserver = new ResizeObserver((entries) => {
+      if (!isFitX.value) return;
+      const entry = entries[0];
+      updateWidth(entry ? entry.contentRect.width : undefined);
     });
     frameResizeObserver.observe(frameEl.value);
   }
@@ -621,7 +631,7 @@ onMounted(() => {
     const style = getComputedStyle(overlay);
     const visible = style.display !== "none";
     if (visible) {
-      chartRenderKey.value = Math.random();
+      updateWidth();
     }
   });
 
@@ -632,7 +642,6 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  window.removeEventListener("resize", updateWidth);
   frameResizeObserver?.disconnect();
   overlayObserver?.disconnect();
 });
@@ -779,8 +788,6 @@ eox-chart.intrinsic-width-layout {
   align-items: center;
   gap: 4px 12px;
   padding: 4px 12px 6px;
-  margin-top: -25px;
-  min-height: 25px;
   box-sizing: border-box;
   background: transparent;
   border-radius: 6px;
@@ -788,9 +795,6 @@ eox-chart.intrinsic-width-layout {
 }
 .eodash-chart-bindings:empty {
   display: none;
-  margin-top: 0;
-  min-height: 0;
-  padding: 0;
 }
 .eodash-chart-bindings :deep(.vega-bind) {
   display: flex;
