@@ -444,6 +444,9 @@ export interface EodashStore {
 
     /** Projection code of the 2D map. Change it with {@link selectMapProjection} */
     mapProjection: import("vue").WritableComputedRef<string>;
+
+    /** Web Mercator zoom level from which the mosaic shows; other projections use the same ground resolution */
+    mosaicMinZoom: import("vue").Ref<number>;
   };
   actions: {
     /**

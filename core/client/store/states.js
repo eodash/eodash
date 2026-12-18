@@ -27,6 +27,9 @@ export const mapPosition = ref([]);
 
 export const registeredProjections = ["EPSG:4326", "EPSG:3857"];
 
+/** Web Mercator zoom level from which the mosaic shows; other projections use the same ground resolution. */
+export const mosaicMinZoom = ref(7.5);
+
 /** Projection code the selected collection declares. For the map's projection, use {@link mapProjection}. */
 export const availableMapProjection = ref("");
 
