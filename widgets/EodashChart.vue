@@ -782,7 +782,7 @@ eox-chart.intrinsic-width-layout {
   margin-top: -25px;
   min-height: 25px;
   box-sizing: border-box;
-  background: rgba(255, 255, 255, 0.85);
+  background: transparent;
   border-radius: 6px;
   z-index: 2;
 }
@@ -807,7 +807,7 @@ eox-chart.intrinsic-width-layout {
   padding: 2px 6px;
   border: 1px solid rgba(var(--v-theme-on-surface, 0, 0, 0), 0.25);
   border-radius: 4px;
-  background-color: rgb(var(--v-theme-surface, 255, 255, 255));
+  background-color: transparent;
   color: rgb(var(--v-theme-on-surface, 0, 0, 0));
 }
 
