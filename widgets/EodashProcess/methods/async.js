@@ -52,7 +52,6 @@ export async function pollProcessStatus({
       });
 
     if (processReport?.status === "failed") {
-      isPolling.value = false;
       throw new Error("Process failed.", { cause: processReport });
     }
 

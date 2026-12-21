@@ -1,6 +1,8 @@
 import {
   createLayerConfigHelpers,
   extractLayerLegend,
+  getProjection,
+  getProjectionCode,
   mergeGeojsons,
 } from "@eodash/stac/helpers";
 import axios from "@/plugins/axios";
@@ -287,6 +289,7 @@ export async function creatAsyncProcessLayerDefinitions(
   /** @type {import("@eox/map").EoxLayer[]} */
   const layers = [];
   const flatStyles = await fetchProcessStyles(endpointLink);
+  const projection = getProjectionCode(getProjection(selectedStac));
 
   for (const resultItem of processResults) {
     const flatStyleJSON = extractStyleFromResult(resultItem, flatStyles);
@@ -325,11 +328,7 @@ export async function creatAsyncProcessLayerDefinitions(
               type: "GeoTIFF",
               normalize: !style,
               sources: resultItem.urls.map((url) => ({ url })),
-              //@ts-expect-error TODO
-              ...(selectedStac["eodash:mapProjection"]?.["name"] && {
-                //@ts-expect-error TODO
-                projection: selectedStac["eodash:mapProjection"]["name"],
-              }),
+              ...(projection && { projection }),
             },
             ...(style && { style }),
           }),

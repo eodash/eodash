@@ -18,10 +18,13 @@ import {
   datetime,
 } from "@/store/states";
 import { processCharts, processLayers, processSTAC } from "./outputs";
-import { handleLayersCustomEndpoints } from "./custom-endpoints/layers";
-import { handleChartCustomEndpoints } from "./custom-endpoints/chart";
+import { BUILT_IN_ENDPOINTS, handleCustomEndpoints } from "./custom-endpoints";
 import { useSTAcStore } from "@/store/stac";
-import { LAYER_ID_SEPARATOR } from "@eodash/stac/helpers";
+import {
+  LAYER_ID_SEPARATOR,
+  getProjection,
+  getProjectionCode,
+} from "@eodash/stac/helpers";
 import axios from "@/plugins/axios";
 import { useGetSubCodeId } from "@/composables";
 import { getLayers, getCompareLayers, setDatetime } from "@/store/actions";
@@ -302,55 +305,73 @@ export async function handleProcesses({
     const layerId = selectedStac.value?.id ?? "";
     const usedChartSpec = enableCompare ? compareChartSpec : chartSpec;
     const usedChartData = enableCompare ? compareChartData : chartData;
-    let tempChartSpec = null;
-    [tempChartSpec, usedChartData.value] = await processCharts({
-      links: serviceLinks,
+    /** @type {import("vega-lite").TopLevelSpec | null} */
+    const spec = specUrl
+      ? await axios.get(specUrl).then((resp) => resp.data)
+      : null;
+    const endpointsProcess = handleCustomEndpoints(BUILT_IN_ENDPOINTS, {
+      links: serviceLinks ?? [],
       jsonformValue: { ...(jsonformValue ?? {}) },
       rawJsonformValue,
       jsonformSchema: jsonformSchema.value,
-      enableCompare,
       selectedStac: selectedStac.value,
-      specUrl,
+      spec,
       isPolling,
       jobs,
-      customEndpointsHandler: handleChartCustomEndpoints,
+      enableCompare,
     });
 
-    if (Object.keys(usedChartData.value ?? {}).length) {
-      processResults.value.push(usedChartData.value);
-    }
-
-    //@ts-expect-error we assume that the spec data is of type InlineData
-    if (Object.keys(tempChartSpec?.data?.values ?? {}).length) {
-      //@ts-expect-error we assume that the spec data is of type InlineData
-      processResults.value.push(tempChartSpec?.data.values);
-    }
-    if (tempChartSpec && !("background" in tempChartSpec)) {
-      tempChartSpec["background"] = "transparent";
-    }
-    usedChartSpec.value = tempChartSpec;
-
-    await processSTAC(
-      serviceLinks,
-      jsonformValue,
-      mapElement?.id === "compare",
+    const formSchema = jsonformSchema.value;
+    /** @type {ReturnType<typeof processCharts>} */
+    const chartProcess = endpointsProcess.then(({ chart: endpointChart }) =>
+      endpointChart
+        ? [structuredClone(endpointChart), {}]
+        : processCharts({
+            links: serviceLinks,
+            jsonformValue: { ...(jsonformValue ?? {}) },
+            rawJsonformValue,
+            jsonformSchema: formSchema,
+            spec,
+          }),
     );
-
-    const newLayers = await processLayers({
-      isPolling,
+    const stacProcess = processSTAC(serviceLinks, jsonformValue, enableCompare);
+    const layersProcess = processLayers({
       links: serviceLinks,
       jsonformValue: { ...(jsonformValue ?? {}) },
-      jsonformSchema: jsonformSchema.value,
-      selectedStac: selectedStac.value,
-      enableCompare: mapElement?.id === "compare",
       layerId,
       origBbox,
-      jobs,
-      customLayersHandler: handleLayersCustomEndpoints,
-      projection: /** @type {{name?:string}} */ (
-        selectedStac.value["eodash:mapProjection"]
-      )?.["name"],
+      projection: getProjectionCode(getProjection(selectedStac.value)),
     });
+
+    const [endpoints, chart, layers, stac] = await Promise.allSettled([
+      endpointsProcess,
+      chartProcess,
+      layersProcess,
+      stacProcess,
+    ]);
+
+    if (chart.status === "fulfilled") {
+      const [tempChartSpec, tempChartData] = chart.value;
+      usedChartData.value = tempChartData;
+      if (Object.keys(usedChartData.value ?? {}).length) {
+        processResults.value.push(usedChartData.value);
+      }
+
+      //@ts-expect-error we assume that the spec data is of type InlineData
+      if (Object.keys(tempChartSpec?.data?.values ?? {}).length) {
+        //@ts-expect-error we assume that the spec data is of type InlineData
+        processResults.value.push(tempChartSpec?.data.values);
+      }
+      if (tempChartSpec && !("background" in tempChartSpec)) {
+        tempChartSpec["background"] = "transparent";
+      }
+      usedChartSpec.value = tempChartSpec;
+    }
+
+    const newLayers = [
+      ...(endpoints.status === "fulfilled" ? endpoints.value.layers : []),
+      ...(layers.status === "fulfilled" ? layers.value : []),
+    ];
 
     // save layers results
     if (newLayers.length) {
@@ -367,6 +388,11 @@ export async function handleProcesses({
 
     applyProcessLayersToMap(mapElement, newLayers);
     loading.value = false;
+
+    const failure = [endpoints, chart, layers, stac].find(
+      (result) => result.status === "rejected",
+    );
+    if (failure) throw failure.reason;
   } catch (error) {
     console.error("[eodash] Error while running process:", error);
     loading.value = false;

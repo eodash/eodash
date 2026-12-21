@@ -1,5 +1,5 @@
 import axios from "@/plugins/axios";
-import { getBboxProperty } from "../../utils";
+import { getBboxProperty } from "../utils";
 import { eodashCollections, eodashCompareCollections } from "@/store/stac";
 import { getDatetimeProperty, isSTACItem } from "@eodash/stac/helpers";
 
@@ -7,20 +7,16 @@ import { getDatetimeProperty, isSTACItem } from "@eodash/stac/helpers";
  * @param {import("^/EodashProcess/types").CustomEnpointInput} inputs
  */
 export async function handleVedaEndpoint({
-  links,
+  link: vedaLink,
+  spec,
   jsonformSchema,
   jsonformValue,
   enableCompare = false,
 }) {
-  const vedaLink = links.find(
-    (link) =>
-      link.rel === "service" &&
-      (link.endpoint === "veda" || link.endpoint === "veda_stac"),
-  );
-  if (!vedaLink) {
-    return;
+  if (!spec) {
+    return {};
   }
-  const vedaEndpoint = vedaLink?.href;
+  const vedaEndpoint = vedaLink.href;
   const bboxProperty = getBboxProperty(jsonformSchema);
   // this should be type geojson
   const bboxGeoJSON = JSON.parse(jsonformValue[bboxProperty]);
@@ -56,7 +52,15 @@ export async function handleVedaEndpoint({
     }),
   );
   // Filter out the nulls (failed requests) before returning
-  return results.filter((result) => result !== null);
+  return {
+    chart: {
+      ...spec,
+      data: {
+        ...spec.data,
+        values: results.filter((result) => result !== null),
+      },
+    },
+  };
 }
 
 /**

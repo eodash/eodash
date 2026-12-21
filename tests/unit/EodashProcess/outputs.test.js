@@ -10,7 +10,6 @@ import {
   L_CHART_CSV,
   L_CHART_JSON_GET,
   L_CHART_JSON_POST,
-  L_CUSTOM_LAYERS,
   L_LAYERS_MIXED,
   S_MULTIQUERY,
   serviceLink,
@@ -21,6 +20,12 @@ const axiosMock = {
   get: vi.spyOn(axios, "get"),
   post: vi.spyOn(axios, "post"),
 };
+
+/**
+ * handleProcesses loads the spec before processCharts, through the same axios
+ * @param {string} url
+ **/
+const loadSpec = async (url) => (await axios.get(url)).data;
 
 describe("processImage", () => {
   test("builds a static image layer per image/png service link", () => {
@@ -105,31 +110,6 @@ describe("processLayers", () => {
       await processLayers({ links: undefined, jsonformValue: {} }),
     ).toEqual([]);
   });
-
-  test("prepends custom-endpoint layers before the standard ones", async () => {
-    const customLayersHandler = vi
-      .fn()
-      .mockResolvedValue([
-        { type: "Tile", properties: { id: "custom" }, source: { url: "c" } },
-      ]);
-
-    const layers = await processLayers({
-      links: [
-        serviceLink("application/geo+json", "vec", "https://x/vec.json"),
-        ...L_CUSTOM_LAYERS,
-      ],
-      jsonformValue: {},
-      selectedStac: { id: "coll" },
-      jsonformSchema: {},
-      customLayersHandler,
-    });
-
-    expect(customLayersHandler).toHaveBeenCalled();
-    expect(layers.map((/** @type {any} */ l) => l.properties.id)).toEqual([
-      "custom",
-      "vec_process",
-    ]);
-  });
 });
 
 describe("processCharts", () => {
@@ -150,7 +130,7 @@ describe("processCharts", () => {
     const [spec] = await processCharts({
       links: L_CHART_JSON_GET,
       jsonformValue: {},
-      specUrl: "https://x/spec.json",
+      spec: await loadSpec("https://x/spec.json"),
     });
 
     expect(spec.data.values).toEqual([{ x: 1, y: 2 }]);
@@ -170,7 +150,7 @@ describe("processCharts", () => {
     const [spec] = await processCharts({
       links: L_CHART_JSON_POST,
       jsonformValue: { metric: "ndvi" },
-      specUrl: "https://x/spec.json",
+      spec: await loadSpec("https://x/spec.json"),
     });
 
     expect(axiosMock.post).toHaveBeenCalledWith("https://x/data.json", {
@@ -194,7 +174,7 @@ describe("processCharts", () => {
         }),
       ],
       jsonformValue: {},
-      specUrl: "https://x/spec.json",
+      spec: await loadSpec("https://x/spec.json"),
     });
 
     expect(axiosMock.post).not.toHaveBeenCalled();
@@ -228,7 +208,7 @@ describe("processCharts", () => {
       ],
       jsonformValue: { aoi: ["a", "b"] },
       jsonformSchema: S_MULTIQUERY,
-      specUrl: "https://x/spec.json",
+      spec: await loadSpec("https://x/spec.json"),
     });
 
     expect(axiosMock.get).toHaveBeenCalledWith("https://x/data.json?aoi=a");
@@ -249,7 +229,7 @@ describe("processCharts", () => {
       links: L_CHART_JSON_POST,
       jsonformValue: { metric: "x" },
       jsonformSchema: S_MULTIQUERY,
-      specUrl: "https://x/spec.json",
+      spec: await loadSpec("https://x/spec.json"),
     });
 
     expect(axiosMock.post).not.toHaveBeenCalled();
@@ -264,13 +244,13 @@ describe("processCharts", () => {
     const [spec] = await processCharts({
       links: L_CHART_CSV,
       jsonformValue: {},
-      specUrl: "https://x/spec.json",
+      spec: await loadSpec("https://x/spec.json"),
     });
 
     expect(spec.data.url).toBe("https://x/data.csv");
   });
 
-  test("returns [null, null] when there is no spec url", async () => {
+  test("returns [null, null] when there is no spec", async () => {
     expect(
       await processCharts({
         links: [serviceLink("application/json", "s", "https://x/d.json")],
@@ -295,33 +275,12 @@ describe("processCharts", () => {
         serviceLink("application/json", "B", "https://x/b.json"),
       ],
       jsonformValue: {},
-      specUrl: "https://x/spec.json",
+      spec: await loadSpec("https://x/spec.json"),
     });
 
     expect(spec.data.values).toEqual({ A: [{ a: 1 }], B: [{ b: 2 }] });
     // The raw per-link data is returned alongside the spec (becomes chartData).
     expect(dataValues).toEqual({ A: [{ a: 1 }], B: [{ b: 2 }] });
-  });
-
-  test("uses custom-endpoint data when the handler returns some", async () => {
-    axiosMock.get.mockResolvedValue({
-      data: { mark: "line", data: { values: [] } },
-    });
-    const customEndpointsHandler = vi.fn().mockResolvedValue([{ custom: 1 }]);
-
-    const [spec] = await processCharts({
-      links: [
-        serviceLink("application/json", "A", "https://x/a.json", {
-          endpoint: "sentinelhub",
-        }),
-      ],
-      jsonformValue: { foo: 1 },
-      specUrl: "https://x/spec.json",
-      customEndpointsHandler,
-    });
-
-    expect(customEndpointsHandler).toHaveBeenCalled();
-    expect(spec.data.values).toEqual([{ custom: 1 }]);
   });
 });
 
