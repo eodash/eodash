@@ -16,7 +16,12 @@ import {
 } from "@/utils/states";
 import { updateIndicatorLayers } from "@/eodashSTAC/layers";
 import { flatStylesToStyleFunction } from "ol/render/canvas/style.js";
-import { mountAsyncComponent, stubCustomElement } from "../../support/mount";
+import {
+  mockEodash,
+  mockTemplate,
+  mountAsyncComponent,
+  stubCustomElement,
+} from "../../support/mount";
 
 // `layers.js` reaches for the extent transform; the zoom itself is unit tested
 vi.mock("@eox/map", () => ({ transformExtent: (/** @type {any} */ e) => e }));
@@ -101,6 +106,16 @@ stubCustomElement(
   },
 );
 
+/**
+ * The map reads the layout gap from the active template, which the app always has.
+ * @param {Parameters<typeof mountAsyncComponent>[1]} [options]
+ */
+const mountMap = (options = {}) =>
+  mountAsyncComponent(EodashMap, {
+    eodash: mockEodash({ template: mockTemplate() }),
+    ...options,
+  });
+
 /** @returns {(Element & Record<string, any>) | null} The main eox-map element. */
 const mainMap = () => document.querySelector("eox-map#main");
 /** @returns {(Element & Record<string, any>) | undefined} The main tooltip element. */
@@ -125,7 +140,7 @@ describe("EodashMap", () => {
 
   describe("eox-map property wiring", () => {
     test("clones the base layers onto the map", async () => {
-      await mountAsyncComponent(EodashMap, {
+      await mountMap({
         props: {
           baseLayers: [{ type: "Tile", properties: { id: "custom-base" } }],
         },
@@ -141,13 +156,13 @@ describe("EodashMap", () => {
     test("publishes zoomToExtent for the layer update to read", async () => {
       const state = { stac: { selectedStac: { id: "coll" } } };
 
-      await mountAsyncComponent(EodashMap, {
+      await mountMap({
         props: { zoomToExtent: true },
         initialState: state,
       });
       await expect.poll(() => shouldZoomToExtent.value).toBe(true);
 
-      await mountAsyncComponent(EodashMap, {
+      await mountMap({
         props: { zoomToExtent: false },
         initialState: state,
       });
@@ -156,7 +171,7 @@ describe("EodashMap", () => {
     });
 
     test("binds center, zoom, controls and animation options onto eox-map", async () => {
-      await mountAsyncComponent(EodashMap, {
+      await mountMap({
         props: { center: [10, 20], zoom: 6 },
       });
 
@@ -170,7 +185,7 @@ describe("EodashMap", () => {
     });
 
     test("formats cursor coordinates through the MousePosition control", async () => {
-      await mountAsyncComponent(EodashMap);
+      await mountMap();
 
       await expect.poll(() => mainMap()?.controls?.MousePosition).toBeTruthy();
       const format = mainMap()?.controls.MousePosition.coordinateFormat;
@@ -180,7 +195,7 @@ describe("EodashMap", () => {
     });
 
     test("binds Geolocation control onto eox-map when enabled", async () => {
-      await mountAsyncComponent(EodashMap, {
+      await mountMap({
         props: { btns: { enableGeolocation: true } },
       });
 
@@ -202,7 +217,7 @@ describe("EodashMap", () => {
     ]);
 
     test("banners what ol rejects rather than losing it to vue", async () => {
-      await mountAsyncComponent(EodashMap, {
+      await mountMap({
         props: { baseLayers: brokenStyle },
       });
 
@@ -218,7 +233,7 @@ describe("EodashMap", () => {
     });
 
     test("keeps the map usable after a rejected assignment", async () => {
-      await mountAsyncComponent(EodashMap, {
+      await mountMap({
         props: { baseLayers: brokenStyle, center: [10, 20] },
       });
 
@@ -233,7 +248,7 @@ describe("EodashMap", () => {
       seed.main = [
         { id: "temp", title: "Temperature", decimals: 1, appendix: "°C" },
       ];
-      await mountAsyncComponent(EodashMap);
+      await mountMap();
 
       await expect.poll(() => mainTooltip()?.propertyTransform).toBeTruthy();
       expect(
@@ -243,7 +258,7 @@ describe("EodashMap", () => {
 
     test("falls back to the tooltip adapter when no property matches", async () => {
       tooltipAdapter.value = () => ({ key: "adapted", value: "x" });
-      await mountAsyncComponent(EodashMap);
+      await mountMap();
 
       await expect.poll(() => mainTooltip()?.propertyTransform).toBeTruthy();
       expect(
@@ -253,7 +268,7 @@ describe("EodashMap", () => {
 
     test("formats location title on hover when declared in tooltipProperties", async () => {
       seed.main = [{ id: "title", title: "Location" }];
-      await mountAsyncComponent(EodashMap);
+      await mountMap();
 
       await expect.poll(() => mainTooltip()?.propertyTransform).toBeTruthy();
       expect(
@@ -267,7 +282,7 @@ describe("EodashMap", () => {
 
   describe("buttons gating", () => {
     test("disables the toolbar buttons when nothing is selected", async () => {
-      await mountAsyncComponent(EodashMap);
+      await mountMap();
 
       await expect.poll(() => btnsCapture.props).toBeTruthy();
       expect(btnsCapture.props.exportMap).toBe(false);
@@ -276,7 +291,7 @@ describe("EodashMap", () => {
 
     test("forwards the toolbar flags once an indicator is selected", async () => {
       indicator.value = "collA";
-      await mountAsyncComponent(EodashMap, {
+      await mountMap({
         props: { btns: { enableExportMap: true, enableGlobe: false } },
       });
 
@@ -287,7 +302,7 @@ describe("EodashMap", () => {
 
     test("forwards geolocation once an indicator is selected", async () => {
       indicator.value = "collA";
-      await mountAsyncComponent(EodashMap, {
+      await mountMap({
         props: { btns: { enableGeolocation: true } },
       });
 
@@ -298,7 +313,7 @@ describe("EodashMap", () => {
 
   describe("compare", () => {
     test("enables compare only with a selected compare stac", async () => {
-      await mountAsyncComponent(EodashMap, {
+      await mountMap({
         props: { enableCompare: true },
         initialState: { stac: { selectedCompareStac: { id: "c" } } },
       });

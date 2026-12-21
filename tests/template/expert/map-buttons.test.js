@@ -35,22 +35,36 @@ const routes = {
 };
 
 // The panels switch layout through eox-layout container queries, the buttons
-// through the window width; both have to agree at every width.
+// through the window width; 1920 and 1940 fall where the two used to disagree.
 const WIDTHS = [1440, 1920, 1940, 2560];
 
 describe("expert template - map buttons", () => {
   /** @type {Awaited<ReturnType<typeof bootTemplate>>} */
   let ctx;
 
-  /** Labels of the map buttons whose center is covered by another element. */
-  const coveredButtons = () =>
-    [...ctx.container.querySelectorAll(".map-buttons button")]
-      .filter((button) => {
-        const { x, y, width, height } = button.getBoundingClientRect();
-        const hit = document.elementFromPoint(x + width / 2, y + height / 2);
-        return !button.contains(hit);
-      })
-      .map((button) => button.textContent?.trim());
+  // Panels draw on top of the map buttons anywhere inside their layout slot. The
+  // slot is used rather than a hit test, because a panel's visible box is only as
+  // tall as the content it managed to load.
+  /** Map buttons overlapping a panel slot, each with the panel it overlaps. */
+  const coveredButtons = () => {
+    const panels = [...ctx.container.querySelectorAll("eox-layout-item.panel")];
+    return [...ctx.container.querySelectorAll(".map-buttons button")].flatMap(
+      (button) => {
+        const b = button.getBoundingClientRect();
+        return panels
+          .filter((panel) => {
+            const p = panel.getBoundingClientRect();
+            return (
+              b.left < p.right &&
+              b.right > p.left &&
+              b.top < p.bottom &&
+              b.bottom > p.top
+            );
+          })
+          .map((panel) => `${button.textContent?.trim()} over #${panel.id}`);
+      },
+    );
+  };
 
   beforeAll(async () => {
     serveByPath(axiosMock, routes);
@@ -59,8 +73,8 @@ describe("expert template - map buttons", () => {
     // The Information panel shares the buttons' rows on the right side.
     await vi.waitFor(
       () => {
-        if (!ctx.query("eox-stacinfo") || !ctx.query(".map-buttons button")) {
-          throw new Error("panel or map buttons not rendered");
+        if (!ctx.query("#Information") || !ctx.query(".map-buttons button")) {
+          throw new Error("Information panel or map buttons not rendered");
         }
       },
       { timeout: TIMEOUT },
