@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import EodashItemFilter from "^/EodashItemFilter.vue";
 import { compareIndicator, indicator } from "@/store/states";
-import { mockEodash, mountAsyncComponent } from "../../support/mount";
+import { mountAsyncComponent } from "../../support/mount";
 
 vi.mock("@eox/itemfilter", () => ({}));
 
@@ -10,16 +10,13 @@ describe("EodashItemFilter activity wiring", () => {
     [false, "primary", "IND_PRIMARY"],
     [true, "compare", "IND_COMPARE"],
   ])(
-    "wires useSubCode indicator selection and bubbling child eox-itemfilter enrichment (compare=%s)",
+    "wires collection id indicator selection and bubbling child eox-itemfilter enrichment (compare=%s)",
     async (enableCompare, expectedContext, expectedActiveIndicator) => {
       indicator.value = "IND_PRIMARY";
       compareIndicator.value = "IND_COMPARE";
       try {
-        const eodash = mockEodash();
-        eodash.options = { ...eodash.options, useSubCode: true };
         await mountAsyncComponent(EodashItemFilter, {
           props: { enableCompare },
-          eodash,
         });
         const element = document.querySelector("eox-itemfilter");
         if (!element) throw new Error("Missing itemfilter");
@@ -47,18 +44,17 @@ describe("EodashItemFilter activity wiring", () => {
           Object.assign(
             new CustomEvent("select", {
               detail: {
-                id: "collection-uuid",
-                subcode: "N1_SUB",
-                href: "collection-n1",
-                title: "Nitrogen",
+                id: "NO2",
+                href: "collection-no2",
+                title: "Nitrogen Dioxide",
               },
             }),
             { isUser: true },
           ),
         );
         expect(activity.mock.calls[1][0].detail.payload).toMatchObject({
-          id: "collection-uuid",
-          indicator: "N1_SUB",
+          id: "NO2",
+          indicator: "NO2",
           context: expectedContext,
         });
       } finally {

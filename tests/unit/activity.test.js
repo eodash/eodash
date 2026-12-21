@@ -1,6 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
 import TileLayer from "ol/layer/Tile";
-import { getSubCodeId } from "@/composables";
 import {
   dispatchEodashActivity,
   enrichChildActivity,
@@ -231,19 +230,6 @@ describe("application activity dispatcher", () => {
       indicator.value = "";
       compareIndicator.value = "";
     }
-  });
-
-  test("getSubCodeId resolves non-empty subcode when enabled and falls back to id", () => {
-    expect(getSubCodeId(null, true)).toBe("");
-    expect(
-      getSubCodeId({ id: "uuid-1", subcode: "N1_SUB", href: "h" }, true),
-    ).toBe("N1_SUB");
-    expect(getSubCodeId({ id: "uuid-1", subcode: "", href: "h" }, true)).toBe(
-      "uuid-1",
-    );
-    expect(
-      getSubCodeId({ id: "uuid-1", subcode: "N1_SUB", href: "h" }, false),
-    ).toBe("uuid-1");
   });
 
   test("diffLayerConfigKeys identifies only modified form controls against previous values or schema defaults", () => {

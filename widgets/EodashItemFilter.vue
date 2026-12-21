@@ -14,12 +14,10 @@
 </template>
 <script setup>
 import { useSTAcStore } from "@/store/stac";
-import { getSubCodeId } from "@/composables";
 import { useSelectionActivity } from "@/composables/useSelectionActivity";
-import { eodashKey } from "@/utils/keys";
 import { isFirstLoad } from "@/utils/states";
 import { indicator, poi } from "@/store/states";
-import { computed, inject, ref } from "vue";
+import { computed, ref } from "vue";
 
 if (!customElements.get("eox-itemfilter")) {
   await import("@eox/itemfilter");
@@ -128,7 +126,6 @@ const selectCompareIndicator = createSelect(
   store.loadSelectedCompareSTAC,
   store.resetSelectedCompareSTAC,
 );
-const eodash = inject(eodashKey, undefined);
 const { select: reportSelection, onActivity } = useSelectionActivity(
   "indicator-change",
   () => (props.enableCompare ? "compare" : "primary"),
@@ -136,13 +133,11 @@ const { select: reportSelection, onActivity } = useSelectionActivity(
 /** @param {CustomEvent<import('@eodash/stac').STACLink>} evt */
 const onSelect = async (evt) => {
   const item = evt.detail;
-  const indicatorCode = getSubCodeId(
-    item,
-    Boolean(eodash?.options?.useSubCode),
-  );
+  const indicatorId =
+    item && typeof item.id === "string" && item.id ? item.id : null;
   reportSelection(
     evt,
-    item ? { ...item, indicator: indicatorCode || null } : { indicator: null },
+    item ? { ...item, indicator: indicatorId } : { indicator: null },
   );
   if (props.enableCompare) {
     selectCompareIndicator(item);

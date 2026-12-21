@@ -467,34 +467,22 @@ export const useEmitLayersUpdate = async (event, mapEl, layers) => {
 };
 
 /**
- * Resolve a collection, item, or link identifier, preferring a non-empty
- * `subcode` when `useSubCode` is enabled.
- *
- * @param {import("@eodash/stac").STACCollection | import("@eodash/stac").STACLink | import("@eodash/stac").STACItem | null | undefined} collection
- * @param {boolean} [useSubCode=false]
- * @returns {string}
- */
-export const getSubCodeId = (collection, useSubCode = false) => {
-  if (!collection) {
-    return "";
-  }
-  if (
-    useSubCode &&
-    typeof collection.subcode === "string" &&
-    collection.subcode
-  ) {
-    return collection.subcode;
-  }
-  return typeof collection.id === "string" ? collection.id : "";
-};
-
-/**
  * @param {import("@eodash/stac").STACCollection | import("@eodash/stac").STACLink | import("@eodash/stac").STACItem | null} collection
  * @returns {string} - Returns the collection id or subcode if `useSubCode` is enabled
  */
 export const useGetSubCodeId = (collection) => {
   const eodash = useEodash();
-  return getSubCodeId(collection, Boolean(eodash?.options?.useSubCode));
+
+  if (!collection) {
+    return "";
+  }
+
+  if (eodash?.options?.useSubCode) {
+    return typeof collection.subcode === "string"
+      ? collection.subcode
+      : /** @type {string} */ (collection.id);
+  }
+  return /** @type {string} */ (collection.id);
 };
 
 /**
