@@ -30,7 +30,7 @@ Every dashboard interaction emits an `eox:activity` envelope with `element: "eo-
 }
 ```
 
-`context` is `primary` or `compare`. When an indicator is active for that pane (or selected via `indicator-change`), `payload.indicator` carries the active indicator identifier matching the `indicator` / `compareindicator` URL parameter. The same action names apply to normal and comparison widgets; consumers do not need separate handlers for each side.
+`context` is `primary` or `compare`. When an indicator or point of interest is active for that pane (or selected via `indicator-change` / `poi-change`), `payload.indicator` and `payload.poi` carry the active identifiers matching the `indicator` / `compareindicator` and `poi` / `comparepoi` URL parameters. The same action names apply to normal and comparison widgets; consumers do not need separate handlers for each side.
 
 | Action | Meaning |
 | --- | --- |
@@ -46,4 +46,4 @@ Every dashboard interaction emits an `eox:activity` envelope with `element: "eo-
 | `map-view-change` | Map view updates on `moveend` (2D or 3D globe), including both user pan/zoom interactions and programmatic transitions (fly-tos, extent zooms, and 2D/3D switches). Includes geographic center `x`/`y`, zoom `z`, and `mapId`. |
 | `map-button-open` | A user opens a supported map toolbar panel. Includes a stable button `id` and `mapId`. |
 
-EOxElements retain ownership of their native `eox:activity` events (such as STAC information link clicks). Where eodash translates a child interaction into a dashboard-level `eo-dash` action, it suppresses the corresponding child `eox:activity` event at the widget boundary to avoid duplicate telemetry. Unsuppressed child `eox:activity` events bubbling through eodash widgets and `<eo-dash>` are enriched with `payload.context` (`primary` or `compare`) and `payload.indicator` (when an indicator is active for that pane).
+EOxElements retain ownership of their native `eox:activity` events (such as STAC information link clicks). Where eodash translates a child interaction into a dashboard-level `eo-dash` action, it suppresses the corresponding child `eox:activity` event at the widget boundary to avoid duplicate telemetry. Unsuppressed child `eox:activity` events bubbling through eodash widgets and `<eo-dash>` are enriched with `payload.context` (`primary` or `compare`), `payload.indicator`, and `payload.poi` (when active for that pane).

@@ -5,7 +5,7 @@ import {
   enrichChildActivity,
   diffLayerConfigKeys,
 } from "@/composables/useActivity";
-import { compareIndicator, indicator } from "@/store/states";
+import { compareIndicator, comparePoi, indicator, poi } from "@/store/states";
 
 describe("application activity dispatcher", () => {
   test("emits eox:activity across a shadow boundary with compare context", () => {
@@ -262,5 +262,90 @@ describe("application activity dispatcher", () => {
     expect(diffLayerConfigKeys(undefined, { opacity: 0.5 })).toEqual([
       "opacity",
     ]);
+  });
+
+  test("attaches active poi for primary and compare contexts while honoring explicit null clears", () => {
+    const target = new EventTarget();
+    const listener = vi.fn();
+    target.addEventListener("eox:activity", listener);
+    indicator.value = "NO2";
+    compareIndicator.value = "SO2";
+    poi.value = "AT1";
+    comparePoi.value = "DE2";
+    try {
+      dispatchEodashActivity(
+        target,
+        "date-change",
+        { datetime: "2026-01-01T00:00:00.000Z" },
+        undefined,
+        "primary",
+      );
+      dispatchEodashActivity(
+        target,
+        "process-execute",
+        { processId: "proc-1" },
+        undefined,
+        "compare",
+      );
+      dispatchEodashActivity(
+        target,
+        "poi-change",
+        { poi: null },
+        undefined,
+        "compare",
+      );
+
+      expect(listener.mock.calls[0][0].detail.payload).toEqual({
+        datetime: "2026-01-01T00:00:00.000Z",
+        indicator: "NO2",
+        poi: "AT1",
+        context: "primary",
+      });
+      expect(listener.mock.calls[1][0].detail.payload).toEqual({
+        processId: "proc-1",
+        indicator: "SO2",
+        poi: "DE2",
+        context: "compare",
+      });
+      expect(listener.mock.calls[2][0].detail.payload).toEqual({
+        indicator: "SO2",
+        poi: null,
+        context: "compare",
+      });
+
+      const childEvent = new CustomEvent("eox:activity", {
+        detail: {
+          element: "eox-stacinfo",
+          action: "click:link",
+          payload: { href: "https://example.com/item.json" },
+        },
+      });
+      enrichChildActivity(childEvent, "primary");
+      expect(childEvent.detail.payload).toEqual({
+        href: "https://example.com/item.json",
+        indicator: "NO2",
+        poi: "AT1",
+        context: "primary",
+      });
+
+      const formEvent = new CustomEvent("eox:activity", {
+        detail: {
+          element: "eox-feedback",
+          action: "submit",
+          payload: new FormData(),
+        },
+      });
+      enrichChildActivity(formEvent, "compare");
+      expect(formEvent.detail.payload).toMatchObject({
+        indicator: "SO2",
+        poi: "DE2",
+        context: "compare",
+      });
+    } finally {
+      indicator.value = "";
+      compareIndicator.value = "";
+      poi.value = "";
+      comparePoi.value = "";
+    }
   });
 });

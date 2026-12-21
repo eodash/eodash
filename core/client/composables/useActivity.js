@@ -1,5 +1,5 @@
 import { getCurrentInstance } from "vue";
-import { compareIndicator, indicator } from "@/store/states";
+import { compareIndicator, comparePoi, indicator, poi } from "@/store/states";
 
 /** @typedef {"primary" | "compare"} ActivityContext */
 
@@ -16,27 +16,47 @@ function getActiveIndicator(context) {
 }
 
 /**
- * Merge `context` and the active non-empty `indicator` into an activity payload,
- * preserving an explicit non-empty `payload.indicator` or explicit `null` clear
- * while omitting empty-string `indicator` values when no indicator is active.
+ * Resolve the active point-of-interest identifier for a dashboard pane context.
+ * @param {ActivityContext} context
+ * @returns {string}
+ */
+function getActivePoi(context) {
+  return context === "compare" ? comparePoi.value : poi.value;
+}
+
+/**
+ * Resolve an explicit override (`null` or non-empty string) against a store fallback.
+ * @param {unknown} explicit
+ * @param {string} active
+ * @returns {string | null | undefined}
+ */
+function resolveContextField(explicit, active) {
+  if (explicit === null) return null;
+  if (typeof explicit === "string" && explicit) return explicit;
+  return active || undefined;
+}
+
+/**
+ * Merge `context` and the active non-empty `indicator` and `poi` into an
+ * activity payload, preserving explicit non-empty overrides or explicit `null`
+ * clears while omitting empty-string values when unselected.
  *
  * @param {Record<string, unknown>} payload
  * @param {ActivityContext} context
  * @returns {Record<string, unknown>}
  */
 function buildContextualPayload(payload, context) {
-  const activeIndicator = getActiveIndicator(context);
-  const { indicator: explicitIndicator, ...rest } = payload;
-  const resolvedIndicator =
-    explicitIndicator === null
-      ? null
-      : typeof explicitIndicator === "string" && explicitIndicator
-        ? explicitIndicator
-        : activeIndicator || undefined;
+  const { indicator: explicitIndicator, poi: explicitPoi, ...rest } = payload;
+  const resolvedIndicator = resolveContextField(
+    explicitIndicator,
+    getActiveIndicator(context),
+  );
+  const resolvedPoi = resolveContextField(explicitPoi, getActivePoi(context));
   return {
     ...(resolvedIndicator !== undefined
       ? { indicator: resolvedIndicator }
       : {}),
+    ...(resolvedPoi !== undefined ? { poi: resolvedPoi } : {}),
     ...rest,
     context,
   };
@@ -122,12 +142,15 @@ export function enrichChildActivity(event, context = "primary") {
     enriched = buildContextualPayload(plain, resolvedContext);
   } else if (Array.isArray(rawPayload)) {
     const activeIndicator = getActiveIndicator(context);
+    const activePoi = getActivePoi(context);
     enriched = Object.assign([...rawPayload], {
       ...(activeIndicator ? { indicator: activeIndicator } : {}),
+      ...(activePoi ? { poi: activePoi } : {}),
       context,
     });
   } else {
     const activeIndicator = getActiveIndicator(context);
+    const activePoi = getActivePoi(context);
     const maybeGetter =
       typeof rawPayload === "object" &&
       typeof (/** @type {{ get?: unknown }} */ (rawPayload).get) === "function"
@@ -140,6 +163,7 @@ export function enrichChildActivity(event, context = "primary") {
       ...(typeof id === "string" && id ? { id } : {}),
       ...(typeof title === "string" && title ? { title } : {}),
       ...(activeIndicator ? { indicator: activeIndicator } : {}),
+      ...(activePoi ? { poi: activePoi } : {}),
       context,
     };
   }

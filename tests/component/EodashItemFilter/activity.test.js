@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import EodashItemFilter from "^/EodashItemFilter.vue";
-import { compareIndicator, indicator } from "@/store/states";
+import { compareIndicator, comparePoi, indicator, poi } from "@/store/states";
 import { mountAsyncComponent } from "../../support/mount";
 
 vi.mock("@eox/itemfilter", () => ({}));
@@ -14,6 +14,8 @@ describe("EodashItemFilter activity wiring", () => {
     async (enableCompare, expectedContext, expectedActiveIndicator) => {
       indicator.value = "IND_PRIMARY";
       compareIndicator.value = "IND_COMPARE";
+      poi.value = "POI_PRIMARY";
+      comparePoi.value = "POI_COMPARE";
       try {
         await mountAsyncComponent(EodashItemFilter, {
           props: { enableCompare },
@@ -38,6 +40,7 @@ describe("EodashItemFilter activity wiring", () => {
           resultsCount: 2,
           context: expectedContext,
           indicator: expectedActiveIndicator,
+          poi: enableCompare ? "POI_COMPARE" : "POI_PRIMARY",
         });
 
         element.dispatchEvent(
@@ -55,11 +58,14 @@ describe("EodashItemFilter activity wiring", () => {
         expect(activity.mock.calls[1][0].detail.payload).toMatchObject({
           id: "NO2",
           indicator: "NO2",
+          poi: null,
           context: expectedContext,
         });
       } finally {
         indicator.value = "";
         compareIndicator.value = "";
+        poi.value = "";
+        comparePoi.value = "";
       }
     },
   );

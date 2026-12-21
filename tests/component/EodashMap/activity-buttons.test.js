@@ -254,6 +254,7 @@ describe("map toolbar opening activity", () => {
           title: null,
           collection: null,
           indicator: null,
+          poi: null,
         },
         expect.any(MouseEvent),
         "compare",

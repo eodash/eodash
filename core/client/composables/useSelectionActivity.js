@@ -32,7 +32,7 @@ export const useSelectionActivity = (action, context) => {
 
   /**
    * @param {CustomEvent & { isUser?: boolean, originalEvent?: Event }} event
-   * @param {{ id?: string, indicator?: string | null, href?: string, title?: string, collection?: string } | null} selection
+   * @param {{ id?: string, indicator?: string | null, poi?: string | null, href?: string, title?: string, collection?: string } | null} selection
    */
   const select = (event, selection) => {
     if (event.isUser !== true) return;
@@ -43,6 +43,9 @@ export const useSelectionActivity = (action, context) => {
       collection: selection?.collection ?? null,
       ...(selection && "indicator" in selection
         ? { indicator: selection.indicator ?? null }
+        : {}),
+      ...(selection && "poi" in selection
+        ? { poi: selection.poi ?? null }
         : {}),
     };
     emitActivity(action, payload, event.originalEvent ?? event, context());

@@ -137,7 +137,9 @@ const onSelect = async (evt) => {
     item && typeof item.id === "string" && item.id ? item.id : null;
   reportSelection(
     evt,
-    item ? { ...item, indicator: indicatorId } : { indicator: null },
+    item
+      ? { ...item, indicator: indicatorId, poi: null }
+      : { indicator: null, poi: null },
   );
   if (props.enableCompare) {
     selectCompareIndicator(item);

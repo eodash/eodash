@@ -378,6 +378,7 @@ const openCompare = (event) => {
         title: null,
         collection: null,
         indicator: null,
+        poi: null,
       },
       event,
       "compare",
