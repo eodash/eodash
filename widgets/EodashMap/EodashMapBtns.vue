@@ -136,6 +136,7 @@
     </button>
     <PopUp
       v-model="showCompareIndicators"
+      context="compare"
       :max-width="popupMaxWidth"
       :width="popupWidth"
       :max-height="popupMaxHeight"

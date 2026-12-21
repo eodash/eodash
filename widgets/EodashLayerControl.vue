@@ -55,8 +55,8 @@ import {
 } from "@/composables/useActivity";
 
 const emitActivity = useEodashActivity();
-/** @type {WeakMap<import("ol/layer").Layer, Record<string, unknown>>} */
-const previousLayerConfigs = new WeakMap();
+/** @type {Map<string, Record<string, unknown>>} */
+const previousLayerConfigs = new Map();
 
 /** @param {CustomEvent<{element?: string; action?: string}>} event */
 const onChildActivity = (event) => {
@@ -237,17 +237,27 @@ const onLayerConfigChange = (evt) => {
 
   // remember the selection on the collection that built the layer, so it
   // survives a time/item rebuild
+  const context = props.map === "second" ? "compare" : "primary";
+  const layerKey = `${context}:${String(layer.get("id") ?? "")}`;
   const layerConfig = layer.get("_jsonDefinition")?.properties?.layerConfig;
   const schemaProps =
     layer.get("layerConfig")?.schema?.properties ??
     layerConfig?.schema?.properties;
+  const prevConfig =
+    previousLayerConfigs.get(layerKey) ??
+    (layerConfig?.value && typeof layerConfig.value === "object"
+      ? layerConfig.value
+      : undefined);
   const changedKeys = diffLayerConfigKeys(
-    previousLayerConfigs.get(layer),
+    prevConfig,
     jsonformValue,
     schemaProps,
   );
   if (jsonformValue && typeof jsonformValue === "object") {
-    previousLayerConfigs.set(layer, JSON.parse(JSON.stringify(jsonformValue)));
+    previousLayerConfigs.set(
+      layerKey,
+      JSON.parse(JSON.stringify(jsonformValue)),
+    );
   }
 
   findReaderByLayerId(eodashCols, layer.get("id"))?.persistLayerConfig(
@@ -272,7 +282,7 @@ const onLayerConfigChange = (evt) => {
         ...(changedKeys.length ? { changedKeys } : {}),
       },
       evt,
-      props.map === "second" ? "compare" : "primary",
+      context,
     );
   }
 };
@@ -280,6 +290,7 @@ const onLayerConfigChange = (evt) => {
 onBeforeUnmount(() => {
   clearTimeout(timeout);
   clearTimeout(layerConfigTimeout);
+  previousLayerConfigs.clear();
 });
 </script>
 <style scoped>

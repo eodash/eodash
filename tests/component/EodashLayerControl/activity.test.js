@@ -286,6 +286,52 @@ describe("EodashLayerControl activity", () => {
         field: "config",
         changedKeys: ["vminmax"],
       });
+
+      // Rebuilding the OL layer instance on time/item change must keep the baseline
+      const rebuiltLayer = new TileLayer({
+        properties: {
+          id: "SO_salinity;:;2026-12-07T00:00:00Z;:;Sea Water Salinity;:;EPSG:3413",
+          title: "Sea Water Salinity",
+          _jsonDefinition: {
+            properties: {
+              layerConfig: {
+                schema: {
+                  properties: {
+                    colormap_name: { type: "string", default: "viridis" },
+                    vminmax: {
+                      type: "object",
+                      format: "minmax",
+                      properties: {
+                        vmin: { type: "number", default: 30 },
+                        vmax: { type: "number", default: 36 },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+      dispatch(
+        el,
+        "layerConfig:change",
+        {
+          layer: rebuiltLayer,
+          jsonformValue: {
+            colormap_name: "magma",
+            vminmax: { vmin: 32, vmax: 36 },
+          },
+        },
+        true,
+      );
+      expect(activities).toHaveLength(2);
+      expect(activities[1].payload).toMatchObject({
+        context: "compare",
+        indicator: "SO_salinity",
+        field: "config",
+        changedKeys: ["colormap_name"],
+      });
     } finally {
       indicator.value = "";
       compareIndicator.value = "";

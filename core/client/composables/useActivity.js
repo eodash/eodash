@@ -132,25 +132,27 @@ export function enrichChildActivity(event, context = "primary") {
   }
 
   /** @type {object} */
+  /** @type {unknown} */
+  const rawContext =
+    typeof rawPayload === "object" &&
+    rawPayload !== null &&
+    "context" in rawPayload
+      ? /** @type {{ context?: unknown }} */ (rawPayload).context
+      : undefined;
+  const resolvedContext =
+    rawContext === "compare" || rawContext === "primary" ? rawContext : context;
+
   let enriched;
-  if (rawPayload == null || isPlainObject(rawPayload)) {
-    const plain = rawPayload ?? {};
-    const resolvedContext =
-      plain.context === "compare" || plain.context === "primary"
-        ? /** @type {ActivityContext} */ (plain.context)
-        : context;
-    enriched = buildContextualPayload(plain, resolvedContext);
+  if (rawPayload == null) {
+    enriched = buildContextualPayload({}, resolvedContext);
+  } else if (isPlainObject(rawPayload)) {
+    enriched = buildContextualPayload(rawPayload, resolvedContext);
   } else if (Array.isArray(rawPayload)) {
-    const activeIndicator = getActiveIndicator(context);
-    const activePoi = getActivePoi(context);
-    enriched = Object.assign([...rawPayload], {
-      ...(activeIndicator ? { indicator: activeIndicator } : {}),
-      ...(activePoi ? { poi: activePoi } : {}),
-      context,
-    });
+    enriched = Object.assign(
+      [...rawPayload],
+      buildContextualPayload({}, resolvedContext),
+    );
   } else {
-    const activeIndicator = getActiveIndicator(context);
-    const activePoi = getActivePoi(context);
     const maybeGetter =
       typeof rawPayload === "object" &&
       typeof (/** @type {{ get?: unknown }} */ (rawPayload).get) === "function"
@@ -162,9 +164,7 @@ export function enrichChildActivity(event, context = "primary") {
       value: rawPayload,
       ...(typeof id === "string" && id ? { id } : {}),
       ...(typeof title === "string" && title ? { title } : {}),
-      ...(activeIndicator ? { indicator: activeIndicator } : {}),
-      ...(activePoi ? { poi: activePoi } : {}),
-      context,
+      ...buildContextualPayload({}, resolvedContext),
     };
   }
 

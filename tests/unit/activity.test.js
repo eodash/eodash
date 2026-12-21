@@ -341,6 +341,21 @@ describe("application activity dispatcher", () => {
         poi: "DE2",
         context: "compare",
       });
+
+      const arrayPayload = Object.assign(["a", "b"], { context: "compare" });
+      const arrayEvent = new CustomEvent("eox:activity", {
+        detail: {
+          element: "eox-drawtools",
+          action: "draw:update",
+          payload: arrayPayload,
+        },
+      });
+      enrichChildActivity(arrayEvent, "primary");
+      expect(arrayEvent.detail.payload).toMatchObject({
+        indicator: "SO2",
+        poi: "DE2",
+        context: "compare",
+      });
     } finally {
       indicator.value = "";
       compareIndicator.value = "";

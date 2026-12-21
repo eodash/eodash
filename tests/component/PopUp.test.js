@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { h } from "vue";
 import PopUp from "^/PopUp.vue";
-import { indicator } from "@/store/states";
+import { compareIndicator, comparePoi, indicator } from "@/store/states";
 import { mountAsyncComponent, mountComponent } from "../support/mount";
 
 const divWidget = {
@@ -144,6 +144,48 @@ describe("PopUp", () => {
       });
     } finally {
       indicator.value = "";
+    }
+  });
+
+  test("enriches teleported child eox-* activity with compare context when context prop is compare", async () => {
+    compareIndicator.value = "SO2";
+    comparePoi.value = "DE2";
+    try {
+      const onActivity = vi.fn();
+      const { screen } = await mountComponent(PopUp, {
+        props: {
+          modelValue: true,
+          context: "compare",
+          "onEox:activity": onActivity,
+        },
+        slots: { default: () => h("div", "Compare popup source") },
+      });
+
+      screen
+        .getByText("Compare popup source")
+        .element()
+        .dispatchEvent(
+          new CustomEvent("eox:activity", {
+            detail: {
+              element: "eox-itemfilter",
+              action: "search",
+              payload: { query: "sulfur", resultsCount: 3 },
+            },
+            bubbles: true,
+            composed: true,
+          }),
+        );
+
+      expect(onActivity.mock.calls[0][0].detail.payload).toEqual({
+        query: "sulfur",
+        resultsCount: 3,
+        context: "compare",
+        indicator: "SO2",
+        poi: "DE2",
+      });
+    } finally {
+      compareIndicator.value = "";
+      comparePoi.value = "";
     }
   });
 });
