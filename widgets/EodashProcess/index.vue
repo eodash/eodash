@@ -1,5 +1,11 @@
 <template>
-  <div ref="container" class="eodash-process-container">
+  <div
+    ref="container"
+    class="eodash-process-container"
+    @eox:activity="
+      enrichChildActivity($event, enableCompare ? 'compare' : 'primary')
+    "
+  >
     <p v-if="isGlobe" class="pa-4 text-body-2">
       Processing is available in the 2D map.
     </p>
@@ -57,7 +63,10 @@ import "@eox/chart";
 import "@eox/drawtools";
 import "@eox/jsonform";
 import { useSTAcStore } from "@/store/stac";
-import { useEodashActivity } from "@/composables/useActivity";
+import {
+  useEodashActivity,
+  enrichChildActivity,
+} from "@/composables/useActivity";
 import { storeToRefs } from "pinia";
 import { computed, ref, useTemplateRef, watch } from "vue";
 import ProcessList from "./ProcessList.vue";
@@ -249,7 +258,6 @@ const downloadResults = (event) => {
     emitActivity(
       "process-download",
       {
-        indicator: currentIndicator.value,
         source: "download-button",
         fileCount: results.length,
       },
@@ -303,7 +311,6 @@ const startProcess = async (event) => {
       "process-execute",
       {
         processId: currentSelectedStac.value?.id,
-        indicator: currentIndicator.value,
         parameters: jsonformEl.value?.value,
         source:
           triggerEvent.type === "click" ? "execute-button" : "auto-execute",
@@ -338,7 +345,6 @@ const startProcess = async (event) => {
       {
         poi: currentPoi,
         previousPoi: previousPoi || null,
-        indicator: currentIndicator.value,
         mapId: mapElement.value?.id,
       },
       triggerEvent,

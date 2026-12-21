@@ -1,4 +1,8 @@
-import { useEodashActivity, createTransientSuppressor } from "./useActivity";
+import {
+  useEodashActivity,
+  createTransientSuppressor,
+  enrichChildActivity,
+} from "./useActivity";
 
 /**
  * Attribute selections at their UI entry point, not from subsequent store updates.
@@ -28,7 +32,7 @@ export const useSelectionActivity = (action, context) => {
 
   /**
    * @param {CustomEvent & { isUser?: boolean, originalEvent?: Event }} event
-   * @param {{ id?: string, href?: string, title?: string, collection?: string } | null} selection
+   * @param {{ id?: string, indicator?: string | null, href?: string, title?: string, collection?: string } | null} selection
    */
   const select = (event, selection) => {
     if (event.isUser !== true) return;
@@ -37,6 +41,9 @@ export const useSelectionActivity = (action, context) => {
       href: selection?.href ?? null,
       title: selection?.title ?? null,
       collection: selection?.collection ?? null,
+      ...(selection && "indicator" in selection
+        ? { indicator: selection.indicator ?? null }
+        : {}),
     };
     emitActivity(action, payload, event.originalEvent ?? event, context());
     suppressor.mark({
@@ -47,7 +54,11 @@ export const useSelectionActivity = (action, context) => {
   };
 
   /** @param {CustomEvent<{ action?: string, payload?: { id?: string, href?: string } | null }>} event */
-  const onActivity = (event) => suppressor.intercept(event);
+  const onActivity = (event) => {
+    if (!suppressor.intercept(event)) {
+      enrichChildActivity(event, context());
+    }
+  };
 
   return { select, onActivity };
 };
@@ -73,5 +84,7 @@ export function filterTimeControlActivity(event, extraActions = []) {
     )
   ) {
     event.stopPropagation();
+    return;
   }
+  enrichChildActivity(event, "primary");
 }

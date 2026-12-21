@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import TileLayer from "ol/layer/Tile";
 import EodashLayerControl from "^/EodashLayerControl.vue";
-import { mapEl, mapCompareEl } from "@/store/states";
+import {
+  compareIndicator,
+  indicator,
+  mapEl,
+  mapCompareEl,
+} from "@/store/states";
 import { updateGeoZarrBands, updateLayerUrl } from "@/eodashSTAC/helpers";
 import {
   layerControlFormValue,
@@ -161,4 +166,129 @@ describe("EodashLayerControl activity", () => {
       expect(activities).toHaveLength(5);
     },
   );
+
+  test.each([
+    ["first", "primary", "NO2"],
+    ["second", "compare", "SO2"],
+  ])(
+    "enriches dashboard and unsuppressed child eox-layercontrol events with active indicator (map=%s)",
+    async (map, expectedContext, expectedIndicator) => {
+      indicator.value = "NO2";
+      compareIndicator.value = "SO2";
+      try {
+        const mapElement = document.createElement("eox-map");
+        const targetMap = /** @type {import("@eox/map").EOxMap} */ (mapElement);
+        if (map === "second") mapCompareEl.value = targetMap;
+        else mapEl.value = targetMap;
+        await mountAsyncComponent(EodashLayerControl, {
+          props: { map, datetimeDebounce: 10 },
+          initialState: {
+            stac: {
+              selectedStac: { id: "NO2" },
+              selectedCompareStac: { id: "SO2" },
+            },
+          },
+        });
+        const el = element("eox-layercontrol");
+        const layer = new TileLayer({
+          properties: { id: "layer-1", title: "Layer 1" },
+        });
+        dispatch(
+          el,
+          "layerConfig:change",
+          { layer, jsonformValue: { opacity: 0.5 } },
+          true,
+        );
+        childActivity(el, "eox-layercontrol", "change:opacity", {
+          layerId: "layer-1",
+          value: 0.5,
+        });
+        expect(activities[0].payload).toMatchObject({
+          context: expectedContext,
+          indicator: expectedIndicator,
+          changedKeys: ["opacity"],
+        });
+        expect(activities[1]).toEqual({
+          element: "eox-layercontrol",
+          action: "change:opacity",
+          payload: {
+            layerId: "layer-1",
+            value: 0.5,
+            context: expectedContext,
+            indicator: expectedIndicator,
+          },
+        });
+      } finally {
+        indicator.value = "";
+        compareIndicator.value = "";
+      }
+    },
+  );
+
+  test("reports only changedKeys across consecutive config edits and distinguishes primary vs compare with identical indicator", async () => {
+    indicator.value = "SO_salinity";
+    compareIndicator.value = "SO_salinity";
+    try {
+      const mainMap = /** @type {import("@eox/map").EOxMap} */ (
+        document.createElement("eox-map")
+      );
+      const secondMap = /** @type {import("@eox/map").EOxMap} */ (
+        document.createElement("eox-map")
+      );
+      mapEl.value = mainMap;
+      mapCompareEl.value = secondMap;
+
+      await mountAsyncComponent(EodashLayerControl, {
+        props: { map: "second", datetimeDebounce: 10 },
+        initialState: {
+          stac: {
+            selectedStac: { id: "SO_salinity" },
+            selectedCompareStac: { id: "SO_salinity" },
+          },
+        },
+      });
+      const el = element("eox-layercontrol");
+      const layer = new TileLayer({
+        properties: {
+          id: "SO_salinity;:;2026-12-07T00:00:00Z;:;Sea Water Salinity;:;EPSG:3413",
+          title: "Sea Water Salinity",
+        },
+      });
+      dispatch(
+        el,
+        "layerConfig:change",
+        {
+          layer,
+          jsonformValue: {
+            colormap_name: "haline",
+            vminmax: { vmin: 30, vmax: 36 },
+          },
+        },
+        false,
+      );
+      dispatch(
+        el,
+        "layerConfig:change",
+        {
+          layer,
+          jsonformValue: {
+            colormap_name: "haline",
+            vminmax: { vmin: 32, vmax: 36 },
+          },
+        },
+        true,
+      );
+
+      expect(activities).toHaveLength(1);
+      expect(activities[0].payload).toMatchObject({
+        context: "compare",
+        indicator: "SO_salinity",
+        field: "config",
+        changedKeys: ["vminmax"],
+      });
+    } finally {
+      indicator.value = "";
+      compareIndicator.value = "";
+    }
+  });
 });

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import EodashChart from "^/EodashChart.vue";
 import {
+  compareIndicator,
   datetime,
+  indicator,
   chartData,
   chartSpec,
   compareChartData,
@@ -118,6 +120,54 @@ describe("EodashChart activity", () => {
       dispatch(el, "click:item", { item: { datum: { date: NEXT } } });
       await expect.poll(() => datetime.value).toBe(NEXT);
       expect(activities).toHaveLength(3);
+    },
+  );
+
+  test.each([
+    [false, "primary", "NO2"],
+    [true, "compare", "SO2"],
+  ])(
+    "enriches chart date-change and child eox-chart activity with active indicator (enableCompare=%s)",
+    async (enableCompare, expectedContext, expectedIndicator) => {
+      indicator.value = "NO2";
+      compareIndicator.value = "SO2";
+      try {
+        const spec = {
+          mark: "line",
+          encoding: { x: { type: "temporal", field: "date" } },
+        };
+        chartData.value = [{ date: NEXT }];
+        chartSpec.value = spec;
+        compareChartData.value = [{ date: NEXT }];
+        compareChartSpec.value = spec;
+        await mountComponent(EodashChart, { props: { enableCompare } });
+        await expect
+          .poll(() => document.querySelector("eox-chart"))
+          .toBeTruthy();
+        const el = element("eox-chart");
+        const detail = { item: { datum: { date: NEXT } } };
+        dispatch(el, "click:item", detail, true);
+        childActivity(el, "eox-chart", "click:item", detail);
+        await expect.poll(() => activities.length).toBe(1);
+        childActivity(el, "eox-chart", "click:action", { action: "export" });
+        expect(activities).toHaveLength(2);
+        expect(activities[0].payload).toMatchObject({
+          context: expectedContext,
+          indicator: expectedIndicator,
+        });
+        expect(activities[1]).toEqual({
+          element: "eox-chart",
+          action: "click:action",
+          payload: {
+            action: "export",
+            context: expectedContext,
+            indicator: expectedIndicator,
+          },
+        });
+      } finally {
+        indicator.value = "";
+        compareIndicator.value = "";
+      }
     },
   );
 });

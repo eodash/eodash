@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import EodashProcess from "^/EodashProcess/index.vue";
-import { poi, comparePoi } from "@/store/states";
+import { indicator, poi, comparePoi } from "@/store/states";
 import { mountComponent } from "../../support/mount";
 
 vi.mock("@eox/jsonform", () => ({}));
@@ -193,5 +193,43 @@ describe("process execution activity", () => {
         context: "primary",
       },
     });
+  });
+
+  test("includes non-empty active indicator on process events and omits indicator when empty", async () => {
+    indicator.value = "";
+    state.handle.mockImplementation(({ processResults }) => {
+      processResults.value = ["https://example.com/result.tif"];
+      return Promise.resolve();
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    await mountComponent(EodashProcess);
+    await expect.poll(() => executeButton()).toBeTruthy();
+    primeForm();
+    const root = /** @type {Element} */ (
+      document.querySelector(".eodash-process-container")
+    );
+    const activity = vi.fn();
+    root.addEventListener("eox:activity", activity);
+    try {
+      executeButton()?.click();
+      await expect.poll(() => state.handle.mock.calls.length).toBe(1);
+      expect("indicator" in activity.mock.calls[0][0].detail.payload).toBe(
+        false,
+      );
+      const downloadBtn = Array.from(document.querySelectorAll("button")).find(
+        (b) => b.textContent?.trim() === "Download",
+      );
+      downloadBtn?.click();
+      expect("indicator" in activity.mock.calls[1][0].detail.payload).toBe(
+        false,
+      );
+
+      indicator.value = "NO2";
+      executeButton()?.click();
+      await expect.poll(() => state.handle.mock.calls.length).toBe(2);
+      expect(activity.mock.calls[2][0].detail.payload.indicator).toBe("NO2");
+    } finally {
+      indicator.value = "";
+    }
   });
 });

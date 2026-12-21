@@ -48,9 +48,15 @@ import { useSTAcStore } from "@/store/stac";
 import { bandsEditorInterface } from "@/utils/bands-editor";
 import EodashLayoutSwitcher from "^/EodashLayoutSwitcher.vue";
 import { mdiViewDashboard } from "@mdi/js";
-import { useEodashActivity } from "@/composables/useActivity";
+import {
+  useEodashActivity,
+  enrichChildActivity,
+  diffLayerConfigKeys,
+} from "@/composables/useActivity";
 
 const emitActivity = useEodashActivity();
+/** @type {WeakMap<import("ol/layer").Layer, Record<string, unknown>>} */
+const previousLayerConfigs = new WeakMap();
 
 /** @param {CustomEvent<{element?: string; action?: string}>} event */
 const onChildActivity = (event) => {
@@ -69,7 +75,11 @@ const onChildActivity = (event) => {
           node instanceof Element &&
           node.localName === "eox-layercontrol-layer-config",
       );
-  if (handledLayerAction || handledFormChange) event.stopPropagation();
+  if (handledLayerAction || handledFormChange) {
+    event.stopPropagation();
+    return;
+  }
+  enrichChildActivity(event, props.map === "second" ? "compare" : "primary");
 };
 
 if (!customElements.get("eox-layercontrol")) {
@@ -228,6 +238,18 @@ const onLayerConfigChange = (evt) => {
   // remember the selection on the collection that built the layer, so it
   // survives a time/item rebuild
   const layerConfig = layer.get("_jsonDefinition")?.properties?.layerConfig;
+  const schemaProps =
+    layer.get("layerConfig")?.schema?.properties ??
+    layerConfig?.schema?.properties;
+  const changedKeys = diffLayerConfigKeys(
+    previousLayerConfigs.get(layer),
+    jsonformValue,
+    schemaProps,
+  );
+  if (jsonformValue && typeof jsonformValue === "object") {
+    previousLayerConfigs.set(layer, JSON.parse(JSON.stringify(jsonformValue)));
+  }
+
   findReaderByLayerId(eodashCols, layer.get("id"))?.persistLayerConfig(
     layerConfig,
     jsonformValue,
@@ -247,6 +269,7 @@ const onLayerConfigChange = (evt) => {
         layerId: layer.get("id"),
         layerTitle: layer.get("title"),
         config: jsonformValue,
+        ...(changedKeys.length ? { changedKeys } : {}),
       },
       evt,
       props.map === "second" ? "compare" : "primary",

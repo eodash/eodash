@@ -46,12 +46,14 @@
 import { computed, useTemplateRef } from "vue";
 import { mdiClose } from "@mdi/js";
 import { useDefineWidgets } from "@/composables/DefineWidgets";
+import { enrichChildActivity } from "@/composables/useActivity";
 
 const dialog = defineModel({ type: Boolean, required: true, default: false });
 const hostEl = useTemplateRef("hostEl");
 
 /** @param {Event} event */
 const forwardActivity = (event) => {
+  enrichChildActivity(event);
   const detail = /** @type {CustomEvent} */ (event).detail;
   hostEl.value?.dispatchEvent(
     new CustomEvent("eox:activity", {

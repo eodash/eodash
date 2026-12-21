@@ -8,6 +8,7 @@ import {
   isGlobe,
   poi,
   comparePoi,
+  compareIndicator,
   activeTemplate,
 } from "@/store/states";
 import { provideEodashInstance } from "@/composables";
@@ -22,7 +23,10 @@ vi.mock("@eox/geosearch", () => ({}));
 vi.mock("@eox/feedback", () => ({}));
 stubCustomElement("eox-feedback");
 const emit = vi.hoisted(() => vi.fn());
-vi.mock("@/composables/useActivity", () => ({ useEodashActivity: () => emit }));
+vi.mock("@/composables/useActivity", async (importOriginal) => ({
+  .../** @type {object} */ (await importOriginal()),
+  useEodashActivity: () => emit,
+}));
 vi.mock("@/eodashSTAC/mosaic", () => ({
   useMosaicState: () => ({
     latestLayer: { value: null },
@@ -53,6 +57,7 @@ describe("map toolbar opening activity", () => {
     isGlobe.value = false;
     activeTemplate.value = "expert";
     poi.value = "";
+    compareIndicator.value = "";
     comparePoi.value = "";
     mapCompareEl.value = /** @type {import("@eox/map").EOxMap} */ (
       Object.assign(document.createElement("div"), { id: "compare" })
@@ -229,5 +234,38 @@ describe("map toolbar opening activity", () => {
       { x: 12, y: 48, z: 5, mapId: "main" },
       evt,
     );
+  });
+
+  test("emits compare indicator-change clear when closing comparison mode with an active compare indicator", async () => {
+    activeTemplate.value = "compare";
+    compareIndicator.value = "SO_salinity";
+    try {
+      await mountAsyncComponent(EodashMapBtns, {
+        stubs: { ExportState: true, PopUp: true, EodashItemFilter: true },
+        rootSetup: () => provideEodashInstance(),
+      });
+      button("Close comparison").click();
+      await nextTick();
+      expect(emit).toHaveBeenCalledWith(
+        "indicator-change",
+        {
+          id: null,
+          href: null,
+          title: null,
+          collection: null,
+          indicator: null,
+        },
+        expect.any(MouseEvent),
+        "compare",
+      );
+      expect(emit).toHaveBeenCalledWith(
+        "template-change",
+        { template: "expert", previousTemplate: "compare" },
+        expect.any(MouseEvent),
+        "primary",
+      );
+    } finally {
+      compareIndicator.value = "";
+    }
   });
 });

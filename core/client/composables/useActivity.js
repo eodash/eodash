@@ -1,6 +1,46 @@
 import { getCurrentInstance } from "vue";
+import { compareIndicator, indicator } from "@/store/states";
 
 /** @typedef {"primary" | "compare"} ActivityContext */
+
+/** @type {WeakSet<object>} */
+const enrichedPayloads = new WeakSet();
+
+/**
+ * Resolve the active indicator identifier for a dashboard pane context.
+ * @param {ActivityContext} context
+ * @returns {string}
+ */
+function getActiveIndicator(context) {
+  return context === "compare" ? compareIndicator.value : indicator.value;
+}
+
+/**
+ * Merge `context` and the active non-empty `indicator` into an activity payload,
+ * preserving an explicit non-empty `payload.indicator` or explicit `null` clear
+ * while omitting empty-string `indicator` values when no indicator is active.
+ *
+ * @param {Record<string, unknown>} payload
+ * @param {ActivityContext} context
+ * @returns {Record<string, unknown>}
+ */
+function buildContextualPayload(payload, context) {
+  const activeIndicator = getActiveIndicator(context);
+  const { indicator: explicitIndicator, ...rest } = payload;
+  const resolvedIndicator =
+    explicitIndicator === null
+      ? null
+      : typeof explicitIndicator === "string" && explicitIndicator
+        ? explicitIndicator
+        : activeIndicator || undefined;
+  return {
+    ...(resolvedIndicator !== undefined
+      ? { indicator: resolvedIndicator }
+      : {}),
+    ...rest,
+    context,
+  };
+}
 
 /**
  * Dispatch a standardized activity envelope for dashboard user interactions.
@@ -22,12 +62,135 @@ export function dispatchEodashActivity(
       detail: {
         element: "eo-dash",
         action,
-        payload: { ...payload, context },
+        payload: buildContextualPayload(payload, context),
         originalEvent,
       },
       bubbles: true,
       composed: true,
     }),
+  );
+}
+
+/**
+ * Check whether a value is a plain object literal (`{}` or `Object.create(null)`),
+ * excluding `Array`, `FormData`, OpenLayers class instances, etc.
+ *
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isPlainObject(value) {
+  if (!value || typeof value !== "object") return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Enrich bubbling child EOxElements `eox:activity` payloads once at the
+ * innermost dashboard boundary with active `context` ("primary" | "compare")
+ * and `indicator`, without mutating the child's original payload reference,
+ * corrupting non-plain payload instances (`FormData`, `Array`, OpenLayers `Layer`),
+ * or re-cloning at outer ancestor boundaries.
+ *
+ * @param {Event} event
+ * @param {ActivityContext} [context="primary"]
+ */
+export function enrichChildActivity(event, context = "primary") {
+  const detail =
+    /** @type {CustomEvent<{ element?: string; payload?: unknown }>["detail"]} */ (
+      /** @type {CustomEvent} */ (event).detail
+    );
+  if (!detail || typeof detail !== "object" || detail.element === "eo-dash") {
+    return;
+  }
+  const rawPayload = detail.payload;
+  if (
+    rawPayload &&
+    typeof rawPayload === "object" &&
+    enrichedPayloads.has(rawPayload)
+  ) {
+    return;
+  }
+
+  /** @type {object} */
+  let enriched;
+  if (rawPayload == null || isPlainObject(rawPayload)) {
+    const plain = rawPayload ?? {};
+    const resolvedContext =
+      plain.context === "compare" || plain.context === "primary"
+        ? /** @type {ActivityContext} */ (plain.context)
+        : context;
+    enriched = buildContextualPayload(plain, resolvedContext);
+  } else if (Array.isArray(rawPayload)) {
+    const activeIndicator = getActiveIndicator(context);
+    enriched = Object.assign([...rawPayload], {
+      ...(activeIndicator ? { indicator: activeIndicator } : {}),
+      context,
+    });
+  } else {
+    const activeIndicator = getActiveIndicator(context);
+    const maybeGetter =
+      typeof rawPayload === "object" &&
+      typeof (/** @type {{ get?: unknown }} */ (rawPayload).get) === "function"
+        ? /** @type {{ get: (key: string) => unknown }} */ (rawPayload)
+        : null;
+    const id = maybeGetter?.get("id");
+    const title = maybeGetter?.get("title");
+    enriched = {
+      value: rawPayload,
+      ...(typeof id === "string" && id ? { id } : {}),
+      ...(typeof title === "string" && title ? { title } : {}),
+      ...(activeIndicator ? { indicator: activeIndicator } : {}),
+      context,
+    };
+  }
+
+  enrichedPayloads.add(enriched);
+  detail.payload = enriched;
+}
+
+/**
+ * Extract default values from a JSONForm `schema.properties` map, including
+ * nested object properties such as `format: "minmax"` (`{ vmin, vmax }`).
+ *
+ * @param {Record<string, unknown> | undefined} schemaProps
+ * @returns {Record<string, unknown>}
+ */
+function extractSchemaDefaults(schemaProps) {
+  if (!schemaProps || typeof schemaProps !== "object") return {};
+  /** @type {Record<string, unknown>} */
+  const defaults = {};
+  for (const [key, rawProp] of Object.entries(schemaProps)) {
+    if (!rawProp || typeof rawProp !== "object") continue;
+    const prop = /** @type {Record<string, unknown>} */ (rawProp);
+    if ("default" in prop && prop.default !== undefined) {
+      defaults[key] = prop.default;
+    } else if (prop.properties && typeof prop.properties === "object") {
+      const nested = extractSchemaDefaults(
+        /** @type {Record<string, unknown>} */ (prop.properties),
+      );
+      if (Object.keys(nested).length > 0) {
+        defaults[key] = nested;
+      }
+    }
+  }
+  return defaults;
+}
+
+/**
+ * Determine which top-level form keys changed between the previous layer config
+ * snapshot (or schema defaults on first edit) and the new `jsonformValue`.
+ *
+ * @param {Record<string, unknown> | undefined} previous
+ * @param {Record<string, unknown> | null | undefined} current
+ * @param {Record<string, unknown> | undefined} [schemaProps]
+ * @returns {string[]}
+ */
+export function diffLayerConfigKeys(previous, current, schemaProps) {
+  if (!current || typeof current !== "object") return [];
+  const baseline = previous ?? extractSchemaDefaults(schemaProps);
+  if (Object.keys(baseline).length === 0) return Object.keys(current);
+  return Object.keys(current).filter(
+    (key) => JSON.stringify(baseline[key]) !== JSON.stringify(current[key]),
   );
 }
 

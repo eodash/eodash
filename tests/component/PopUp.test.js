@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { h } from "vue";
 import PopUp from "^/PopUp.vue";
+import { indicator } from "@/store/states";
 import { mountAsyncComponent, mountComponent } from "../support/mount";
 
 const divWidget = {
@@ -110,5 +111,39 @@ describe("PopUp", () => {
     expect(onActivity).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ detail }),
     );
+  });
+
+  test("enriches teleported child eox-* activity at popup host boundary", async () => {
+    indicator.value = "NO2";
+    try {
+      const onActivity = vi.fn();
+      const { screen } = await mountComponent(PopUp, {
+        props: { modelValue: true, "onEox:activity": onActivity },
+        slots: { default: () => h("div", "Popup source") },
+      });
+
+      screen
+        .getByText("Popup source")
+        .element()
+        .dispatchEvent(
+          new CustomEvent("eox:activity", {
+            detail: {
+              element: "eox-stacinfo",
+              action: "click:link",
+              payload: { href: "https://example.com/item.json" },
+            },
+            bubbles: true,
+            composed: true,
+          }),
+        );
+
+      expect(onActivity.mock.calls[0][0].detail.payload).toEqual({
+        href: "https://example.com/item.json",
+        context: "primary",
+        indicator: "NO2",
+      });
+    } finally {
+      indicator.value = "";
+    }
   });
 });
