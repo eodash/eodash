@@ -502,6 +502,18 @@ describe("handleProcesses", () => {
     expect(chartSpec.value.data.values).toEqual([{ custom: 1 }]);
   });
 
+  test("dispatches the custom endpoints given to the widget", async () => {
+    const handleCogStats = vi.fn();
+
+    await handleProcesses(
+      hpParams({ customEndpoints: { "cog-stats": handleCogStats } }),
+    );
+
+    expect(outputs.handleCustomEndpoints.mock.calls[0][0]).toEqual({
+      "cog-stats": handleCogStats,
+    });
+  });
+
   test("resets loading and rethrows when a producer fails", async () => {
     outputs.processCharts.mockResolvedValue([{ data: { values: [] } }, {}]);
     outputs.processLayers.mockRejectedValue(new Error("boom"));

@@ -258,6 +258,7 @@ export async function updateJsonformIdentifier({
  * @param {import("vue").Ref<any[]>} params.processResults
  * @param {import("@eox/map").EOxMap | null} params.mapElement
  * @param {import("vue").Ref<import("../types").AsyncJob[]>} params.jobs
+ * @param {import("../types").CustomEndpoints} [params.customEndpoints] - merged over the built-in endpoints
  */
 export async function handleProcesses({
   loading,
@@ -268,6 +269,7 @@ export async function handleProcesses({
   processResults,
   mapElement,
   jobs,
+  customEndpoints,
 }) {
   if (!jsonformEl.value || !jsonformSchema.value || !selectedStac.value) {
     return;
@@ -309,17 +311,20 @@ export async function handleProcesses({
     const spec = specUrl
       ? await axios.get(specUrl).then((resp) => resp.data)
       : null;
-    const endpointsProcess = handleCustomEndpoints(BUILT_IN_ENDPOINTS, {
-      links: serviceLinks ?? [],
-      jsonformValue: { ...(jsonformValue ?? {}) },
-      rawJsonformValue,
-      jsonformSchema: jsonformSchema.value,
-      selectedStac: selectedStac.value,
-      spec,
-      isPolling,
-      jobs,
-      enableCompare,
-    });
+    const endpointsProcess = handleCustomEndpoints(
+      { ...BUILT_IN_ENDPOINTS, ...customEndpoints },
+      {
+        links: serviceLinks ?? [],
+        jsonformValue: { ...(jsonformValue ?? {}) },
+        rawJsonformValue,
+        jsonformSchema: jsonformSchema.value,
+        selectedStac: selectedStac.value,
+        spec,
+        isPolling,
+        jobs,
+        enableCompare,
+      },
+    );
 
     const formSchema = jsonformSchema.value;
     /** @type {ReturnType<typeof processCharts>} */

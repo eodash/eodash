@@ -81,7 +81,7 @@ import { download, getDrawToolsProperties } from "./methods/utils";
 import { compareJobs, jobs } from "./states";
 import { mdiCogPlayOutline, mdiDownloadCircleOutline } from "@mdi/js";
 
-const { enableCompare, vegaEmbedOptions } = defineProps({
+const { enableCompare, vegaEmbedOptions, customEndpoints } = defineProps({
   enableCompare: {
     type: Boolean,
     default: false,
@@ -91,6 +91,18 @@ const { enableCompare, vegaEmbedOptions } = defineProps({
     type: Object,
     default() {
       return { actions: true };
+    },
+  },
+  /**
+   * Handlers keyed by the `endpoint` of a collection's `rel: "service"` link.
+   * Each returns `{ chart?, layers? }`; a key overrides the built-in
+   * `sentinelhub`, `veda`, `veda_stac` or `eoxhub_workspaces` handler.
+   */
+  customEndpoints: {
+    /** @type {import("vue").PropType<import("./types").CustomEndpoints>} */
+    type: Object,
+    default() {
+      return {};
     },
   },
 });
@@ -326,6 +338,7 @@ const startProcess = async (event) => {
     isPolling,
     processResults,
     mapElement: mapElement.value,
+    customEndpoints,
   });
 
   isProcessed.value = true;
