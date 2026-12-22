@@ -1,5 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { createLayerConfigHelpers } from "../src/helpers/layer-config.js";
+import {
+  createLayerConfigHelpers,
+  restoreLayerConfigValue,
+} from "../src/helpers/layer-config.js";
 
 describe("layer-config helpers", () => {
   test("auto-creates an empty jsonform schema when style or rasterform contains only a legend", () => {
@@ -31,6 +34,105 @@ describe("layer-config helpers", () => {
       type: "tileUrl",
       legend,
     });
+  });
+});
+
+test("does not apply values cached for a previous item to an opt-out form", () => {
+  const { extractLayerConfig, applyRasterFormValue, persistLayerConfig } =
+    createLayerConfigHelpers();
+  const properties = { gain: { type: "number", default: 1 } };
+  const configurable = extractLayerConfig({}, { jsonform: { properties } });
+  persistLayerConfig(configurable.layerConfig, { gain: 2 });
+
+  const { layerConfig } = extractLayerConfig(
+    {},
+    {
+      jsonform: { properties, options: { persist_state: false } },
+    },
+  );
+  const layer = {
+    type: "Tile",
+    source: { url: "https://tiles.example/{z}/{x}/{y}?gain=1" },
+    properties: { layerConfig },
+  };
+  applyRasterFormValue(layer);
+
+  expect(layerConfig?.schema.properties.gain.default).toBe(1);
+  expect(layer.source.url).toContain("?gain=1");
+});
+
+describe("restoring GeoZarr bands", () => {
+  /**
+   * @param {string} key
+   * @param {Record<string, unknown>} field
+   * @param {boolean} [persist]
+   */
+  const makeLayer = (key, field, persist = true) => ({
+    type: /** @type {const} */ ("WebGLTile"),
+    source: {
+      type: /** @type {const} */ ("GeoZarr"),
+      url: "https://example.test/data.zarr",
+      bands: ["red"],
+    },
+    properties: {
+      layerConfig: {
+        type: /** @type {const} */ ("style"),
+        schema: {
+          type: "object",
+          properties: {
+            selection: { type: "object", properties: { [key]: field } },
+          },
+          options: { persist_state: persist },
+        },
+      },
+    },
+  });
+
+  test.each(["variable", "band"])(
+    "uses the restored %s on both the form and the source",
+    (key) => {
+      const layer = makeLayer(key, { type: "string", default: "red" });
+
+      expect(
+        restoreLayerConfigValue(layer, { selection: { [key]: "nir" } }),
+      ).toBe(true);
+      expect(layer.source.bands).toEqual(["nir"]);
+      expect(
+        layer.properties.layerConfig.schema.properties.selection.properties[key]
+          .default,
+      ).toBe("nir");
+    },
+  );
+
+  test("restores an ordered band array from a nested bands editor", () => {
+    const layer = makeLayer("channels", {
+      type: "array",
+      format: "bands",
+      default: ["red"],
+    });
+    const channels = ["nir", "red", "green"];
+
+    restoreLayerConfigValue(layer, { selection: { channels } });
+
+    expect(layer.source.bands).toEqual(channels);
+    expect(
+      layer.properties.layerConfig.schema.properties.selection.properties
+        .channels.default,
+    ).toEqual(channels);
+  });
+
+  test("does not change source bands when band values are invalid or the form opts out", () => {
+    const field = { type: "array", format: "bands", default: ["red"] };
+    const layer = makeLayer("bands", field);
+    const optOut = makeLayer("bands", field, false);
+
+    restoreLayerConfigValue(layer, { selection: { bands: [2] } });
+    expect(
+      restoreLayerConfigValue(optOut, { selection: { bands: ["nir"] } }),
+    ).toBe(false);
+
+    expect(layer.source.bands).toEqual(["red"]);
+    expect(optOut.source.bands).toEqual(["red"]);
   });
 });
 

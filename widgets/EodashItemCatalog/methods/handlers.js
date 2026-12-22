@@ -8,6 +8,8 @@ import {
   assignDataLayers,
   assignGroupLayers,
 } from "@/eodashSTAC/layers";
+import { syncMapLayersDelta } from "@/utils/layer-delta-helpers";
+import { clearLayerDatetimeOverrides, layerPanelState } from "@/utils/states";
 
 /**
  * Build a compact signature from filter key + stringified state.
@@ -157,6 +159,7 @@ export const createOnSelectHandler = (
 
     if (enableCompare) {
       if (store.selectedCompareStac?.id === fullItem.collection) {
+        clearLayerDatetimeOverrides(true);
         store.selectedCompareItem = fullItem;
         await assignDataLayers(mapElement.value, {
           readers,
@@ -164,6 +167,7 @@ export const createOnSelectHandler = (
           timeOrItem: fullItem,
           event: itemEvent,
         });
+        syncMapLayersDelta(mapElement.value, layerPanelState.compare);
       } else {
         await store.loadSelectedCompareSTAC(
           fullItem.collection,
@@ -173,6 +177,7 @@ export const createOnSelectHandler = (
       }
     } else {
       if (store.selectedStac?.id === fullItem.collection) {
+        clearLayerDatetimeOverrides(false);
         store.selectedItem = fullItem;
         await assignDataLayers(mapElement.value, {
           readers,
@@ -180,6 +185,7 @@ export const createOnSelectHandler = (
           timeOrItem: fullItem,
           event: itemEvent,
         });
+        syncMapLayersDelta(mapElement.value, layerPanelState.main);
       } else {
         await store.loadSelectedSTAC(fullItem.collection, false, fullItem);
       }

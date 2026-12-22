@@ -13,8 +13,10 @@ import {
   chartSpec,
   compareChartData,
   compareChartSpec,
+  compareIndicator,
   comparePoi,
   datetime,
+  indicator,
   mapCompareEl,
   mapEl,
   poi,
@@ -28,6 +30,8 @@ import {
 } from "./fixtures";
 import axios from "@/plugins/axios";
 import { useSTAcStore } from "@/store/stac";
+import { processFormState } from "@/utils/states";
+import { provideEodash } from "../../support/fixtures";
 
 const outputs = vi.hoisted(() => ({
   processCharts: vi.fn(),
@@ -35,12 +39,13 @@ const outputs = vi.hoisted(() => ({
   processSTAC: vi.fn(),
   applyProcessLayersToMap: vi.fn(),
   assignDataLayers: vi.fn(),
+  assignGroupLayers: vi.fn(),
 }));
 // stubbed whole: spreading the original cycles back through `@/store/stac`
 vi.mock("@/eodashSTAC/layers", () => ({
   assignDataLayers: outputs.assignDataLayers,
   updateIndicatorLayers: vi.fn(),
-  assignGroupLayers: vi.fn(),
+  assignGroupLayers: outputs.assignGroupLayers,
   PROCESS_GROUP: "ProcessGroup",
 }));
 vi.mock("^/EodashProcess/methods/outputs", () => ({
@@ -206,6 +211,103 @@ describe("initProcess", () => {
     expect(p.loading.value).toBe(true); // untouched — no resetProcess in this branch
   });
 
+  test.each([false, true])(
+    "inherits a POI parent's form and restores only valid values (compare=%s)",
+    async (enableCompare) => {
+      provideEodash();
+      const store = useSTAcStore();
+      const selectedPoi = enableCompare ? comparePoi : poi;
+      const selectedIndicator = enableCompare ? compareIndicator : indicator;
+      const state = enableCompare
+        ? processFormState.compare
+        : processFormState.main;
+      const savedStac = store.stac;
+      const savedEndpoint = store.stacEndpoint;
+      store.stacEndpoint = "https://example.org/catalog.json";
+      store.stac = [
+        { id: "parent", rel: "child", href: "./parent/collection.json" },
+      ];
+      selectedPoi.value = "child";
+      selectedIndicator.value = "parent";
+      state.restored.value = { threshold: "22", enabled: false };
+      try {
+        const schema = {
+          properties: {
+            threshold: { type: "number", default: 10 },
+            enabled: { type: "boolean", default: true },
+          },
+        };
+        const get = vi
+          .spyOn(axios, "get")
+          .mockResolvedValueOnce({ data: { "eodash:jsonform": "./form.json" } })
+          .mockResolvedValueOnce({ data: schema });
+        const p = params({ enableCompare });
+        await initProcess(p);
+
+        expect(get).toHaveBeenNthCalledWith(
+          1,
+          "https://example.org/parent/collection.json",
+        );
+        expect(get).toHaveBeenNthCalledWith(
+          2,
+          "https://example.org/parent/form.json",
+        );
+        expect(p.jsonformSchema.value?.default).toEqual({ enabled: false });
+        expect(state.baseline.value).toEqual({ threshold: 10, enabled: true });
+        expect(state.restored.value).toEqual({ enabled: false });
+        expect(state.active.value).toEqual({ threshold: 10, enabled: false });
+        expect(schema.properties.enabled.default).toBe(true);
+      } finally {
+        store.stac = savedStac;
+        store.stacEndpoint = savedEndpoint;
+        selectedIndicator.value = "";
+        selectedPoi.value = "";
+        state.active.value = null;
+        state.baseline.value = null;
+        state.restored.value = null;
+      }
+    },
+  );
+
+  test.each([false, true])(
+    "does not clear a newer form if the POI parent lookup finishes late (compare=%s)",
+    async (enableCompare) => {
+      provideEodash();
+      const store = useSTAcStore();
+      const selectedPoi = enableCompare ? comparePoi : poi;
+      const selectedIndicator = enableCompare ? compareIndicator : indicator;
+      const savedStac = store.stac;
+      const savedEndpoint = store.stacEndpoint;
+      store.stacEndpoint = "https://example.org/catalog.json";
+      store.stac = [
+        { id: "parent", rel: "child", href: "./parent/collection.json" },
+      ];
+      selectedPoi.value = "child";
+      selectedIndicator.value = "parent";
+      try {
+        const parent = Promise.withResolvers();
+        const get = vi.spyOn(axios, "get").mockReturnValueOnce(parent.promise);
+        const p = params({ enableCompare, jsonformSchema: ref({ old: true }) });
+        const pending = initProcess(p);
+        p.selectedStac.value = { id: "other" };
+        p.jsonformSchema.value = { newer: true };
+        parent.resolve({ data: { "eodash:jsonform": "./form.json" } });
+        await pending;
+
+        expect(get).toHaveBeenCalledExactlyOnceWith(
+          "https://example.org/parent/collection.json",
+        );
+        expect(p.jsonformSchema.value).toEqual({ newer: true });
+        expect(p.loading.value).toBe(true);
+      } finally {
+        store.stac = savedStac;
+        store.stacEndpoint = savedEndpoint;
+        selectedIndicator.value = "";
+        selectedPoi.value = "";
+      }
+    },
+  );
+
   test("fully resets when there is neither a schema nor a POI", async () => {
     poi.value = "";
     const p = params({
@@ -351,6 +453,97 @@ describe("initProcess", () => {
 
     expect(S_LARGE).toEqual(original);
     expect(p.jsonformSchema.value).not.toBe(S_LARGE);
+  });
+
+  test("resetForm clears process outputs, chartSpec, and PROCESS_GROUP map layers", async () => {
+    outputs.assignGroupLayers.mockClear();
+    mockFetch(S_SCALAR);
+    const map = /** @type {import("@eox/map").EOxMap} */ (
+      /** @type {unknown} */ ({
+        id: "main",
+        layers: [
+          {
+            type: "Group",
+            properties: { id: "ProcessGroup" },
+            layers: [{ type: "Tile", properties: { id: "proc-out" } }],
+          },
+        ],
+        getLayerById: () => undefined,
+      })
+    );
+    mapEl.value = map;
+    chartSpec.value = { mark: "line" };
+    const p = withForm(S_SCALAR, {
+      mapElement: mapEl.value,
+      isProcessed: ref(true),
+      processResults: ref(["result.tif"]),
+      resetForm: true,
+    });
+
+    await initProcess(p);
+
+    expect(p.isProcessed.value).toBe(false);
+    expect(p.processResults.value).toEqual([]);
+    expect(chartSpec.value).toBeNull();
+    expect(outputs.assignGroupLayers).toHaveBeenCalledWith(
+      map,
+      "ProcessGroup",
+      [],
+      "process:updated",
+    );
+    expect(p.jsonformSchema.value).toEqual(S_SCALAR);
+  });
+
+  test("does not inherit a parent indicator geodb-collection picker onto a POI and supports STAC API parent inheritance", async () => {
+    provideEodash();
+    const store = useSTAcStore();
+    const savedStac = store.stac;
+    const savedEndpoint = store.stacEndpoint;
+    const savedIsApi = store.isApi;
+    try {
+      // 1) Parent picker targeting geodb-collection must be cleared on POI
+      store.isApi = false;
+      store.stacEndpoint = "https://example.org/catalog.json";
+      store.stac = [
+        { id: "parent", rel: "child", href: "./parent/collection.json" },
+      ];
+      indicator.value = "parent";
+      poi.value = "poi-1";
+      vi.spyOn(axios, "get")
+        .mockResolvedValueOnce({ data: { "eodash:jsonform": "./picker.json" } })
+        .mockResolvedValueOnce({ data: S_DRAWTOOLS("geodb-collection") });
+      const poiParams = params({
+        jsonformSchema: ref(
+          /** @type {Record<string, unknown> | null} */ ({ stalePicker: true }),
+        ),
+      });
+      await initProcess(poiParams);
+      expect(poiParams.jsonformSchema.value).toBeNull();
+
+      // 2) STAC API mode (no .href on store.stac collection object) inherits real parent process form
+      store.isApi = true;
+      store.stacEndpoint = "https://api.example.org";
+      store.stac = /** @type {import("@eodash/stac").STACLink[]} */ (
+        /** @type {unknown} */ ([
+          {
+            id: "api-parent",
+            "eodash:jsonform": "https://api.example.org/form.json",
+          },
+        ])
+      );
+      indicator.value = "api-parent";
+      poi.value = "poi-2";
+      vi.spyOn(axios, "get").mockResolvedValueOnce({ data: S_SCALAR });
+      const apiParams = params();
+      await initProcess(apiParams);
+      expect(apiParams.jsonformSchema.value).toEqual(S_SCALAR);
+    } finally {
+      store.stac = savedStac;
+      store.stacEndpoint = savedEndpoint;
+      store.isApi = savedIsApi;
+      indicator.value = "";
+      poi.value = "";
+    }
   });
 });
 

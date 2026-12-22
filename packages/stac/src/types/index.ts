@@ -51,6 +51,12 @@ export type EodashLayerConfig = {
   schema: Record<string, any>;
   type: "style" | "tileUrl";
   legend?: BoundLegend;
+  autofill?: boolean;
+  style?: boolean | EodashStyleJson;
+  band?: string;
+  bands?: string[];
+  min?: number;
+  max?: number;
 };
 
 /** A point in time, however the caller happens to hold it. */
