@@ -119,6 +119,7 @@ import { inAndOut } from "ol/easing.js";
 import mustache from "mustache";
 import EodashMapBtns from "^/EodashMap/EodashMapBtns.vue";
 import { switchGlobe } from "^/EodashMap/methods/btns";
+import { useDefineTemplate } from "@/composables/DefineTemplate";
 
 const props = defineProps({
   /**
@@ -257,10 +258,13 @@ const props = defineProps({
 
 // Responsive positioning logic
 const { width } = useDisplay();
+const { gap } = useDefineTemplate();
 
 /**
  * Parse responsive string values (e.g., "1/5/10") into values for different screen sizes
- * Breakpoints: [0, 960, 1920] based on properties passed to eox-layout in DashboardLayout.vue
+ * Breakpoints match DashboardLayout.vue: mobile below 960 (Vuetify `smAndDown`),
+ * desktop from eox-layout's 1921 breakpoint, which is a container query on its
+ * content box (viewport minus `gap` padding on each side)
  * @param {string | number} value
  * @returns {number}
  */
@@ -274,7 +278,7 @@ const parseResponsiveValue = (value) => {
 
     if (currentWidth < 960) {
       return parseInt(parts[0]) || 1;
-    } else if (currentWidth < 1920) {
+    } else if (currentWidth - 2 * gap.value < 1921) {
       return parseInt(parts[1] || parts[0]) || 1;
     } else {
       return parseInt(parts[2] || parts[1] || parts[0]) || 1;

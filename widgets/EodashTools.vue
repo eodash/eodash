@@ -7,8 +7,14 @@
         v-if="props.showIndicatorsBtn"
         color="secondary"
         class="text-none"
-        :append-icon="[mdiPlusCircleOutline]"
+        :append-icon="[props.indicatorBtnIcon]"
         :text="indicatorBtnText"
+        :title="
+          activeIndicatorTitle
+            ? `${activeIndicatorTitle} — Change indicator`
+            : props.indicatorBtnText
+        "
+        data-testid="indicator-selector-btn"
         @click="dialog = !dialog"
       >
       </v-btn>
@@ -39,7 +45,7 @@
 import PopUp from "^/PopUp.vue";
 import EodashItemFilter from "^/EodashItemFilter.vue";
 import EodashLayoutSwitcher from "^/EodashLayoutSwitcher.vue";
-import { mdiPlusCircleOutline, mdiViewDashboard } from "@mdi/js";
+import { mdiMenuOpen, mdiViewDashboard } from "@mdi/js";
 import { computed, onMounted, ref, watch } from "vue";
 import { useTransparentPanel } from "@/composables";
 import { useDisplay } from "vuetify";
@@ -77,6 +83,11 @@ const props = defineProps({
     type: String,
     default: "Select indicator",
   },
+  // mdi/js icon
+  indicatorBtnIcon: {
+    type: String,
+    default: mdiMenuOpen,
+  },
   itemFilterConfig: {
     /** @type {import("vue").PropType<InstanceType<import("./EodashItemFilter.vue").default>["$props"]>} */
     type: Object,
@@ -94,6 +105,13 @@ const rootEl = ref(null);
 useTransparentPanel(rootEl);
 
 const store = useSTAcStore();
+
+const activeIndicatorTitle = computed(() => {
+  if (props.itemFilterConfig?.enableCompare) {
+    return store.selectedCompareStac?.title ?? "";
+  }
+  return store.selectedStac?.title ?? "";
+});
 
 onMounted(() => {
   if (
