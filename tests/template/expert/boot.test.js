@@ -48,8 +48,8 @@ describe("expert template", () => {
       .toBeTruthy();
   });
 
-  test("renders the layout switcher", () => {
-    expect(ctx.query("#eodash-layout-switcher")).toBeTruthy();
+  test("renders the settings menu with layout switcher", () => {
+    expect(ctx.query('[data-testid="settings-menu-btn"]')).toBeTruthy();
   });
 
   test("auto-opens the item filter popup on initial boot", async () => {

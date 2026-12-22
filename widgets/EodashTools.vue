@@ -18,8 +18,80 @@
         @click="dialog = !dialog"
       >
       </v-btn>
+      <v-menu
+        v-if="props.showSettingsMenu && hasSettingsContent"
+        v-model="settingsOpen"
+        :close-on-content-click="false"
+        location="bottom start"
+        :offset="8"
+      >
+        <template #activator="{ props: menuProps }">
+          <v-btn
+            v-bind="menuProps"
+            icon
+            variant="text"
+            size="small"
+            density="comfortable"
+            color="on-primary"
+            aria-label="Settings"
+            title="Settings"
+            data-testid="settings-menu-btn"
+          >
+            <v-icon :icon="[mdiCogOutline]" size="20" />
+          </v-btn>
+        </template>
+
+        <v-list
+          v-if="props.showLayoutSwitcher && availableTemplates.length > 1"
+          density="compact"
+          min-width="180"
+          max-width="280"
+          rounded="lg"
+          elevation="8"
+          role="radiogroup"
+          aria-label="View mode"
+        >
+          <div
+            class="text-caption font-weight-medium text-medium-emphasis px-3 pt-1 pb-1"
+          >
+            View mode
+          </div>
+          <v-list-item
+            v-for="tpl in templateOptions"
+            :key="tpl.name"
+            role="radio"
+            :aria-checked="activeTemplate === tpl.name"
+            :active="activeTemplate === tpl.name"
+            color="primary"
+            min-height="30"
+            :prepend-gap="10"
+            class="px-3 py-1"
+            @click="selectTemplate(tpl.name, $event)"
+          >
+            <template #prepend>
+              <v-icon
+                :icon="[
+                  activeTemplate === tpl.name
+                    ? mdiRadioboxMarked
+                    : mdiRadioboxBlank,
+                ]"
+                size="16"
+              />
+            </template>
+            <v-list-item-title class="text-body-2">
+              {{ tpl.label }}
+            </v-list-item-title>
+            <v-list-item-subtitle
+              v-if="tpl.description"
+              class="text-caption text-wrap"
+            >
+              {{ tpl.description }}
+            </v-list-item-subtitle>
+          </v-list-item>
+        </v-list>
+      </v-menu>
       <EodashLayoutSwitcher
-        v-if="props.showLayoutSwitcher"
+        v-else-if="!props.showSettingsMenu && props.showLayoutSwitcher"
         :target="layoutTarget"
         :icon="layoutIcon"
       />
@@ -45,15 +117,27 @@
 import PopUp from "^/PopUp.vue";
 import EodashItemFilter from "^/EodashItemFilter.vue";
 import EodashLayoutSwitcher from "^/EodashLayoutSwitcher.vue";
-import { mdiMenuOpen, mdiViewDashboard } from "@mdi/js";
-import { computed, onMounted, ref, watch } from "vue";
-import { useTransparentPanel } from "@/composables";
+import {
+  mdiCogOutline,
+  mdiMenuOpen,
+  mdiRadioboxBlank,
+  mdiRadioboxMarked,
+  mdiViewDashboard,
+} from "@mdi/js";
+import { computed, inject, onMounted, ref, watch } from "vue";
+import { useGetTemplates, useTransparentPanel } from "@/composables";
+import { useEodashActivity } from "@/composables/useActivity";
 import { useDisplay } from "vuetify";
 import { useSTAcStore } from "@/store/stac";
-import { indicator } from "@/store/states";
+import { activeTemplate, indicator } from "@/store/states";
+import { eodashKey } from "@/utils/keys";
 import { hasAutoOpened } from "@/utils/states";
 
 const dialog = ref(false);
+const settingsOpen = ref(false);
+const eodash = inject(eodashKey, null);
+const availableTemplates = useGetTemplates();
+const emitActivity = useEodashActivity();
 
 const { smAndDown } = useDisplay();
 const popupWidth = computed(() => (smAndDown.value ? "95%" : "90%"));
@@ -67,6 +151,13 @@ const props = defineProps({
     default: true,
   },
   showLayoutSwitcher: {
+    type: Boolean,
+    default: true,
+  },
+  /**
+   * Show the configurable settings dropdown menu. When false, falls back to the standalone layout switcher icon.
+   */
+  showSettingsMenu: {
     type: Boolean,
     default: true,
   },
@@ -112,6 +203,42 @@ const activeIndicatorTitle = computed(() => {
   }
   return store.selectedStac?.title ?? "";
 });
+
+const hasSettingsContent = computed(
+  () => props.showLayoutSwitcher && availableTemplates.length > 1,
+);
+
+const templateOptions = computed(() =>
+  availableTemplates.map((name) => ({
+    name,
+    label: formatTemplateName(name),
+    description:
+      eodash && "templates" in eodash
+        ? eodash.templates?.[name]?.description
+        : undefined,
+  })),
+);
+
+/**
+ * @param {string} tpl
+ */
+function formatTemplateName(tpl) {
+  if (!tpl) return "";
+  return tpl.charAt(0).toUpperCase() + tpl.slice(1);
+}
+
+/**
+ * @param {string} tpl
+ * @param {MouseEvent | KeyboardEvent} event
+ */
+function selectTemplate(tpl, event) {
+  const previousTemplate = activeTemplate.value;
+  if (previousTemplate !== tpl) {
+    activeTemplate.value = tpl;
+    emitActivity("template-change", { template: tpl, previousTemplate }, event);
+  }
+  settingsOpen.value = false;
+}
 
 onMounted(() => {
   if (
