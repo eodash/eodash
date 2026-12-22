@@ -268,12 +268,12 @@ describe("EodashMap", () => {
   });
 
   describe("buttons gating", () => {
-    test("disables the toolbar buttons when nothing is selected", async () => {
+    test("keeps the toolbar buttons when nothing is selected", async () => {
       await mountAsyncComponent(EodashMap);
 
       await expect.poll(() => btnsCapture.props).toBeTruthy();
-      expect(btnsCapture.props.exportMap).toBe(false);
-      expect(btnsCapture.props.enableZoom).toBe(false);
+      expect(btnsCapture.props.exportMap).toBe(true);
+      expect(btnsCapture.props.enableZoom).toBe(true);
     });
 
     test("forwards the toolbar flags once an indicator is selected", async () => {

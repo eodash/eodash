@@ -50,20 +50,14 @@
           gridColumn: (indicator || compareIndicator || poi) ? responsiveX : '12',
           gridRow: responsiveY,
         }"
-        :exportMap="(indicator || compareIndicator || poi) ? btnsProps.exportMap : false"
-        :changeProjection="(indicator || compareIndicator || poi) ? btnsProps.changeProjection : false
-        "
-        :compareIndicators="(indicator || compareIndicator || poi) ? btnsProps.compareIndicators : false
-        "
-        :backToPOIs="(indicator || compareIndicator || poi) ? btnsProps.backToPOIs : false
-        "
-        :enableSearch="(indicator || compareIndicator || poi) ? btnsProps.enableSearch : false
-        "
-        :enableZoom="(indicator || compareIndicator || poi) ? btnsProps.enableZoom : false
-        "
-        :enableGeolocation="(indicator || compareIndicator || poi) ? btnsProps.enableGeolocation : false
-        "
-        :enableFeedback="(indicator || compareIndicator || poi) ? btnsProps.enableFeedback : false"
+        :exportMap="btnsProps.exportMap"
+        :changeProjection="btnsProps.changeProjection"
+        :compareIndicators="btnsProps.compareIndicators"
+        :backToPOIs="btnsProps.backToPOIs"
+        :enableSearch="btnsProps.enableSearch"
+        :enableZoom="btnsProps.enableZoom"
+        :enableGeolocation="btnsProps.enableGeolocation"
+        :enableFeedback="btnsProps.enableFeedback"
         :searchParams="btnsProps.searchParams"
         :projectionOptions="projectionOptions"
       />
