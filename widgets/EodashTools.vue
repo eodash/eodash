@@ -64,6 +64,7 @@
             :active="activeTemplate === tpl.name"
             color="primary"
             min-height="30"
+            :prepend-gap="10"
             class="px-3 py-1"
             @click="selectTemplate(tpl.name, $event)"
           >
@@ -75,7 +76,6 @@
                     : mdiRadioboxBlank,
                 ]"
                 size="16"
-                class="mr-2"
               />
             </template>
             <v-list-item-title class="text-body-2">
