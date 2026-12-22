@@ -130,7 +130,24 @@ describe("expert template - switching to a collection with its own projection", 
   });
 });
 
-// The expert template offers EPSG:5041/5042 (with their UPS extents) and the globe.
+const UPS_EXTENT = [-14440759.35, -14440759.35, 18440759.35, 18440759.35];
+const UPS_PARAMS =
+  "+lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84 +units=m +no_defs";
+const POLAR_MENU = [
+  "EPSG:3857",
+  {
+    name: "EPSG:5041",
+    def: `+proj=stere +lat_0=90 +lat_ts=90 ${UPS_PARAMS}`,
+    extent: UPS_EXTENT,
+  },
+  {
+    name: "EPSG:5042",
+    def: `+proj=stere +lat_0=-90 +lat_ts=-90 ${UPS_PARAMS}`,
+    extent: UPS_EXTENT,
+  },
+  "globe",
+];
+
 describe("expert template - the projection menu", () => {
   /** @type {Awaited<ReturnType<typeof bootTemplate>>} */
   let ctx;
@@ -140,7 +157,18 @@ describe("expert template - the projection menu", () => {
 
   beforeAll(async () => {
     serveByPath(axiosMock, routes);
-    ctx = await bootTemplate({ endpoint: ENDPOINT });
+    ctx = await bootTemplate({
+      endpoint: ENDPOINT,
+      over: {
+        templates: {
+          expert: {
+            background: {
+              widget: { properties: { projections: POLAR_MENU } },
+            },
+          },
+        },
+      },
+    });
     await selectIndicator(ctx.store, EUROPE_ID);
   });
 
@@ -176,9 +204,7 @@ describe("expert template - the projection menu", () => {
 
     await until(() => leftGlobe(map()), "globe left");
     expect(viewProjection()).toBe("EPSG:5042");
-    const [minX, minY, maxX, maxY] = [
-      -14440759.35, -14440759.35, 18440759.35, 18440759.35,
-    ];
+    const [minX, minY, maxX, maxY] = UPS_EXTENT;
     await expect
       .poll(
         () => {

@@ -1,3 +1,11 @@
+import { mdiEarth, mdiLatitude, mdiMapOutline } from "@mdi/js";
+
+const MAP_PROJECTIONS = [
+  { projection: "EPSG:3857", icon: mdiMapOutline },
+  { projection: "EPSG:4326", icon: mdiLatitude },
+  { projection: "globe", icon: mdiEarth },
+];
+
 /** @type {import("@/types").Template} */
 export default {
   gap: 16,
@@ -24,6 +32,7 @@ export default {
       properties: {
         zoomToExtent: false,
         enableCompare: true,
+        projections: MAP_PROJECTIONS,
         btns: {
           enableZoom: true,
           enableExportMap: true,
