@@ -14,6 +14,7 @@
         .zoom="initialZoom"
         .controls="controls"
         .globeConfig="toRaw(globeConfig)"
+        @eox:activity="enrichChildActivity"
       >
         <eox-map-tooltip
           :style="mainTooltipStyles"
@@ -26,6 +27,7 @@
         ref="compareMap"
         class="fill-height fill-width overflow-none"
         .globeConfig="toRaw(globeConfig)"
+        @eox:activity="enrichChildActivity($event, 'compare')"
       >
         <eox-map-tooltip
           :style="compareTooltipStyles"
@@ -120,6 +122,7 @@ import { inAndOut } from "ol/easing.js";
 import mustache from "mustache";
 import EodashMapBtns from "^/EodashMap/EodashMapBtns.vue";
 import { switchGlobe } from "^/EodashMap/methods/btns";
+import { enrichChildActivity } from "@/composables/useActivity";
 import { useDefineTemplate } from "@/composables/DefineTemplate";
 
 const props = defineProps({

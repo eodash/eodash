@@ -118,7 +118,6 @@ const onDownloadPrevious = (item, event) => {
     "process-download",
     {
       jobId: item.jobID,
-      indicator: currentIndicator.value,
       source: "job-list",
     },
     event,

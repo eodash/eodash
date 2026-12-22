@@ -1,5 +1,9 @@
 <template>
-  <div ref="rootRef" class="map-buttons d-flex flex-column align-end">
+  <div
+    ref="rootRef"
+    class="map-buttons d-flex flex-column align-end"
+    @eox:activity="enrichChildActivity"
+  >
     <button
       v-if="enableZoom"
       class="primary small circle small-elevate"
@@ -132,6 +136,7 @@
     </button>
     <PopUp
       v-model="showCompareIndicators"
+      context="compare"
       :max-width="popupMaxWidth"
       :width="popupWidth"
       :max-height="popupMaxHeight"
@@ -167,7 +172,10 @@
 </template>
 <script setup>
 import { useTransparentPanel, useEodash } from "@/composables";
-import { useEodashActivity } from "@/composables/useActivity";
+import {
+  useEodashActivity,
+  enrichChildActivity,
+} from "@/composables/useActivity";
 import { changeMapProjection } from "@/store/actions";
 import {
   activeTemplate,
@@ -359,7 +367,24 @@ const handleSelectCompareIndicator = (event) => {
 /** @param {Event} event */
 const openCompare = (event) => {
   const previousTemplate = activeTemplate.value;
+  const previousCompareIndicator = compareIndicator.value;
+  const wasInCompareMode = isInCompareMode.value;
   onCompareClick(compareIndicators);
+  if (wasInCompareMode && previousCompareIndicator) {
+    emitActivity(
+      "indicator-change",
+      {
+        id: null,
+        href: null,
+        title: null,
+        collection: null,
+        indicator: null,
+        poi: null,
+      },
+      event,
+      "compare",
+    );
+  }
   if (previousTemplate !== activeTemplate.value) {
     emitActivity(
       "template-change",

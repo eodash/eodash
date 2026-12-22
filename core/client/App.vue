@@ -1,5 +1,5 @@
 <template>
-  <v-app class="fill-height">
+  <v-app class="fill-height" @eox:activity="enrichChildActivity">
     <ErrorAlert />
     <Suspense>
       <Dashboard :is-web-component="isWebComponent" :config="config" />
@@ -15,6 +15,7 @@
 import Dashboard from "@/views/Dashboard.vue";
 import ErrorAlert from "./components/ErrorAlert.vue";
 import { provideEodashInstance, useAdoptStyles } from "@/composables";
+import { enrichChildActivity } from "@/composables/useActivity";
 import { onErrorCaptured } from "vue";
 import { errorState } from "@/store/states";
 import log from "loglevel";

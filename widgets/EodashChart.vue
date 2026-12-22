@@ -63,6 +63,7 @@ import { mdiArrowCollapse, mdiArrowExpand } from "@mdi/js";
 import {
   useEodashActivity,
   createTransientSuppressor,
+  enrichChildActivity,
 } from "@/composables/useActivity";
 
 const emitActivity = useEodashActivity();
@@ -74,7 +75,11 @@ const chartSuppressor = createTransientSuppressor(
 );
 
 /** @param {CustomEvent<{element?: string; action?: string; payload?: object}>} event */
-const onChildActivity = (event) => chartSuppressor.intercept(event);
+const onChildActivity = (event) => {
+  if (!chartSuppressor.intercept(event)) {
+    enrichChildActivity(event, enableCompare ? "compare" : "primary");
+  }
+};
 
 /** @param {Parameters<typeof onChartClick>[0] & Event & {isUser?: boolean}} event */
 const onDateChartClick = async (event) => {

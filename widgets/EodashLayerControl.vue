@@ -48,9 +48,15 @@ import { useSTAcStore } from "@/store/stac";
 import { bandsEditorInterface } from "@/utils/bands-editor";
 import EodashLayoutSwitcher from "^/EodashLayoutSwitcher.vue";
 import { mdiViewDashboard } from "@mdi/js";
-import { useEodashActivity } from "@/composables/useActivity";
+import {
+  useEodashActivity,
+  enrichChildActivity,
+  diffLayerConfigKeys,
+} from "@/composables/useActivity";
 
 const emitActivity = useEodashActivity();
+/** @type {Map<string, Record<string, unknown>>} */
+const previousLayerConfigs = new Map();
 
 /** @param {CustomEvent<{element?: string; action?: string}>} event */
 const onChildActivity = (event) => {
@@ -69,7 +75,11 @@ const onChildActivity = (event) => {
           node instanceof Element &&
           node.localName === "eox-layercontrol-layer-config",
       );
-  if (handledLayerAction || handledFormChange) event.stopPropagation();
+  if (handledLayerAction || handledFormChange) {
+    event.stopPropagation();
+    return;
+  }
+  enrichChildActivity(event, props.map === "second" ? "compare" : "primary");
 };
 
 if (!customElements.get("eox-layercontrol")) {
@@ -227,7 +237,29 @@ const onLayerConfigChange = (evt) => {
 
   // remember the selection on the collection that built the layer, so it
   // survives a time/item rebuild
+  const context = props.map === "second" ? "compare" : "primary";
+  const layerKey = `${context}:${String(layer.get("id") ?? "")}`;
   const layerConfig = layer.get("_jsonDefinition")?.properties?.layerConfig;
+  const schemaProps =
+    layer.get("layerConfig")?.schema?.properties ??
+    layerConfig?.schema?.properties;
+  const prevConfig =
+    previousLayerConfigs.get(layerKey) ??
+    (layerConfig?.value && typeof layerConfig.value === "object"
+      ? layerConfig.value
+      : undefined);
+  const changedKeys = diffLayerConfigKeys(
+    prevConfig,
+    jsonformValue,
+    schemaProps,
+  );
+  if (jsonformValue && typeof jsonformValue === "object") {
+    previousLayerConfigs.set(
+      layerKey,
+      JSON.parse(JSON.stringify(jsonformValue)),
+    );
+  }
+
   findReaderByLayerId(eodashCols, layer.get("id"))?.persistLayerConfig(
     layerConfig,
     jsonformValue,
@@ -247,9 +279,10 @@ const onLayerConfigChange = (evt) => {
         layerId: layer.get("id"),
         layerTitle: layer.get("title"),
         config: jsonformValue,
+        ...(changedKeys.length ? { changedKeys } : {}),
       },
       evt,
-      props.map === "second" ? "compare" : "primary",
+      context,
     );
   }
 };
@@ -257,6 +290,7 @@ const onLayerConfigChange = (evt) => {
 onBeforeUnmount(() => {
   clearTimeout(timeout);
   clearTimeout(layerConfigTimeout);
+  previousLayerConfigs.clear();
 });
 </script>
 <style scoped>

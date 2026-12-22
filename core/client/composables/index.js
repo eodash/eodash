@@ -325,6 +325,8 @@ export const useURLSearchParametersSync = () => {
           const searchParams = new URLSearchParams(window.location.search);
           if (updatedIndicator !== "") {
             searchParams.set("indicator", updatedIndicator);
+          } else if (searchParams.has("indicator")) {
+            searchParams.delete("indicator");
           }
 
           if (!updatedCompareIndicator) {

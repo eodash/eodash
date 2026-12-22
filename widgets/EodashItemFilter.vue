@@ -16,7 +16,7 @@
 import { useSTAcStore } from "@/store/stac";
 import { useSelectionActivity } from "@/composables/useSelectionActivity";
 import { isFirstLoad } from "@/utils/states";
-import { poi } from "@/store/states";
+import { indicator, poi } from "@/store/states";
 import { computed, ref } from "vue";
 
 if (!customElements.get("eox-itemfilter")) {
@@ -119,6 +119,7 @@ const createSelect = (loader, reset) => {
 };
 const selectIndicator = createSelect(store.loadSelectedSTAC, () => {
   store.selectedStac = null;
+  indicator.value = "";
   poi.value = "";
 });
 const selectCompareIndicator = createSelect(
@@ -132,7 +133,14 @@ const { select: reportSelection, onActivity } = useSelectionActivity(
 /** @param {CustomEvent<import('@eodash/stac').STACLink>} evt */
 const onSelect = async (evt) => {
   const item = evt.detail;
-  reportSelection(evt, item);
+  const indicatorId =
+    item && typeof item.id === "string" && item.id ? item.id : null;
+  reportSelection(
+    evt,
+    item
+      ? { ...item, indicator: indicatorId, poi: null }
+      : { indicator: null, poi: null },
+  );
   if (props.enableCompare) {
     selectCompareIndicator(item);
   } else {

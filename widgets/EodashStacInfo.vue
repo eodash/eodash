@@ -11,6 +11,7 @@
       .tags="tags"
       style="--color-primary-lighter: none"
       .styleOverride="styleOverride"
+      @eox:activity="enrichChildActivity"
     >
     </eox-stacinfo>
   </div>
@@ -21,6 +22,7 @@ import "@eox/stacinfo";
 import { currentUrl } from "@/store/states";
 import { eodashCollections } from "@/store/stac";
 import { useOnLayersUpdate } from "@/composables";
+import { enrichChildActivity } from "@/composables/useActivity";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 
 const { level, allowHtml, featured, footer, header, body, tags } = defineProps({
