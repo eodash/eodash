@@ -2,7 +2,7 @@ import { mdiViewDashboardVariant } from "@mdi/js";
 
 /** @type {import("@/types").Template} */
 export default {
-  description: "Simplified map and indicator view",
+  description: "Simplified map view",
   gap: 16,
   loading: {
     id: Symbol(),
