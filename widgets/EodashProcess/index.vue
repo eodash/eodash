@@ -3,7 +3,7 @@
     <p v-if="isGlobe" class="pa-4 text-body-2">
       Processing is available in the 2D map.
     </p>
-    <div v-show="!isGlobe">
+    <div v-show="!isGlobe" class="eodash-process-body">
       <div class="eodash-process-content">
         <ProcessList
           :map-element="mapElement"
@@ -90,7 +90,11 @@ const { enableCompare, vegaEmbedOptions } = defineProps({
     /** @type {import("vue").PropType<import("vega-embed").EmbedOptions>} */
     type: Object,
     default() {
-      return { actions: true };
+      return {
+        actions: {
+          fullscreen: false,
+        },
+      };
     },
   },
 });
@@ -369,21 +373,33 @@ eox-jsonform {
   overflow: hidden;
 }
 
+.eodash-process-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .eodash-process-content {
-  flex-grow: 1;
+  flex: 1 1 0;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
 }
 
-.eodash-process-content > .eodash-chart-wrapper:not(.fit-x-layout) {
+.eodash-process-content
+  > .eodash-chart-wrapper:not(.fit-x-layout):not(.intrinsic-height-layout) {
   height: auto;
   flex: 1 1 0;
   min-height: 180px;
 }
 
-.eodash-process-content > .eodash-chart-wrapper.fit-x-layout {
+.eodash-process-content > .eodash-chart-wrapper.fit-x-layout,
+.eodash-process-content > .eodash-chart-wrapper.intrinsic-height-layout {
   height: auto !important;
   flex: none;
 }
