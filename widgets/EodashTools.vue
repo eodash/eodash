@@ -1,23 +1,26 @@
 <template>
   <div ref="rootEl" class="d-flex flex-column fill-height bg-primary">
     <div
-      class="d-flex flex-row align-center fill-height justify-space-between pa-1 align-center"
+      class="d-flex flex-row align-center fill-height justify-space-between pa-1 ga-1 overflow-hidden"
     >
-      <v-btn
+      <v-tooltip
         v-if="props.showIndicatorsBtn"
-        color="secondary"
-        class="text-none"
-        :append-icon="[props.indicatorBtnIcon]"
-        :text="indicatorBtnText"
-        :title="
-          activeIndicatorTitle
-            ? `${activeIndicatorTitle} — Change indicator`
-            : props.indicatorBtnText
-        "
-        data-testid="indicator-selector-btn"
-        @click="dialog = !dialog"
+        :disabled="!activeIndicatorTitle"
+        :text="indicatorTooltipText"
       >
-      </v-btn>
+        <template #activator="{ props: activatorProps }">
+          <v-btn
+            v-bind="activatorProps"
+            color="secondary"
+            class="text-none indicator-selector-btn"
+            :append-icon="[props.indicatorBtnIcon]"
+            :text="activeIndicatorTitle || props.indicatorBtnText"
+            data-testid="indicator-selector-btn"
+            @click="dialog = !dialog"
+          >
+          </v-btn>
+        </template>
+      </v-tooltip>
       <EodashLayoutSwitcher
         v-if="props.showLayoutSwitcher"
         :target="layoutTarget"
@@ -45,7 +48,7 @@
 import PopUp from "^/PopUp.vue";
 import EodashItemFilter from "^/EodashItemFilter.vue";
 import EodashLayoutSwitcher from "^/EodashLayoutSwitcher.vue";
-import { mdiMenuOpen, mdiViewDashboard } from "@mdi/js";
+import { mdiFormatListBulleted, mdiViewDashboard } from "@mdi/js";
 import { computed, onMounted, ref, watch } from "vue";
 import { useTransparentPanel } from "@/composables";
 import { useDisplay } from "vuetify";
@@ -86,7 +89,7 @@ const props = defineProps({
   // mdi/js icon
   indicatorBtnIcon: {
     type: String,
-    default: mdiMenuOpen,
+    default: mdiFormatListBulleted,
   },
   itemFilterConfig: {
     /** @type {import("vue").PropType<InstanceType<import("./EodashItemFilter.vue").default>["$props"]>} */
@@ -112,6 +115,12 @@ const activeIndicatorTitle = computed(() => {
   }
   return store.selectedStac?.title ?? "";
 });
+
+const indicatorTooltipText = computed(() =>
+  activeIndicatorTitle.value
+    ? `${activeIndicatorTitle.value} — Change indicator`
+    : "",
+);
 
 onMounted(() => {
   if (
@@ -146,5 +155,19 @@ watch(
 <style lang="scss" scoped>
 .v-btn--size-default {
   --v-btn-height: 30px;
+}
+
+.indicator-selector-btn {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+
+  :deep(.v-btn__content) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: block;
+  }
 }
 </style>

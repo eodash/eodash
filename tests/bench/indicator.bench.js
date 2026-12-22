@@ -55,10 +55,7 @@ describe("expert indicator selection", () => {
 
       const openPicker = async () => {
         if (!document.querySelector("eox-itemfilter")) {
-          page
-            .getByRole("button", { name: "Select indicator" })
-            .element()
-            .click();
+          page.getByTestId("indicator-selector-btn").element().click();
         }
         await waitUntil(
           () => Boolean(document.querySelector("eox-itemfilter")),

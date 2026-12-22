@@ -61,10 +61,7 @@ describe("parquet-mirrored selection", () => {
       // trip there unclamps the poll the timed window depends on.
       const openPicker = async () => {
         if (!document.querySelector("eox-itemfilter")) {
-          page
-            .getByRole("button", { name: "Select indicator" })
-            .element()
-            .click();
+          page.getByTestId("indicator-selector-btn").element().click();
         }
         await waitUntil(
           () => Boolean(document.querySelector("eox-itemfilter")),
