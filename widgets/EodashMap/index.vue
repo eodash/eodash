@@ -49,6 +49,7 @@
         :style="{
           gridColumn: (indicator || compareIndicator || poi) ? responsiveX : '12',
           gridRow: responsiveY,
+          marginRight: (indicator || compareIndicator || poi) ? 0 : `${btnsPosition.gap}px`,
         }"
         :exportMap="btnsProps.exportMap"
         :changeProjection="btnsProps.changeProjection"
