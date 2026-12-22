@@ -1,10 +1,12 @@
 <template>
   <v-main class="dashboard-main">
     <eox-layout
+      ref="layoutRef"
       :mediaBreakpoints="[0, 960, 1921]"
       :gap="gap"
       :style="layoutStyle"
       class="dashboard-eox-layout"
+      :class="layoutSizeClass"
     >
       <eox-layout-item
         v-if="bgWidget?.component"
@@ -52,36 +54,70 @@
   </v-main>
 </template>
 <script setup>
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import "@eox/layout";
 import { useDefineTemplate } from "@/composables/DefineTemplate";
 
 const { bgWidget, importedWidgets, gap } = useDefineTemplate();
 
-const layoutStyle = {
+const layoutStyle = computed(() => ({
   padding: gap.value + "px",
   overflow: "hidden !important",
-};
+}));
+
+/** @type {import("vue").Ref<HTMLElement | null>} */
+const layoutRef = ref(null);
+const layoutContentWidth = ref(0);
+
+// Match eox-layout's container-query breakpoints on its content box (excluding
+// `gap` padding on each side) so column tracks never switch ahead of items.
+const layoutSizeClass = computed(() => {
+  if (layoutContentWidth.value >= 1921) {
+    return "dashboard-eox-layout--lg";
+  }
+  if (layoutContentWidth.value >= 960) {
+    return "dashboard-eox-layout--md";
+  }
+  return "";
+});
+
+/** @type {ResizeObserver | null} */
+let resizeObserver = null;
+
+onMounted(() => {
+  const el = layoutRef.value;
+  if (!el) return;
+  layoutContentWidth.value = Math.max(0, el.clientWidth - 2 * gap.value);
+  if (typeof ResizeObserver !== "undefined") {
+    resizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        layoutContentWidth.value = entry.contentRect.width;
+      }
+    });
+    resizeObserver.observe(el);
+  }
+});
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+});
 </script>
 <style scoped>
 .dashboard-main {
-  container-type: inline-size;
   width: 100%;
 }
 
-@container (min-width: 960px) {
-  .dashboard-eox-layout {
-    --eox-layout-columns: repeat(3, minmax(0, clamp(72px, 6.5%, 102px)))
-      repeat(6, minmax(0, 1fr)) repeat(3, minmax(0, clamp(72px, 6.5%, 102px)));
-    --eox-layout-rows: auto repeat(11, minmax(0, 1fr));
-  }
+.dashboard-eox-layout--md {
+  --eox-layout-columns: repeat(3, minmax(0, clamp(72px, 6.5%, 102px)))
+    repeat(6, minmax(0, 1fr)) repeat(3, minmax(0, clamp(72px, 6.5%, 102px)));
+  --eox-layout-rows: auto repeat(11, minmax(0, 1fr));
 }
 
-@container (min-width: 1921px) {
-  .dashboard-eox-layout {
-    --eox-layout-columns: repeat(2, minmax(0, clamp(140px, 7%, 168px)))
-      repeat(8, minmax(0, 1fr)) repeat(2, minmax(0, clamp(140px, 7%, 168px)));
-    --eox-layout-rows: auto repeat(11, minmax(0, 1fr));
-  }
+.dashboard-eox-layout--lg {
+  --eox-layout-columns: repeat(2, minmax(0, clamp(140px, 7%, 168px)))
+    repeat(8, minmax(0, 1fr)) repeat(2, minmax(0, clamp(140px, 7%, 168px)));
+  --eox-layout-rows: auto repeat(11, minmax(0, 1fr));
 }
 
 .panel {

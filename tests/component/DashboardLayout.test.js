@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { afterAll, describe, expect, test } from "vitest";
+import { page } from "vitest/browser";
 import DashboardLayout from "@/components/DashboardLayout.vue";
 import { mockEodash, mockTemplate, mountComponent } from "../support/mount";
 
@@ -22,6 +23,10 @@ describe("DashboardLayout", () => {
     await expect.poll(() => document.querySelector("#bg-widget")).toBeTruthy();
   });
 
+  afterAll(async () => {
+    await page.viewport(1440, 900);
+  });
+
   test("places each configured widget at its grid position", async () => {
     await mount();
 
@@ -34,5 +39,23 @@ describe("DashboardLayout", () => {
         )
         .toBeTruthy();
     }
+  });
+
+  test("aligns column track breakpoints with eox-layout content-box width (excluding 2*gap)", async () => {
+    await mount();
+    const layout = () => document.querySelector("eox-layout");
+
+    // 1940px - 2 * 16px = 1908px < 1921px -> stays on medium (3-column sidebars)
+    await page.viewport(1940, 900);
+    await expect
+      .poll(() => layout()?.classList.contains("dashboard-eox-layout--md"))
+      .toBe(true);
+    expect(layout()?.classList.contains("dashboard-eox-layout--lg")).toBe(false);
+
+    // 1953px - 2 * 16px = 1921px >= 1921px -> switches to large (2-column sidebars)
+    await page.viewport(1953, 900);
+    await expect
+      .poll(() => layout()?.classList.contains("dashboard-eox-layout--lg"))
+      .toBe(true);
   });
 });
