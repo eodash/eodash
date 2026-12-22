@@ -151,22 +151,32 @@ describe("EodashChart", () => {
     await expect.poll(() => chartEl()).toBeNull();
   });
 
-  test("pads the frame when the spec has a UI binding", async () => {
+  test("mounts UI bindings into the sibling bindings container without padding chart-frame", async () => {
+    chartData.value = [{ x: 1 }];
     chartSpec.value = SPEC_WITH_BINDING;
     await mountComponent(EodashChart);
 
-    await expect
-      .poll(() => document.querySelector(".chart-frame")?.style.paddingBottom)
-      .toBe("25px");
+    await expect.poll(() => chartEl()).toBeTruthy();
+    const bindingsEl = document.querySelector(".eodash-chart-bindings");
+    expect(bindingsEl).toBeTruthy();
+    expect(chartEl()?.opt?.bind).toBe(bindingsEl);
+    expect(
+      /** @type {HTMLElement | null} */ (document.querySelector(".chart-frame"))
+        ?.style.paddingBottom,
+    ).toBe("");
   });
 
-  test("does not pad the frame when the spec has no UI binding", async () => {
+  test("omits the bind option when the spec has no UI binding", async () => {
+    chartData.value = [{ x: 1 }];
     chartSpec.value = SPEC;
     await mountComponent(EodashChart);
 
-    await expect
-      .poll(() => document.querySelector(".chart-frame")?.style.paddingBottom)
-      .toBe("0px");
+    await expect.poll(() => chartEl()).toBeTruthy();
+    expect(chartEl()?.opt?.bind).toBeUndefined();
+    expect(
+      /** @type {HTMLElement | null} */ (document.querySelector(".chart-frame"))
+        ?.style.paddingBottom,
+    ).toBe("");
   });
 
   test("toggles areChartsSeparateLayout when the toggle is clicked", async () => {
@@ -230,7 +240,7 @@ describe("EodashChart", () => {
     await expect.element(screen.getByText("Maximize")).toBeVisible();
   });
 
-  test("updates dynamic fit height on resize event when container dimensions change", async () => {
+  test("updates dynamic fit height via ResizeObserver with debouncing when container dimensions change", async () => {
     chartData.value = [{ x: 1 }];
     chartSpec.value = { mark: "image", autosize: "fit-x" };
     await mountComponent(EodashChart);
@@ -240,12 +250,9 @@ describe("EodashChart", () => {
       document.querySelector(".chart-frame")
     );
 
-    Object.defineProperty(frame, "clientWidth", {
-      configurable: true,
-      value: 300,
-    });
-
-    window.dispatchEvent(new Event("resize"));
+    frame.style.width = "240px";
+    frame.style.width = "270px";
+    frame.style.width = "300px";
 
     await expect
       .poll(() => chartEl()?.style.getPropertyValue("--fit-height"))

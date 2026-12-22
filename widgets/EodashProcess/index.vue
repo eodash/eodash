@@ -91,10 +91,9 @@ const { enableCompare, vegaEmbedOptions } = defineProps({
     type: Object,
     default() {
       return {
-        actions:
-          /** @type {import("vega-embed").Actions & { fullscreen?: boolean }} */ ({
-            fullscreen: false,
-          }),
+        actions: {
+          fullscreen: false,
+        },
       };
     },
   },

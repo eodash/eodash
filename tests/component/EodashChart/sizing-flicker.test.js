@@ -94,6 +94,8 @@ const ChartPanelHarness = defineComponent({
             .harness-layout .bg-surface { max-height: 100%; overflow: auto; scrollbar-width: thin; }
             .harness-layout .bg-surface:has(.eodash-process-container) { height: calc(100% - 30px); overflow: hidden; }
             .harness-layout .eodash-process-container { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+            .harness-layout .eodash-process-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+            .harness-layout .eodash-process-content { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; display: flex; flex-direction: column; }
             .harness-layout .eodash-process-content > .eodash-chart-wrapper:not(.fit-x-layout):not(.intrinsic-height-layout) { height: auto; flex: 1 1 0; min-height: 180px; }
             .harness-layout .eodash-process-content > .eodash-chart-wrapper.fit-x-layout,
             .harness-layout .eodash-process-content > .eodash-chart-wrapper.intrinsic-height-layout { height: auto !important; flex: none; }
@@ -159,38 +161,40 @@ const ChartPanelHarness = defineComponent({
                               h(
                                 "div",
                                 {
-                                  class: "eodash-process-content",
-                                  style: {
-                                    flexGrow: "1",
-                                    minHeight: "0",
-                                    overflowY: "auto",
-                                    overflowX: "hidden",
-                                    scrollbarGutter: "stable",
-                                    display: "flex",
-                                    flexDirection: "column",
-                                  },
+                                  class: "eodash-process-body",
                                 },
                                 [
                                   h(
                                     "div",
                                     {
+                                      class: "eodash-process-content",
+                                    },
+                                    [
+                                      h(
+                                        "div",
+                                        {
+                                          style: {
+                                            height: "72px",
+                                            flexShrink: "0",
+                                          },
+                                        },
+                                        "Form Controls",
+                                      ),
+                                      h(EodashChart),
+                                    ],
+                                  ),
+                                  h(
+                                    "div",
+                                    {
+                                      class: "eodash-process-actions",
                                       style: {
-                                        height: "72px",
+                                        height: "36px",
                                         flexShrink: "0",
                                       },
                                     },
-                                    "Form Controls",
+                                    "Actions",
                                   ),
-                                  h(EodashChart),
                                 ],
-                              ),
-                              h(
-                                "div",
-                                {
-                                  class: "eodash-process-actions",
-                                  style: { height: "36px", flexShrink: "0" },
-                                },
-                                "Actions",
                               ),
                             ],
                           ),
@@ -298,6 +302,9 @@ describe("EodashChart panel sizing stability (Issue #538)", () => {
     const processContent = /** @type {HTMLElement} */ (
       document.querySelector(".eodash-process-content")
     );
+    const chartWrapper = /** @type {HTMLElement} */ (
+      document.querySelector(".eodash-chart-wrapper")
+    );
     const vp = /** @type {HTMLElement} */ (
       document.getElementById("sizing-harness-vp")
     );
@@ -306,6 +313,8 @@ describe("EodashChart panel sizing stability (Issue #538)", () => {
     expect(getComputedStyle(processContent).scrollbarGutter).toContain(
       "stable",
     );
+    // Ensure .eodash-process-body flex height chain stretches chart well past its 180px minimum
+    expect(chartWrapper.clientHeight).toBeGreaterThan(220);
 
     for (const [width, height] of [
       ["1280.6px", "768.4px"],
@@ -525,6 +534,38 @@ describe("EodashChart panel sizing stability (Issue #538)", () => {
     expect(
       eoxChart.shadowRoot.querySelector(".vega-actions .vega-fullscreen"),
     ).toBeNull();
+
+    // Constrain wrapper to its 180px minimum height and verify opened actions menu fits inside .chart-frame
+    const wrapper = /** @type {HTMLElement} */ (
+      document.querySelector(".eodash-chart-wrapper")
+    );
+    const frame = /** @type {HTMLElement} */ (
+      document.querySelector(".chart-frame")
+    );
+    wrapper.style.height = "180px";
+    wrapper.style.maxHeight = "180px";
+    await waitFrames(4);
+
+    const details = /** @type {HTMLDetailsElement} */ (
+      eoxChart.shadowRoot.querySelector("details")
+    );
+    details.open = true;
+    await waitFrames(2);
+
+    const actionsMenu = /** @type {HTMLElement} */ (
+      eoxChart.shadowRoot.querySelector(".vega-actions")
+    );
+    const actionLinks = Array.from(
+      eoxChart.shadowRoot.querySelectorAll(".vega-actions a"),
+    );
+    expect(actionLinks.length).toBeGreaterThanOrEqual(5);
+    const frameRect = frame.getBoundingClientRect();
+    const menuRect = actionsMenu.getBoundingClientRect();
+    expect(menuRect.top).toBeGreaterThanOrEqual(frameRect.top);
+    expect(menuRect.bottom).toBeLessThanOrEqual(frameRect.bottom);
+    const lastLinkRect =
+      actionLinks[actionLinks.length - 1].getBoundingClientRect();
+    expect(lastLinkRect.bottom).toBeLessThanOrEqual(frameRect.bottom + 1);
   });
 
   test("preserves natural canvas width and local horizontal scroll on wide multi-view vconcat/hconcat specs without squishing", async () => {

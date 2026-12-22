@@ -127,14 +127,24 @@ const EODASH_CHART_SHADOW_STYLE = `
   .vega-embed > .chart-wrapper > svg {
     display: block !important;
   }
+  .vega-embed > details {
+    position: static !important;
+  }
+  .vega-embed summary {
+    top: 0.5rem !important;
+    right: 0.5rem !important;
+  }
   .vega-embed .vega-actions {
-    right: 0 !important;
+    top: 2.625rem !important;
+    right: 0.5rem !important;
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+    max-height: calc(100% - 3rem) !important;
+    overflow-y: auto !important;
   }
-  .vega-embed .vega-actions::before {
-    right: 5px !important;
-  }
+  .vega-embed .vega-actions::before,
   .vega-embed .vega-actions::after {
-    right: 6px !important;
+    display: none !important;
   }
   .vega-embed .vega-actions .vega-fullscreen,
   .vega-embed > .vega-fullscreen-close {
@@ -192,10 +202,9 @@ const { enableCompare, vegaEmbedOptions } = defineProps({
     type: Object,
     default() {
       return {
-        actions:
-          /** @type {import("vega-embed").Actions & { fullscreen?: boolean }} */ ({
-            fullscreen: false,
-          }),
+        actions: {
+          fullscreen: false,
+        },
       };
     },
   },
@@ -210,13 +219,21 @@ const usedChartSpec = computed(() => {
 });
 
 /**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isRecord(value) {
+  return typeof value === "object" && value !== null;
+}
+
+/**
  * @param {unknown} mark
  * @returns {boolean}
  */
 function isImageMarkValue(mark) {
   if (mark === "image") return true;
-  if (mark && typeof mark === "object" && "type" in mark) {
-    return /** @type {{ type?: unknown }} */ (mark).type === "image";
+  if (isRecord(mark)) {
+    return mark.type === "image";
   }
   return false;
 }
@@ -226,15 +243,11 @@ function isImageMarkValue(mark) {
  * @returns {boolean}
  */
 function hasImageMark(spec) {
-  if (!spec || typeof spec !== "object") return false;
-  const record = /** @type {Record<string, unknown>} */ (spec);
-  if (isImageMarkValue(record.mark)) return true;
-  if (Array.isArray(record.layer)) {
-    return record.layer.some(
-      (layer) =>
-        Boolean(layer) &&
-        typeof layer === "object" &&
-        isImageMarkValue(/** @type {Record<string, unknown>} */ (layer).mark),
+  if (!isRecord(spec)) return false;
+  if (isImageMarkValue(spec.mark)) return true;
+  if (Array.isArray(spec.layer)) {
+    return spec.layer.some(
+      (layer) => isRecord(layer) && isImageMarkValue(layer.mark),
     );
   }
   return false;
@@ -249,11 +262,7 @@ const isImageChart = computed(() => {
  * @returns {boolean}
  */
 function hasExplicitDimension(value) {
-  return (
-    typeof value === "number" ||
-    value === "step" ||
-    (typeof value === "object" && value !== null)
-  );
+  return typeof value === "number" || value === "step" || isRecord(value);
 }
 
 /**
@@ -262,51 +271,39 @@ function hasExplicitDimension(value) {
  */
 function getAutosizeType(autosize) {
   if (typeof autosize === "string") return autosize;
-  if (autosize && typeof autosize === "object" && "type" in autosize) {
-    return /** @type {{ type?: unknown }} */ (autosize).type;
+  if (isRecord(autosize)) {
+    return autosize.type;
   }
   return undefined;
 }
 
 const isFitX = computed(() => {
   const spec = usedChartSpec.value;
-  if (!spec || typeof spec !== "object") return false;
-  const record = /** @type {Record<string, unknown>} */ (spec);
-  return getAutosizeType(record.autosize) === "fit-x" && isImageChart.value;
+  if (!isRecord(spec)) return false;
+  return getAutosizeType(spec.autosize) === "fit-x" && isImageChart.value;
 });
 
 const isMultiView = computed(() => {
   const spec = usedChartSpec.value;
-  if (!spec || typeof spec !== "object") return false;
-  const record = /** @type {Record<string, unknown>} */ (spec);
+  if (!isRecord(spec)) return false;
   return (
-    "vconcat" in record ||
-    "hconcat" in record ||
-    "concat" in record ||
-    "facet" in record ||
-    "repeat" in record
+    "vconcat" in spec ||
+    "hconcat" in spec ||
+    "concat" in spec ||
+    "facet" in spec ||
+    "repeat" in spec
   );
 });
 
 /**
- * Multi-view compositions (vconcat/hconcat/concat/facet/repeat), explicit numeric/step
- * heights, and non-image specs with `autosize` of `"pad"`, `"none"`, or `"fit-x"` cannot
- * use `height: "container"` without Vega-Lite dropping `.fit-y`.
+ * Multi-view compositions (vconcat/hconcat/concat/facet/repeat) and explicit numeric or step
+ * heights cannot use `height: "container"` without Vega-Lite dropping `.fit-y`.
  */
 const isIntrinsicHeight = computed(() => {
   if (isFitX.value) return false;
   const spec = usedChartSpec.value;
-  if (!spec || typeof spec !== "object") return false;
-  const record = /** @type {Record<string, unknown>} */ (spec);
-  if (hasExplicitDimension(record.height)) {
-    return true;
-  }
-  const autosizeType = getAutosizeType(record.autosize);
-  if (
-    autosizeType === "pad" ||
-    autosizeType === "none" ||
-    autosizeType === "fit-x"
-  ) {
+  if (!isRecord(spec)) return false;
+  if (hasExplicitDimension(spec.height)) {
     return true;
   }
   return isMultiView.value;
@@ -319,12 +316,11 @@ const isIntrinsicHeight = computed(() => {
 const isIntrinsicWidth = computed(() => {
   if (isFitX.value) return false;
   const spec = usedChartSpec.value;
-  if (!spec || typeof spec !== "object") return false;
-  const record = /** @type {Record<string, unknown>} */ (spec);
-  if (hasExplicitDimension(record.width)) {
+  if (!isRecord(spec)) return false;
+  if (hasExplicitDimension(spec.width)) {
     return true;
   }
-  return isMultiView.value && record.width !== "container";
+  return isMultiView.value && spec.width !== "container";
 });
 
 const hasBindings = computed(() => {
@@ -335,20 +331,14 @@ const hasBindings = computed(() => {
   let found = false;
   /** @param {unknown} obj */
   const searchBindings = (obj) => {
-    if (found || !obj || typeof obj !== "object") return;
-    const record = /** @type {Record<string, unknown>} */ (obj);
+    if (found || !isRecord(obj)) return;
 
     // UI bindings that take up physical DOM space are objects with an 'input' property.
-    if (
-      "bind" in record &&
-      typeof record.bind === "object" &&
-      record.bind !== null &&
-      "input" in record.bind
-    ) {
+    if (isRecord(obj.bind) && "input" in obj.bind) {
       found = true;
       return;
     }
-    Object.values(record).forEach(searchBindings);
+    Object.values(obj).forEach(searchBindings);
   };
   searchBindings(spec);
   return found;
@@ -374,25 +364,19 @@ function normalizeEmbedActions(options) {
   if (options.actions === true) {
     return {
       ...options,
-      actions:
-        /** @type {import("vega-embed").Actions & { fullscreen?: boolean }} */ ({
-          fullscreen: false,
-        }),
+      actions: {
+        fullscreen: false,
+      },
     };
   }
   if (typeof options.actions === "object" && options.actions !== null) {
-    const currentActions =
-      /** @type {import("vega-embed").Actions & { fullscreen?: boolean }} */ (
-        options.actions
-      );
-    if (currentActions.fullscreen !== false) {
+    if (options.actions.fullscreen !== false) {
       return {
         ...options,
-        actions:
-          /** @type {import("vega-embed").Actions & { fullscreen?: boolean }} */ ({
-            ...currentActions,
-            fullscreen: false,
-          }),
+        actions: {
+          ...options.actions,
+          fullscreen: false,
+        },
       };
     }
   }
@@ -489,12 +473,13 @@ function getImageUrl(data, spec) {
   let url = findUrlInArray(data);
   if (url) return url;
 
-  if (spec && typeof spec === "object" && "data" in spec) {
-    const specData = /** @type {{ data?: { values?: unknown } }} */ (spec).data;
-    if (specData && Array.isArray(specData.values)) {
-      url = findUrlInArray(specData.values);
-      if (url) return url;
-    }
+  if (
+    isRecord(spec) &&
+    isRecord(spec.data) &&
+    Array.isArray(spec.data.values)
+  ) {
+    url = findUrlInArray(spec.data.values);
+    if (url) return url;
   }
   return null;
 }
@@ -505,8 +490,8 @@ function getImageUrl(data, spec) {
  */
 function findUrlInArray(arr) {
   if (!Array.isArray(arr) || arr.length === 0) return null;
-  const firstItem = /** @type {Record<string, unknown> | null} */ (arr[0]);
-  if (!firstItem || typeof firstItem !== "object") return null;
+  const firstItem = arr[0];
+  if (!isRecord(firstItem)) return null;
   for (const key of Object.keys(firstItem)) {
     const val = firstItem[key];
     if (
@@ -566,28 +551,24 @@ watch(
     () => (isFitX.value ? dynamicFitHeight.value : 0),
   ],
   ([newSpec]) => {
-    if (!newSpec) {
+    if (!isRecord(newSpec)) {
       renderedChartSpec.value = null;
       return;
     }
 
     // Create a deep copy so we can safely mutate it
-    const adjustedSpec =
-      /** @type {import("vega-embed").VisualizationSpec & Record<string, unknown>} */ (
-        JSON.parse(JSON.stringify(newSpec))
-      );
+    const adjustedSpec = JSON.parse(JSON.stringify(newSpec));
 
-    const specRecord = /** @type {Record<string, unknown>} */ (newSpec);
-    if (hasExplicitDimension(specRecord.width)) {
-      adjustedSpec.width = specRecord.width;
+    if (hasExplicitDimension(newSpec.width)) {
+      adjustedSpec.width = newSpec.width;
     } else if (!isIntrinsicWidth.value) {
       adjustedSpec.width = "container";
     }
 
     if (isFitX.value) {
       adjustedSpec.height = dynamicFitHeight.value;
-    } else if (hasExplicitDimension(specRecord.height)) {
-      adjustedSpec.height = specRecord.height;
+    } else if (hasExplicitDimension(newSpec.height)) {
+      adjustedSpec.height = newSpec.height;
     } else if (!isIntrinsicHeight.value) {
       adjustedSpec.height = "container";
     }
@@ -601,10 +582,14 @@ watch(
   { immediate: true },
 );
 
+const FIT_X_RESIZE_DEBOUNCE_MS = 100;
+
 /** @type {MutationObserver | null} */
 let overlayObserver = null;
 /** @type {ResizeObserver | null} */
 let frameResizeObserver = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let fitXResizeTimer = null;
 
 onMounted(() => {
   const el = containerEl.value;
@@ -616,12 +601,17 @@ onMounted(() => {
     frameResizeObserver = new ResizeObserver((entries) => {
       if (!isFitX.value) return;
       const entry = entries[0];
-      updateWidth(entry ? entry.contentRect.width : undefined);
+      const measuredWidth = entry ? entry.contentRect.width : undefined;
+      if (fitXResizeTimer !== null) {
+        clearTimeout(fitXResizeTimer);
+      }
+      fitXResizeTimer = setTimeout(() => {
+        fitXResizeTimer = null;
+        updateWidth(measuredWidth);
+      }, FIT_X_RESIZE_DEBOUNCE_MS);
     });
     frameResizeObserver.observe(frameEl.value);
   }
-
-  ensureShadowStyles(eoxChartRef.value);
 
   // For mobile view, handle overlay display changes
   const overlay = getOverlayParent(el);
@@ -642,6 +632,10 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  if (fitXResizeTimer !== null) {
+    clearTimeout(fitXResizeTimer);
+    fitXResizeTimer = null;
+  }
   frameResizeObserver?.disconnect();
   overlayObserver?.disconnect();
 });

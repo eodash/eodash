@@ -44,6 +44,9 @@ const waitForActiveInterception = async (ctx) => {
       if (active) return;
       await new Promise((r) => setTimeout(r, 10));
     }
+    throw new Error(
+      `Timed out waiting 5000ms for Playwright route interception (${probePath})`,
+    );
   } finally {
     await ctx.context.unroute(probePattern, probeHandler);
   }
