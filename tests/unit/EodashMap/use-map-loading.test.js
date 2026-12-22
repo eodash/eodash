@@ -39,11 +39,11 @@ const layerState = (sourceState, { minZoom = -Infinity } = {}) => ({
 const renderFrame = (map, frame) =>
   map.dispatchEvent(new MapEvent("postrender", map, frameState(frame)));
 
-/** @param {Map} map */
-const mountLoading = (map) =>
+/** @param {Map} map @param {object} [globe] */
+const mountLoading = (map, globe) =>
   render({
     setup() {
-      useMapLoading(ref(/** @type {any} */ ({ map })), ref(null));
+      useMapLoading(ref(/** @type {any} */ ({ map, globe })), ref(null));
       return () => h("div");
     },
   });
@@ -90,6 +90,48 @@ describe("useMapLoading", () => {
     });
 
     expect(loading.activeLoads).toBe(0);
+  });
+
+  test("releases a map that stops rendering, e.g. hidden under the globe", async () => {
+    const map = new Map({});
+    await mountLoading(map);
+    renderFrame(map, { queued: 3 });
+    expect(loading.activeLoads).toBe(1);
+
+    map.dispatchEvent(new MapEvent("postrender", map, null));
+
+    expect(loading.activeLoads).toBe(0);
+  });
+
+  test("follows the globe shown in place of the map until the map renders again", async () => {
+    /** @type {(() => void) | undefined} */
+    let draw;
+    const planet = {
+      quadTreeStrategy: { renderReady: false },
+      renderer: {
+        events: {
+          on: (/** @type {string} */ _, /** @type {() => void} */ cb) =>
+            (draw = cb),
+          off: () => (draw = undefined),
+        },
+      },
+    };
+    const map = new Map({});
+    await mountLoading(map, { planet });
+    map.dispatchEvent(new MapEvent("postrender", map, null));
+
+    draw?.();
+    expect(loading.activeLoads).toBe(1);
+
+    planet.quadTreeStrategy.renderReady = true;
+    draw?.();
+    expect(loading.activeLoads).toBe(0);
+
+    planet.quadTreeStrategy.renderReady = false;
+    draw?.();
+    renderFrame(map);
+    expect(loading.activeLoads).toBe(0);
+    expect(draw).toBeUndefined();
   });
 
   test("releases its loads on unmount", async () => {
