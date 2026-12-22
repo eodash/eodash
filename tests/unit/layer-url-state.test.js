@@ -405,4 +405,18 @@ describe("layer URL state", () => {
       "cube;:;0": { config: { minmax: { min: -10, max: -2 } } },
     });
   });
+
+  test("applies restored config overrides onto stateless frame builds without mutating live panel state", () => {
+    const layer = createLayer("link");
+    const panel = createPanelSide();
+    applyRestoredLayerProperties(
+      [layer],
+      { "coll;:;link": { opacity: 0.4, config: { range: "10,90" } } },
+      undefined,
+    );
+    expect(layer.opacity).toBe(0.4);
+    expect(readRescale(layer.source.url)).toBe("10,90");
+    expect(getRange(layer)).toBe("10,90");
+    expect(panel.values.value).toEqual({});
+  });
 });

@@ -1,9 +1,8 @@
+import { areFormValuesEqual, isPlainRecord } from "@/utils/form-state-helpers";
 import {
-  areFormValuesEqual,
   extractSchemaDefaults,
-  isPlainRecord,
   resolveSchemaRef,
-} from "@/utils/process-state-helpers";
+} from "@/utils/schema-helpers";
 
 /** @typedef {import("json-schema").JSONSchema7} FormSchema */
 /** @typedef {import("json-schema").JSONSchema7Object} FormValues */

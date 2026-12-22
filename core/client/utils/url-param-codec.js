@@ -1,13 +1,14 @@
-import base64EncodeSpec from "@eox/chart/src/methods/encode/encode-spec-b64.js";
-import parseSpec from "@eox/chart/src/methods/decode/parse-spec.js";
-
 /**
  * Base64url encode and decode utilities for compact URL parameters.
- * Delegates to @eox/chart's base64EncodeSpec and parseSpec, converting to URL-safe base64.
+ * Encodes UTF-8 JSON payloads into unpadded URL-safe Base64 strings.
  */
 
+const CHUNK_SIZE = 8192;
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder("utf-8", { fatal: true });
+
 /**
- * Encodes an object into a URL-safe Base64 string without '=' padding.
+ * Encodes a plain object into an unpadded URL-safe Base64 string.
  * Returns an empty string for null, undefined, or empty objects/arrays.
  *
  * @param {unknown} data
@@ -21,10 +22,15 @@ export function encodeParam(data) {
     return "";
   }
   try {
-    const b64 = base64EncodeSpec(
-      /** @type {import("vega-embed").VisualizationSpec} */ (data),
-    );
-    return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const bytes = textEncoder.encode(JSON.stringify(data));
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK_SIZE));
+    }
+    return btoa(binary)
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
   } catch (err) {
     console.error("[eodash] Failed to base64url encode parameter:", err);
     return "";
@@ -39,7 +45,12 @@ export function encodeParam(data) {
  * @returns {T | null}
  */
 export function decodeParam(str) {
-  if (!str || typeof str !== "string") {
+  if (
+    !str ||
+    typeof str !== "string" ||
+    str.length % 4 === 1 ||
+    !/^[A-Za-z0-9\-_]+={0,2}$/.test(str)
+  ) {
     return null;
   }
   try {
@@ -47,11 +58,16 @@ export function decodeParam(str) {
     while (base64.length % 4) {
       base64 += "=";
     }
-    const parsed = parseSpec(base64);
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const parsed = JSON.parse(textDecoder.decode(bytes));
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return null;
     }
-    return /** @type {T} */ (/** @type {unknown} */ (parsed));
+    return /** @type {T} */ (parsed);
   } catch (err) {
     console.warn("[eodash] Failed to decode base64url parameter:", err);
     return null;

@@ -1,19 +1,9 @@
 /**
  * Utilities for diffing, comparing, and serializing process and layer config jsonform values.
  */
-import {
-  collectWatchedTemplateKeys,
-  extractSchemaDefaults,
-  isPlainRecord,
-  resolveSchemaRef,
-} from "./schema-helpers";
+import { isPlainRecord } from "./schema-helpers";
 
-export {
-  collectWatchedTemplateKeys,
-  extractSchemaDefaults,
-  isPlainRecord,
-  resolveSchemaRef,
-};
+export { isPlainRecord };
 
 /**
  * Checks if a value looks like an OpenLayers Feature instance.

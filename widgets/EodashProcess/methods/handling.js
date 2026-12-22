@@ -28,7 +28,7 @@ import { useGetSubCodeId } from "@/composables";
 import { getLayers, getCompareLayers, setDatetime } from "@/store/actions";
 import { prefillProcessDates } from "./date-defaults";
 import { processFormState } from "@/utils/states";
-import { extractSchemaDefaults } from "@/utils/process-state-helpers";
+import { extractSchemaDefaults } from "@/utils/schema-helpers";
 import { applyFormOverrides, deepMergeFormObjects } from "./form-overrides";
 
 /** @type {WeakMap<object, symbol>} */
@@ -75,62 +75,12 @@ export async function initProcess({
     selectedIndicator.value === targetIndicator &&
     selectedPoi.value === targetPoi;
   const isPoiAlive = !!targetPoi;
-  let updatedJsonform = null;
-  const ownFormUrl = targetStac?.["eodash:jsonform"];
-  if (ownFormUrl) {
-    updatedJsonform = await axios.get(ownFormUrl).then((resp) => resp.data);
-  } else if (targetStac && isPoiAlive && targetIndicator) {
-    const store = useSTAcStore();
-    const parentEntry = store.stac?.find(
-      (link) => useGetSubCodeId(link) === targetIndicator,
-    );
-    if (parentEntry && store.stacEndpoint) {
-      let parent = /** @type {import("@eodash/stac").STACCollection | null} */ (
-        null
-      );
-      let parentBaseUrl = store.stacEndpoint;
-      if (parentEntry.href) {
-        // Resolve the same URL as POI selection so the shared Axios cache can
-        // reuse the parent metadata without selecting it on either map.
-        parentBaseUrl = toAbsolute(parentEntry.href, store.stacEndpoint);
-        parent = await axios
-          .get(parentBaseUrl)
-          .then((resp) => resp.data)
-          .catch(() => null);
-      } else if (store.isApi && parentEntry.id) {
-        const entryAsCollection =
-          /** @type {import("@eodash/stac").STACCollection} */ (
-            /** @type {unknown} */ (parentEntry)
-          );
-        parentBaseUrl = `${store.stacEndpoint.replace(/\/$/, "")}/collections/${parentEntry.id}`;
-        parent = entryAsCollection["eodash:jsonform"]
-          ? entryAsCollection
-          : await axios
-              .get(parentBaseUrl)
-              .then((resp) => resp.data)
-              .catch(() => null);
-      }
-      if (!isCurrent()) return;
-      const parentFormUrl = parent?.["eodash:jsonform"];
-      if (parentFormUrl) {
-        const candidateForm = await axios
-          .get(toAbsolute(parentFormUrl, parentBaseUrl))
-          .then((resp) => resp.data)
-          .catch(() => null);
-        // Do not inherit a parent indicator's POI-picker (`geodb-collection`) form onto a selected POI.
-        const isParentPoiPicker =
-          candidateForm &&
-          getDrawToolsProperties(candidateForm).some(
-            (prop) =>
-              candidateForm.properties?.[prop]?.options?.drawtools?.layerId ===
-              "geodb-collection",
-          );
-        if (!isParentPoiPicker) {
-          updatedJsonform = candidateForm;
-        }
-      }
-    }
-  }
+  const updatedJsonform = await resolveProcessFormSchema({
+    targetStac,
+    targetIndicator,
+    isPoiAlive,
+    isCurrent,
+  });
   if (!isCurrent()) return;
 
   if (!updatedJsonform && isPoiAlive) {
@@ -259,6 +209,84 @@ export async function initProcess({
   if (!isCurrent()) return;
   jsonformSchema.value = schemaWithOverrides;
   initializedCollections.set(jsonformSchema, targetStac);
+}
+
+/**
+ * Fetches `targetStac`'s own `eodash:jsonform`, or inherits a non-picker (`geodb-collection`)
+ * `eodash:jsonform` from its parent indicator when `targetStac` is an active POI.
+ *
+ * @param {object} params
+ * @param {import("@eodash/stac").STACCollection | null | undefined} params.targetStac
+ * @param {string} params.targetIndicator
+ * @param {boolean} params.isPoiAlive
+ * @param {() => boolean} params.isCurrent
+ * @returns {Promise<Record<string, any> | null>}
+ */
+async function resolveProcessFormSchema({
+  targetStac,
+  targetIndicator,
+  isPoiAlive,
+  isCurrent,
+}) {
+  const ownFormUrl = targetStac?.["eodash:jsonform"];
+  if (ownFormUrl) {
+    return axios.get(ownFormUrl).then((resp) => resp.data);
+  }
+  if (!targetStac || !isPoiAlive || !targetIndicator) {
+    return null;
+  }
+
+  const store = useSTAcStore();
+  const parentEntry = store.stac?.find(
+    (link) => useGetSubCodeId(link) === targetIndicator,
+  );
+  if (!parentEntry || !store.stacEndpoint) {
+    return null;
+  }
+
+  let parent = /** @type {import("@eodash/stac").STACCollection | null} */ (
+    null
+  );
+  let parentBaseUrl = store.stacEndpoint;
+  if (parentEntry.href) {
+    // Resolve the same URL as POI selection so the shared Axios cache can
+    // reuse the parent metadata without selecting it on either map.
+    parentBaseUrl = toAbsolute(parentEntry.href, store.stacEndpoint);
+    parent = await axios
+      .get(parentBaseUrl)
+      .then((resp) => resp.data)
+      .catch(() => null);
+  } else if (store.isApi && parentEntry.id) {
+    const entryAsCollection =
+      /** @type {import("@eodash/stac").STACCollection} */ (
+        /** @type {unknown} */ (parentEntry)
+      );
+    parentBaseUrl = `${store.stacEndpoint.replace(/\/$/, "")}/collections/${parentEntry.id}`;
+    parent = entryAsCollection["eodash:jsonform"]
+      ? entryAsCollection
+      : await axios
+          .get(parentBaseUrl)
+          .then((resp) => resp.data)
+          .catch(() => null);
+  }
+  if (!isCurrent()) return null;
+
+  const parentFormUrl = parent?.["eodash:jsonform"];
+  if (!parentFormUrl) return null;
+
+  const candidateForm = await axios
+    .get(toAbsolute(parentFormUrl, parentBaseUrl))
+    .then((resp) => resp.data)
+    .catch(() => null);
+  // Do not inherit a parent indicator's POI-picker (`geodb-collection`) form onto a selected POI.
+  const isParentPoiPicker =
+    candidateForm &&
+    getDrawToolsProperties(candidateForm).some(
+      (prop) =>
+        candidateForm.properties?.[prop]?.options?.drawtools?.layerId ===
+        "geodb-collection",
+    );
+  return isParentPoiPicker ? null : candidateForm;
 }
 
 /**

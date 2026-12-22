@@ -1,13 +1,10 @@
 import { describe, expect, test } from "vitest";
 import Feature from "ol/Feature";
 import Point from "ol/geom/Point";
-import {
-  diffFormValues,
-  extractSchemaDefaults,
-  sanitizeFormValue,
-} from "@/utils/process-state-helpers";
+import { diffFormValues, sanitizeFormValue } from "@/utils/form-state-helpers";
+import { extractSchemaDefaults } from "@/utils/schema-helpers";
 
-describe("process-state-helpers", () => {
+describe("form-state-helpers", () => {
   test("preserves exact coordinates in form values without rounding", () => {
     const coords = [12.34567891234, 45.67891234567];
     expect(sanitizeFormValue(coords)).toEqual([12.34567891234, 45.67891234567]);

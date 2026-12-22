@@ -36,7 +36,7 @@ import { bboxToCenterZoom, sanitizeBbox } from "@eodash/stac/helpers";
 import { transform } from "ol/proj";
 import { decodeParam, encodeParam } from "@/utils/url-param-codec";
 import { readLayerOverrides } from "@/utils/layer-state-helpers";
-import { diffFormValues } from "@/utils/process-state-helpers";
+import { diffFormValues } from "@/utils/form-state-helpers";
 /**
 /** @type {import('@/types').Eodash | null}*/
 

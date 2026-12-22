@@ -6,6 +6,7 @@ export * from "./datetime.js";
 export * from "./geojson.js";
 export * from "./items.js";
 export * from "./layer-config.js";
+export * from "./layer-schema.js";
 export * from "./layers.js";
 export * from "./parquet.js";
 export * from "./projection.js";

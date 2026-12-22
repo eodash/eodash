@@ -4,11 +4,11 @@ import {
   restoreLayerConfigValue,
 } from "@eodash/stac/helpers";
 import {
-  extractSchemaDefaults,
   isPlainRecord,
   mergeMaterializedBaseline,
   sanitizeFormValue,
-} from "./process-state-helpers";
+} from "./form-state-helpers";
+import { extractSchemaDefaults } from "./schema-helpers";
 
 /** @typedef {import("@eox/map").EoxLayer} EoxLayer */
 /** @typedef {{ visible?: boolean; opacity?: number; datetime?: string; config?: Record<string, unknown> }} LayerOverride */
@@ -350,14 +350,17 @@ export function applyRestoredLayerProperties(layers, restoredState, panel) {
     }
     if (layer.type === "Group") continue;
 
-    if (formValues && override.config && typeof override.config === "object") {
-      const active = formValues[key];
+    if (override.config && typeof override.config === "object") {
+      const active = formValues?.[key];
       const values = active ?? {
-        ...baselineConfigDefaults?.[key],
+        ...(baselineConfigDefaults?.[key] ??
+          extractSchemaDefaults(layer.properties?.layerConfig?.schema)),
         ...override.config,
       };
       if (restoreLayerConfigValue(layer, values)) {
-        formValues[key] = values;
+        if (formValues) {
+          formValues[key] = values;
+        }
         modified = true;
       }
     }

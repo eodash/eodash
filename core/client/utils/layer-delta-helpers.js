@@ -5,10 +5,8 @@ import {
   resolveDefaultLayerVisible,
   toShortLayerKey,
 } from "./layer-state-helpers";
-import {
-  collectWatchedTemplateKeys,
-  diffFormValues,
-} from "./process-state-helpers";
+import { diffFormValues } from "./form-state-helpers";
+import { collectWatchedTemplateKeys } from "./schema-helpers";
 
 /**
  * Computes layer control property deltas for a map compared to default values.

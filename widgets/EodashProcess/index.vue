@@ -98,11 +98,11 @@ import { compareJobs, jobs } from "./states";
 import { processFormState } from "@/utils/states";
 import {
   diffFormValues,
-  extractSchemaDefaults,
   isPlainRecord,
   mergeMaterializedBaseline,
   sanitizeFormValue,
-} from "@/utils/process-state-helpers";
+} from "@/utils/form-state-helpers";
+import { extractSchemaDefaults } from "@/utils/schema-helpers";
 import {
   mdiCogPlayOutline,
   mdiDownloadCircleOutline,

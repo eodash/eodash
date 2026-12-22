@@ -3,7 +3,7 @@ import { useDebounceFn } from "@vueuse/core";
 import { nextTick, onMounted, watch } from "vue";
 import { useOnLayersUpdate } from "@/composables";
 import { getCompareLayers, getLayers } from "@/store/actions";
-import { sanitizeFormValue } from "@/utils/process-state-helpers";
+import { sanitizeFormValue } from "@/utils/form-state-helpers";
 /**
  * Composable resposible of timing the Initialization of the process
  *

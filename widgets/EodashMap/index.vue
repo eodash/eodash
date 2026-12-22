@@ -386,7 +386,7 @@ const showCompare = computed(() =>
 // only hidden on close, so main keeps the view the user was on.
 watch(selectedCompareStac, (compare) => {
   if (compare && compareMap.value) {
-    /** @type {any} */ (compareMap.value).sync = eoxMap.value;
+    compareMap.value.sync = "#main";
   }
 });
 
@@ -425,16 +425,6 @@ onMounted(async () => {
 
   // the URL restore can resolve either side of this mount, so the map renders
   // whatever is already selected
-  if (props.enableCompare && compareMap.value && store.selectedCompareStac) {
-    /** @type {any} */ (compareMap.value).sync = eoxMap.value;
-    await updateIndicatorLayers(compareMap.value, {
-      readers: eodashCompareCollections,
-      stac: store.selectedCompareStac,
-      timeOrItem: store.selectedCompareItem ?? datetime.value,
-      event: "compareLayers:updated",
-    });
-  }
-
   if (store.selectedStac) {
     await updateIndicatorLayers(eoxMap.value, {
       readers: eodashCollections,
@@ -444,6 +434,15 @@ onMounted(async () => {
     });
   } else {
     assignGroupLayers(eoxMap.value, BASE_LAYERS_GROUP, props.baseLayers);
+  }
+
+  if (props.enableCompare && compareMap.value && store.selectedCompareStac) {
+    await updateIndicatorLayers(compareMap.value, {
+      readers: eodashCompareCollections,
+      stac: store.selectedCompareStac,
+      timeOrItem: store.selectedCompareItem ?? datetime.value,
+      event: "compareLayers:updated",
+    });
   }
 
   // Re-sync compare map after main map has configured its projection and view

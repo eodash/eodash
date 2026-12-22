@@ -53,14 +53,11 @@ import { registerProjections } from "@/eodashSTAC/projection";
 import { eodashCollections, eodashCompareCollections } from "@/store/stac";
 import { clearLayerCustomizations, layerPanelState } from "@/utils/states";
 import { findReaderByLayerId } from "@eodash/stac/helpers";
+import { ANALYSIS_GROUP } from "@/eodashSTAC/layers";
 import {
-  ANALYSIS_GROUP,
-  CATALOG_GROUP,
-  PROCESS_GROUP,
-  buildIndicatorLayers,
-  formatIndicatorLayersForGlobe,
   normalizeAnalysisLayers,
-} from "@/eodashSTAC/layers";
+  resetIndicatorLayers,
+} from "@/eodashSTAC/layer-restore";
 import { useMosaicState } from "@/eodashSTAC/mosaic";
 import { updateGeoZarrBands, updateLayerUrl } from "@/eodashSTAC/helpers";
 import { storeToRefs } from "pinia";
@@ -70,7 +67,6 @@ import { syncMapLayersDelta } from "@/utils/layer-delta-helpers";
 import {
   applyRestoredLayerProperties,
   ensureLayerBaselineDatetime,
-  getFlatLayers,
   recordLayerConfigEdit,
   retainLayerDatetimeBaseline,
   toShortLayerKey,
@@ -241,64 +237,15 @@ const resetLayersCustomization = async (event) => {
     useMosaicState().latestLayer.value = null;
   }
   try {
-    for (const reader of ctx.collections) reader.clearLayerConfig();
-    const { layers } = await buildIndicatorLayers(ctx.mapElement, {
+    const applied = await resetIndicatorLayers({
+      map: ctx.mapElement,
       readers: ctx.collections,
       stac: ctx.stac,
       timeOrItem: ctx.timeOrItem,
+      updateEvent: ctx.updateEvent,
+      isCurrent: () => getMapLayerContext(isSecondMap.value).stac === ctx.stac,
     });
-    if (getMapLayerContext(isSecondMap.value).stac !== ctx.stac) return;
-    // Reusing an OL layer with the same definition does not reset runtime
-    // changes to its source or style. Keep unrelated catalog and process layers,
-    // restoring their group visibility to clean defaults.
-    const retainedLayers = ctx.mapElement.layers.filter(
-      ({ properties }) =>
-        properties?.id === CATALOG_GROUP || properties?.id === PROCESS_GROUP,
-    );
-    for (const group of retainedLayers) {
-      const defaultVis = group.properties?.defaultVisible ?? true;
-      group.visible = defaultVis;
-      if (group.properties) {
-        group.properties.visible = defaultVis;
-      }
-    }
-    const processLayers = retainedLayers.filter(
-      ({ properties }) => properties?.id === PROCESS_GROUP,
-    );
-    const rebuiltLayers = formatIndicatorLayersForGlobe(ctx.mapElement, [
-      ...layers,
-      ...processLayers,
-    ]);
-    await assignLayers(ctx.mapElement, retainedLayers);
-    await assignLayers(ctx.mapElement, rebuiltLayers, ctx.updateEvent);
-    for (const layerDef of getFlatLayers(rebuiltLayers)) {
-      const id = layerDef?.properties?.id;
-      if (!id) continue;
-      const isRetainedChild =
-        id !== CATALOG_GROUP &&
-        id !== PROCESS_GROUP &&
-        retainedLayers.some(
-          (group) =>
-            group.type === "Group" &&
-            getFlatLayers(group.layers).some((l) => l.properties?.id === id),
-        );
-      if (isRetainedChild) continue;
-      const olLayer = ctx.mapElement.getLayerById?.(id);
-      if (olLayer) {
-        const defaultVis =
-          layerDef.properties?.defaultVisible ??
-          layerDef.properties?.visible ??
-          true;
-        const defaultOp =
-          layerDef.properties?.defaultOpacity ??
-          layerDef.properties?.opacity ??
-          1;
-        olLayer.setVisible?.(defaultVis);
-        if (layerDef.type !== "Group") {
-          olLayer.setOpacity?.(defaultOp);
-        }
-      }
-    }
+    if (!applied) return;
     // LayerControl caches group visibility and editor state independently.
     layerControlRevision.value++;
     emitActivity(
