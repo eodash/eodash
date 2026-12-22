@@ -3,6 +3,7 @@ import { includesProcess, shouldShowChartWidget } from "@/store/actions";
 
 /** @type {import("@/types").Template} */
 export default {
+  description: "Full dashboard with filters and analysis tools",
   loading: {
     id: "loading",
     type: "web-component",

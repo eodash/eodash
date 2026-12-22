@@ -38,40 +38,49 @@
         <v-list
           v-if="props.showLayoutSwitcher && availableTemplates.length > 1"
           density="compact"
-          min-width="160"
+          min-width="180"
+          max-width="280"
           rounded="lg"
           elevation="8"
           role="radiogroup"
-          aria-label="Layout"
+          aria-label="View mode"
         >
           <div
             class="text-caption font-weight-medium text-medium-emphasis px-3 pt-1 pb-1"
           >
-            Layout
+            View mode
           </div>
           <v-list-item
-            v-for="tpl in availableTemplates"
-            :key="tpl"
+            v-for="tpl in templateOptions"
+            :key="tpl.name"
             role="radio"
-            :aria-checked="activeTemplate === tpl"
-            :active="activeTemplate === tpl"
+            :aria-checked="activeTemplate === tpl.name"
+            :active="activeTemplate === tpl.name"
             color="primary"
             min-height="30"
-            class="px-3"
-            @click="selectTemplate(tpl, $event)"
+            class="px-3 py-1"
+            @click="selectTemplate(tpl.name, $event)"
           >
             <template #prepend>
               <v-icon
                 :icon="[
-                  activeTemplate === tpl ? mdiRadioboxMarked : mdiRadioboxBlank,
+                  activeTemplate === tpl.name
+                    ? mdiRadioboxMarked
+                    : mdiRadioboxBlank,
                 ]"
                 size="16"
                 class="mr-2"
               />
             </template>
             <v-list-item-title class="text-body-2">
-              {{ formatTemplateName(tpl) }}
+              {{ tpl.label }}
             </v-list-item-title>
+            <v-list-item-subtitle
+              v-if="tpl.description"
+              class="text-caption text-wrap"
+            >
+              {{ tpl.description }}
+            </v-list-item-subtitle>
           </v-list-item>
         </v-list>
       </v-menu>
@@ -109,16 +118,18 @@ import {
   mdiRadioboxMarked,
   mdiViewDashboard,
 } from "@mdi/js";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, inject, onMounted, ref, watch } from "vue";
 import { useGetTemplates, useTransparentPanel } from "@/composables";
 import { useEodashActivity } from "@/composables/useActivity";
 import { useDisplay } from "vuetify";
 import { useSTAcStore } from "@/store/stac";
 import { activeTemplate, indicator } from "@/store/states";
+import { eodashKey } from "@/utils/keys";
 import { hasAutoOpened } from "@/utils/states";
 
 const dialog = ref(false);
 const settingsOpen = ref(false);
+const eodash = inject(eodashKey, null);
 const availableTemplates = useGetTemplates();
 const emitActivity = useEodashActivity();
 
@@ -177,6 +188,17 @@ const store = useSTAcStore();
 
 const hasSettingsContent = computed(
   () => props.showLayoutSwitcher && availableTemplates.length > 1,
+);
+
+const templateOptions = computed(() =>
+  availableTemplates.map((name) => ({
+    name,
+    label: formatTemplateName(name),
+    description:
+      eodash && "templates" in eodash
+        ? eodash.templates?.[name]?.description
+        : undefined,
+  })),
 );
 
 /**

@@ -69,10 +69,35 @@ describe("EodashTools", () => {
     await expect.element(settingsBtn).toBeVisible();
     await settingsBtn.click();
 
-    await expect.element(screen.getByText("Layout")).toBeVisible();
+    await expect.element(screen.getByText("View mode")).toBeVisible();
     await expect.element(screen.getByText("Lite")).toBeVisible();
     await screen.getByText("Lite").click();
     expect(activeTemplate.value).toBe("lite");
+  });
+
+  test("renders optional template descriptions below each view mode", async () => {
+    activeTemplate.value = "expert";
+    const { screen } = await mountComponent(EodashTools, {
+      props: { autoOpenModal: false },
+      eodash: mockEodash({
+        templates: {
+          expert: { description: "Full analysis workspace" },
+          lite: { description: "Simplified dashboard" },
+          compare: {},
+        },
+      }),
+    });
+
+    await screen.getByTestId("settings-menu-btn").click();
+
+    await expect
+      .element(screen.getByText("Full analysis workspace"))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("Simplified dashboard"))
+      .toBeVisible();
+    const subtitles = document.querySelectorAll(".v-list-item-subtitle");
+    expect(subtitles).toHaveLength(2);
   });
 
   test("hides the settings dropdown when showSettingsMenu is false", async () => {

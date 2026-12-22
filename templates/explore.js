@@ -1,5 +1,6 @@
 /** @type {import("@/types").Template} */
 export default {
+  description: "Browse and filter catalog items",
   gap: 16,
   loading: {
     id: "loading",

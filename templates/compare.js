@@ -2,6 +2,7 @@ import { includesProcess, shouldShowChartWidget } from "@/store/actions";
 
 /** @type {import("@/types").Template} */
 export default {
+  description: "Side-by-side indicator comparison",
   gap: 16,
   loading: {
     id: Symbol(),
