@@ -46,7 +46,7 @@ export default {
       id: "Tools",
       type: "internal",
       title: "Tools",
-      layout: { x: 0, y: 0, w: "3/3/2", h: 2 },
+      layout: { x: 0, y: 0, w: "3/3/2", h: "auto" },
       widget: {
         name: "EodashTools",
         properties: {
@@ -65,7 +65,7 @@ export default {
       id: "CompareTools",
       type: "internal",
       title: "Tools",
-      layout: { x: "9/9/10", y: 0, w: "3/3/2", h: 2 },
+      layout: { x: "9/9/10", y: 0, w: "3/3/2", h: "auto" },
       widget: {
         name: "EodashTools",
         properties: {

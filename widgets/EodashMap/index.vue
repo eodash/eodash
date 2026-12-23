@@ -42,7 +42,7 @@
     <span v-if="enableScaleLine" id="scale-line" ref="scale-line" />
     <div
       class="map-buttons-container"
-      :style="`margin: ${btnsPosition.gap}px 0 ${btnsPosition.gap}px 0; top: ${btnsTop}px;`"
+      :style="`margin: ${btnsPosition.gap}px 0 ${btnsPosition.gap}px 0; padding: 0 ${btnsPosition.gap}px; column-gap: ${btnsPosition.gap}px; top: ${btnsTop}px;`"
     >
       <!-- prettier-ignore -->
       <EodashMapBtns
@@ -533,8 +533,9 @@ onMounted(() => {
   left: 0;
   width: 100%;
   height: 100%;
+  box-sizing: border-box;
   display: grid;
-  grid-template-columns: repeat(12, 1fr);
+  grid-template-columns: var(--eox-layout-columns, repeat(12, 1fr));
   grid-template-rows: repeat(12, 1fr);
   pointer-events: none;
   z-index: 1;
