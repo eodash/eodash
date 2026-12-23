@@ -13,3 +13,4 @@ export * from "./renders.js";
 export * from "./style.js";
 export * from "./themes.js";
 export * from "./url.js";
+export * from "./geozarr.js"
