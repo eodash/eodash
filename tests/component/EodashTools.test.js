@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { mdiMenuOpen, mdiPlusCircleOutline, mdiViewDashboard } from "@mdi/js";
+import {
+  mdiFormatListBulleted,
+  mdiPlusCircleOutline,
+  mdiViewDashboard,
+} from "@mdi/js";
 import EodashTools from "^/EodashTools.vue";
 import { hasAutoOpened } from "@/utils/states";
 import { indicator } from "@/store/states";
@@ -52,8 +56,83 @@ describe("EodashTools", () => {
 
     await expect.element(screen.getByText("Select indicator")).toBeVisible();
     await expect.poll(() => iconPaths()).toContain(mdiViewDashboard);
-    await expect.poll(() => iconPaths()).toContain(mdiMenuOpen);
+    await expect.poll(() => iconPaths()).toContain(mdiFormatListBulleted);
     await expect.poll(() => iconPaths()).not.toContain(mdiPlusCircleOutline);
+  });
+
+  test("displays the active indicator name and Change indicator tooltip once selected", async () => {
+    const { screen } = await mountComponent(EodashTools, {
+      props: { autoOpenModal: false },
+      initialState: {
+        stac: {
+          selectedStac: { id: "N1_NO2_monthly", title: "Nitrogen Dioxide" },
+        },
+      },
+    });
+
+    const btn = screen.getByTestId("indicator-selector-btn");
+    await expect.element(btn).toBeVisible();
+    await expect.element(btn).toHaveTextContent("Nitrogen Dioxide");
+    await expect.poll(() => iconPaths()).toContain(mdiFormatListBulleted);
+
+    await btn.hover();
+    await expect
+      .element(screen.getByText("Nitrogen Dioxide — Change indicator"))
+      .toBeVisible();
+  });
+
+  test("truncates long indicator titles without horizontal overflow", async () => {
+    const longTitle =
+      "Transport Infrastructure Predictive Maintenance Monthly Indicator";
+    const { screen } = await mountComponent(EodashTools, {
+      props: { autoOpenModal: false },
+      initialState: {
+        stac: {
+          selectedStac: { id: "long_indicator", title: longTitle },
+        },
+      },
+    });
+
+    const btn = screen.getByTestId("indicator-selector-btn");
+    await expect.element(btn).toBeVisible();
+
+    const row = /** @type {HTMLElement} */ (
+      document.querySelector('[data-testid="indicator-selector-btn"]')
+        ?.parentElement
+    );
+    row.style.width = "260px";
+
+    await expect.poll(() => row.scrollWidth <= row.clientWidth).toBe(true);
+
+    const content = /** @type {HTMLElement} */ (
+      document.querySelector(".indicator-selector-btn .v-btn__content")
+    );
+    expect(content.scrollWidth).toBeGreaterThan(content.clientWidth);
+
+    await btn.hover();
+    await expect
+      .element(screen.getByText(`${longTitle} — Change indicator`))
+      .toBeVisible();
+  });
+
+  test("displays the compare indicator name when enableCompare is true", async () => {
+    const { screen } = await mountComponent(EodashTools, {
+      props: {
+        autoOpenModal: false,
+        indicatorBtnText: "Select second indicator",
+        itemFilterConfig: { enableCompare: true },
+      },
+      initialState: {
+        stac: {
+          selectedStac: { id: "N1_NO2_monthly", title: "Nitrogen Dioxide" },
+          selectedCompareStac: { id: "E10a_rice", title: "Rice Yield" },
+        },
+      },
+    });
+
+    const btn = screen.getByTestId("indicator-selector-btn");
+    await expect.element(btn).toHaveTextContent("Rice Yield");
+    await expect.poll(() => iconPaths()).toContain(mdiFormatListBulleted);
   });
 
   test("renders a custom indicator button text", async () => {
