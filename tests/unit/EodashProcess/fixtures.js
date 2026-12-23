@@ -88,10 +88,3 @@ export const L_LAYERS_MIXED = [
   serviceLink("image/png", "img", "https://x/img.png"),
   serviceLink("image/tiff", "tif", "https://x/tif.tif"),
 ];
-
-export const L_CUSTOM_LAYERS = [
-  serviceLink("service", "eoxhub", "https://x/process", {
-    endpoint: "eoxhub_workspaces",
-    body: "https://x/process-body.json",
-  }),
-];

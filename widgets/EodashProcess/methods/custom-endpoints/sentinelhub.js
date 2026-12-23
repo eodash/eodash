@@ -1,6 +1,6 @@
 import axios from "@/plugins/axios";
 import { eodashCollections, eodashCompareCollections } from "@/store/stac";
-import { generateTimePairs, getBboxProperty } from "../../utils";
+import { generateTimePairs, getBboxProperty } from "../utils";
 
 /**
  *
@@ -8,17 +8,15 @@ import { generateTimePairs, getBboxProperty } from "../../utils";
  * @returns
  */
 export async function handleSentinelHubProcess({
-  links,
+  link: sentinelHubLink,
   jsonformValue,
   jsonformSchema,
   selectedStac,
+  spec,
   enableCompare = false,
 }) {
-  const sentinelHubLink = links.find(
-    (link) => link.rel === "service" && link.endpoint === "sentinelhub",
-  );
-  if (!sentinelHubLink) {
-    return;
+  if (!spec) {
+    return {};
   }
   const evalScriptLink = getEvalScriptLink(selectedStac, enableCompare);
   if (!evalScriptLink) {
@@ -26,9 +24,6 @@ export async function handleSentinelHubProcess({
       "[eodash] evalscript link for sentinel hub not found in indicator",
       evalScriptLink,
     );
-    return;
-  }
-  if (!sentinelHubLink) {
     return;
   }
   const endpoint = sentinelHubLink.href;
@@ -74,7 +69,7 @@ export async function handleSentinelHubProcess({
   )
     .then((data) => data.filter((result) => result.length > 0))
     .then((data) => data.flat().map((data) => data.outputs.data));
-  return results;
+  return { chart: { ...spec, data: { ...spec.data, values: results } } };
 }
 
 /**

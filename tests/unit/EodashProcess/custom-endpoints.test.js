@@ -5,20 +5,34 @@ const subs = vi.hoisted(() => ({
   veda: vi.fn(),
   eoxhub: vi.fn(),
 }));
-vi.mock(
-  "^/EodashProcess/methods/custom-endpoints/chart/sentinelhub-endpoint",
-  () => ({ handleSentinelHubProcess: subs.sentinelhub }),
-);
-vi.mock("^/EodashProcess/methods/custom-endpoints/chart/veda-endpoint", () => ({
+vi.mock("^/EodashProcess/methods/custom-endpoints/sentinelhub", () => ({
+  handleSentinelHubProcess: subs.sentinelhub,
+}));
+vi.mock("^/EodashProcess/methods/custom-endpoints/veda", () => ({
   handleVedaEndpoint: subs.veda,
 }));
-vi.mock(
-  "^/EodashProcess/methods/custom-endpoints/layers/eoxhub-workspaces-endpoint",
-  () => ({ handleEOxHubEndpoint: subs.eoxhub }),
-);
+vi.mock("^/EodashProcess/methods/custom-endpoints/eoxhub-workspaces", () => ({
+  handleEOxHubEndpoint: subs.eoxhub,
+}));
 
-import { handleChartCustomEndpoints } from "^/EodashProcess/methods/custom-endpoints/chart";
-import { handleLayersCustomEndpoints } from "^/EodashProcess/methods/custom-endpoints/layers";
+import {
+  BUILT_IN_ENDPOINTS,
+  handleCustomEndpoints,
+} from "^/EodashProcess/methods/custom-endpoints";
+
+const CHART_LINKS = [
+  { rel: "service", endpoint: "sentinelhub", href: "https://sentinelhub" },
+  { rel: "service", endpoint: "veda", href: "https://veda" },
+];
+const LAYER_LINKS = [
+  { rel: "service", endpoint: "eoxhub_workspaces", href: "https://eoxhub" },
+];
+const run = (links) => handleCustomEndpoints(BUILT_IN_ENDPOINTS, { links });
+const handleChartCustomEndpoints = async () =>
+  // @ts-expect-error the chart data is inline in these tests
+  (await run(CHART_LINKS)).chart?.data.values ?? null;
+const handleLayersCustomEndpoints = async () => (await run(LAYER_LINKS)).layers;
+const chart = (values) => ({ chart: { data: { values } } });
 
 describe("handleChartCustomEndpoints", () => {
   beforeEach(() => {
@@ -26,50 +40,35 @@ describe("handleChartCustomEndpoints", () => {
     subs.veda.mockReset();
   });
 
-  test("returns the first handler's data and skips the rest", async () => {
-    subs.sentinelhub.mockResolvedValue([{ x: 1 }]);
-    subs.veda.mockResolvedValue([{ y: 2 }]);
+  test("returns the first handler's data", async () => {
+    subs.sentinelhub.mockResolvedValue(chart([{ x: 1 }]));
+    subs.veda.mockResolvedValue(chart([{ y: 2 }]));
 
-    expect(await handleChartCustomEndpoints(/** @type {any} */ ({}))).toEqual([
-      { x: 1 },
-    ]);
-    expect(subs.veda).not.toHaveBeenCalled();
+    expect(await handleChartCustomEndpoints()).toEqual([{ x: 1 }]);
+    expect(subs.veda).toHaveBeenCalledWith(
+      expect.objectContaining({ link: CHART_LINKS[1] }),
+    );
   });
 
   test("falls through to the next handler when the first yields nothing", async () => {
     subs.sentinelhub.mockResolvedValue(null);
-    subs.veda.mockResolvedValue([{ y: 2 }]);
+    subs.veda.mockResolvedValue(chart([{ y: 2 }]));
 
-    expect(await handleChartCustomEndpoints(/** @type {any} */ ({}))).toEqual([
-      { y: 2 },
-    ]);
+    expect(await handleChartCustomEndpoints()).toEqual([{ y: 2 }]);
   });
 
   test("treats empty data as invalid and moves on", async () => {
-    subs.sentinelhub.mockResolvedValue([]);
-    subs.veda.mockResolvedValue([{ y: 2 }]);
+    subs.sentinelhub.mockResolvedValue(chart([]));
+    subs.veda.mockResolvedValue(chart([{ y: 2 }]));
 
-    expect(await handleChartCustomEndpoints(/** @type {any} */ ({}))).toEqual([
-      { y: 2 },
-    ]);
+    expect(await handleChartCustomEndpoints()).toEqual([{ y: 2 }]);
   });
 
   test("treats data containing a falsy item as invalid", async () => {
-    subs.sentinelhub.mockResolvedValue([{ y: 2 }, null]);
+    subs.sentinelhub.mockResolvedValue(chart([{ y: 2 }, null]));
     subs.veda.mockResolvedValue(undefined);
 
-    expect(
-      await handleChartCustomEndpoints(/** @type {any} */ ({})),
-    ).toBeNull();
-  });
-
-  test("returns null when every handler yields invalid data", async () => {
-    subs.sentinelhub.mockResolvedValue(undefined);
-    subs.veda.mockResolvedValue([]);
-
-    expect(
-      await handleChartCustomEndpoints(/** @type {any} */ ({})),
-    ).toBeNull();
+    expect(await handleChartCustomEndpoints()).toBeNull();
   });
 });
 
@@ -77,15 +76,17 @@ describe("handleLayersCustomEndpoints", () => {
   beforeEach(() => subs.eoxhub.mockReset());
 
   test("keeps only valid eox layers (type + source or layers)", async () => {
-    subs.eoxhub.mockResolvedValue([
-      { type: "Tile", source: { url: "a" } }, // valid
-      { type: "Group", layers: [] }, // valid
-      { source: { url: "b" } }, // no type
-      { type: "Tile" }, // no source/layers
-      null, // falsy
-    ]);
+    subs.eoxhub.mockResolvedValue({
+      layers: [
+        { type: "Tile", source: { url: "a" } }, // valid
+        { type: "Group", layers: [] }, // valid
+        { source: { url: "b" } }, // no type
+        { type: "Tile" }, // no source/layers
+        null, // falsy
+      ],
+    });
 
-    expect(await handleLayersCustomEndpoints(/** @type {any} */ ({}))).toEqual([
+    expect(await handleLayersCustomEndpoints()).toEqual([
       { type: "Tile", source: { url: "a" } },
       { type: "Group", layers: [] },
     ]);
@@ -94,8 +95,6 @@ describe("handleLayersCustomEndpoints", () => {
   test("returns an empty list when the handler yields nothing", async () => {
     subs.eoxhub.mockResolvedValue(null);
 
-    expect(await handleLayersCustomEndpoints(/** @type {any} */ ({}))).toEqual(
-      [],
-    );
+    expect(await handleLayersCustomEndpoints()).toEqual([]);
   });
 });

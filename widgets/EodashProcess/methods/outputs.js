@@ -21,61 +21,24 @@ const { extractLayerConfig } = createLayerConfigHelpers();
  * @param {import("@eodash/stac").STACLink[] | undefined} options.links
  * @param {Record<string,any> | undefined} options.jsonformValue
  * @param {Record<string,any> | undefined} [options.rawJsonformValue]
- * @param {string} options.specUrl
- * @param {(input:import("^/EodashProcess/types").CustomEnpointInput)=>Promise<Record<string,any>[] | undefined | null>} [options.customEndpointsHandler]
- * @param {import("vue").Ref<boolean>} options.isPolling
- * @param {import("@eodash/stac").STACCollection} options.selectedStac
+ * @param {import("vega-lite").TopLevelSpec | null} options.spec - loaded from `eodash:vegadefinition`
  * @param {Record<string,any>} options.jsonformSchema
- * @param {import("vue").Ref<import("../types").AsyncJob[]>} options.jobs
- * @param {boolean} [options.enableCompare=false] - Whether to enable compare mode
  * @returns {Promise<[import("vega-embed").VisualizationSpec | null,Record<string,any>|null]>}
  **/
 export async function processCharts({
   links,
   jsonformValue,
   rawJsonformValue,
-  specUrl,
-  customEndpointsHandler,
+  spec,
   jsonformSchema,
-  selectedStac,
-  isPolling,
-  jobs,
-  enableCompare = false,
 }) {
-  if (!specUrl || !links) return [null, null];
-  /** @type {import("vega-lite").TopLevelSpec} **/
-  const spec = await axios.get(specUrl).then((resp) => {
-    return resp.data;
-  });
+  if (!spec || !links) return [null, null];
 
   /** @type {Record<string,any>} */
   const dataValues = {};
 
-  const [standardLinks, endpointLinks] = separateEndpointLinks(
-    links,
-    "service",
-    undefined,
-  );
+  const [standardLinks] = separateEndpointLinks(links, "service", undefined);
 
-  const data =
-    customEndpointsHandler &&
-    jsonformValue &&
-    (await customEndpointsHandler({
-      jsonformSchema,
-      jsonformValue,
-      rawJsonformValue,
-      links: endpointLinks,
-      selectedStac,
-      isPolling,
-      jobs,
-      enableCompare,
-    }));
-
-  if (data && data.length) {
-    //@ts-expect-error we assume data to exist in spec
-    spec.data.values = data;
-    return [structuredClone(spec), structuredClone(dataValues)];
-  }
   const dataLinks = standardLinks.filter((link) => link.rel === "service");
 
   // We count if there are at least two application/json links, if yes,
@@ -455,12 +418,6 @@ export async function processVector(links, jsonformValue, layerId) {
  * @param {string} options.layerId
  * @param {string} [options.projection] - Required for GeoTiff layers
  * @param {number[]} options.origBbox - Required for Image layers
- * @param {import("vue").Ref<boolean>} options.isPolling
- * @param {import("@eodash/stac").STACCollection} options.selectedStac
- * @param {import("json-schema").JSONSchema7} options.jsonformSchema
- * @param {import("vue").Ref<import("../types").AsyncJob[]>} options.jobs
- * @param {(input:import("../types").CustomEnpointInput)=>Promise<import("@eox/map").EoxLayer[]>} options.customLayersHandler
- * @param {boolean} [options.enableCompare=false] - Whether to enable compare mode
  */
 export async function processLayers({
   links,
@@ -468,41 +425,10 @@ export async function processLayers({
   layerId,
   projection,
   origBbox,
-  isPolling,
-  selectedStac,
-  jsonformSchema,
-  jobs,
-  customLayersHandler,
-  enableCompare = false,
 }) {
   if (!links) return [];
-  /** @type {import("@eox/map").EoxLayer[]} */
-  const layers = [];
 
-  const [standardLinks, endpointLinks] = separateEndpointLinks(
-    links,
-    "service",
-    undefined,
-  );
-  // Handle custom endpoints first if handler is provided
-  if (customLayersHandler && jsonformValue && selectedStac && jsonformSchema) {
-    if (endpointLinks.length > 0) {
-      const customLayers = await customLayersHandler({
-        jsonformValue,
-        links: endpointLinks,
-        selectedStac,
-        isPolling,
-        jsonformSchema,
-        jobs,
-        enableCompare,
-      });
-
-      if (customLayers.length) {
-        layers.push(...customLayers);
-      }
-    }
-  }
-
+  const [standardLinks] = separateEndpointLinks(links, "service", undefined);
   const vectorlayers = await processVector(
     standardLinks,
     jsonformValue,
@@ -518,15 +444,11 @@ export async function processLayers({
     projection,
   });
 
-  layers.push(
-    ...[
-      ...(vectorlayers ?? []),
-      ...(imagelayers ?? []),
-      ...(geotiffLayers ?? []),
-    ],
-  );
-
-  return layers;
+  return [
+    ...(vectorlayers ?? []),
+    ...(imagelayers ?? []),
+    ...(geotiffLayers ?? []),
+  ];
 }
 
 ////// STAC PROCESSING /////

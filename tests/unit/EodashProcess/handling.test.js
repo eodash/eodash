@@ -28,11 +28,13 @@ import {
 } from "./fixtures";
 import axios from "@/plugins/axios";
 import { useSTAcStore } from "@/store/stac";
+import { BUILT_IN_ENDPOINTS } from "^/EodashProcess/methods/custom-endpoints";
 
 const outputs = vi.hoisted(() => ({
   processCharts: vi.fn(),
   processLayers: vi.fn(),
   processSTAC: vi.fn(),
+  handleCustomEndpoints: vi.fn(),
   applyProcessLayersToMap: vi.fn(),
   assignDataLayers: vi.fn(),
 }));
@@ -47,6 +49,10 @@ vi.mock("^/EodashProcess/methods/outputs", () => ({
   processCharts: outputs.processCharts,
   processLayers: outputs.processLayers,
   processSTAC: outputs.processSTAC,
+}));
+vi.mock("^/EodashProcess/methods/custom-endpoints", () => ({
+  BUILT_IN_ENDPOINTS: {},
+  handleCustomEndpoints: outputs.handleCustomEndpoints,
 }));
 vi.mock("^/EodashProcess/methods/utils", async (orig) => ({
   .../** @type {any} */ (await orig()),
@@ -382,7 +388,11 @@ describe("handleProcesses", () => {
     outputs.processCharts.mockReset().mockResolvedValue([null, {}]);
     outputs.processLayers.mockReset().mockResolvedValue([]);
     outputs.processSTAC.mockReset().mockResolvedValue(undefined);
+    outputs.handleCustomEndpoints
+      .mockReset()
+      .mockResolvedValue({ chart: null, layers: [] });
     outputs.applyProcessLayersToMap.mockReset();
+    mockFetch({ data: {} });
   });
 
   test("does nothing when the form, schema or stac is missing", async () => {
@@ -454,18 +464,65 @@ describe("handleProcesses", () => {
 
     expect(compareChartData.value).toEqual({ s: 1 });
     expect(chartData.value).toBeNull();
-    expect(outputs.processLayers).toHaveBeenCalledWith(
+    expect(outputs.handleCustomEndpoints).toHaveBeenCalledWith(
+      BUILT_IN_ENDPOINTS,
       expect.objectContaining({ enableCompare: true }),
     );
   });
 
+  test("prepends custom-endpoint layers before the standard ones", async () => {
+    outputs.handleCustomEndpoints.mockResolvedValue({
+      chart: null,
+      layers: [
+        { type: "Tile", properties: { id: "custom" }, source: { url: "c" } },
+      ],
+    });
+    outputs.processLayers.mockResolvedValue([
+      { type: "Vector", properties: { id: "vec_process" }, source: {} },
+    ]);
+
+    await handleProcesses(hpParams());
+
+    expect(
+      outputs.applyProcessLayersToMap.mock.calls[0][1].map(
+        (layer) => layer.properties.id,
+      ),
+    ).toEqual(["custom", "vec_process"]);
+  });
+
+  test("uses custom-endpoint data when the handler returns some", async () => {
+    outputs.handleCustomEndpoints.mockResolvedValue({
+      chart: { mark: "line", data: { values: [{ custom: 1 }] } },
+      layers: [],
+    });
+
+    await handleProcesses(hpParams());
+
+    expect(outputs.processCharts).not.toHaveBeenCalled();
+    expect(chartSpec.value.data.values).toEqual([{ custom: 1 }]);
+  });
+
+  test("dispatches the custom endpoints given to the widget", async () => {
+    const handleCogStats = vi.fn();
+
+    await handleProcesses(
+      hpParams({ customEndpoints: { "cog-stats": handleCogStats } }),
+    );
+
+    expect(outputs.handleCustomEndpoints.mock.calls[0][0]).toEqual({
+      "cog-stats": handleCogStats,
+    });
+  });
+
   test("resets loading and rethrows when a producer fails", async () => {
+    outputs.processCharts.mockResolvedValue([{ data: { values: [] } }, {}]);
     outputs.processLayers.mockRejectedValue(new Error("boom"));
     vi.spyOn(console, "error").mockImplementation(() => {});
     const p = hpParams();
 
     await expect(handleProcesses(p)).rejects.toThrow("boom");
     expect(p.loading.value).toBe(false);
+    expect(chartSpec.value).not.toBeNull();
   });
 });
 
