@@ -11,13 +11,17 @@
       @eox:activity="onChildActivity"
     >
       <div class="d-flex flex-column-reverse">
-        <div class="d-flex flex-row align-center justify-center pb-1">
+        <div
+          class="d-flex flex-row align-center justify-center"
+          :class="{ 'pb-1': !smAndDown }"
+        >
           <v-btn
             v-if="!hideArrows"
             id="eodash-date-oldest"
             v-tooltip:bottom="'Set date to oldest available dataset'"
             icon
             size="small"
+            :density="smAndDown ? 'compact' : 'default'"
             variant="text"
             color="primary"
             @click="jumpDate(true, $event)"
@@ -38,6 +42,7 @@
             v-tooltip:bottom="'Set date to latest available dataset'"
             icon
             size="small"
+            :density="smAndDown ? 'compact' : 'default'"
             variant="text"
             color="primary"
             @click="jumpDate(false, $event)"

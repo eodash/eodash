@@ -139,13 +139,11 @@
           "
           >{{ getMobileTabLabel(widget.value, hasCompareWidgets) }}</span
         >
-        <v-badge
+        <span
           v-if="hasCompareWidgets"
-          :content="isCompareWidget(widget.value) ? '2' : '1'"
-          color="primary"
-          inline
-          class="ml-1"
-        />
+          class="mobile-tab-compare-tag ml-1"
+          aria-hidden="true"
+        >{{ isCompareWidget(widget.value) ? "2" : "1" }}</span>
       </v-btn>
     </v-sheet>
   </v-main>
@@ -451,11 +449,26 @@ onBeforeUnmount(disconnectDatePickerObservers);
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100% - 20px);
+  min-height: 40px;
   z-index: 10;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+}
+
+.mobile-tabs :deep(.v-btn) {
+  height: 32px;
+}
+
+.mobile-tab-compare-tag {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  opacity: 0.75;
 }
 
 .mobile-tabs::-webkit-scrollbar {
