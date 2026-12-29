@@ -118,7 +118,7 @@ describe("DashboardLayout", () => {
     await expect.poll(() => tabs().length).toBe(2);
     expect(
       tabs().map((el) =>
-        el.querySelector(".v-badge__badge")?.textContent?.trim(),
+        el.querySelector(".mobile-tab-compare-tag")?.textContent?.trim(),
       ),
     ).toEqual(["1", "2"]);
 
