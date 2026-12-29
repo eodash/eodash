@@ -10,9 +10,9 @@ Every placed widget takes a `layout` object that positions and sizes it on a 12-
 - `x` - 0-indexed horizontal starting column (from `0` to `11`)
 - `y` - 0-indexed vertical starting row
 - `w` - width, in grid columns (from `1` to `12`)
-- `h` - height, in grid rows
+- `h` - height, in grid rows, or `"auto"` to size the cell to the widget's content
 
-Each of these fields can be specified as a number (e.g., `x: 0`). They can also be a `/`-separated string to use different sizes/positions per screen size in `mobile/tablet/desktop` order (with breakpoints at 960px and 1920px). A missing segment falls back to the previous one.
+Each of these fields can be specified as a number (e.g., `x: 0`), `"auto"` for `h`, or a `/`-separated string to use different sizes/positions per screen size in `mobile/tablet/desktop` order (with breakpoints at 960px and 1920px). A missing segment falls back to the previous one.
 
 ```js
 // fixed: 3 columns wide, starting at column 9
@@ -20,7 +20,14 @@ layout: { x: 9, y: 1, w: 3, h: 12 }
 
 // responsive: full width on mobile, half on tablet, a quarter on desktop
 layout: { x: 1, y: 1, w: "12/6/3", h: 12 }
+
+// content-sized height (recommended for EodashTools)
+layout: { x: 0, y: 0, w: "3/3/2", h: "auto" }
 ```
+
+::: tip Custom templates with `EodashTools`
+If a custom template still uses `h: 2` for `EodashTools`, update it to `h: "auto"` so that widgets stacked below it (such as `EodashLayerControl`) do not overlap the toolbar on desktop.
+:::
 
 ## Type of Widgets:
 

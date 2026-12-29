@@ -79,8 +79,9 @@ export interface Layout {
    */
   w: number | string;
   /**
-   * Height. Integer between 1 and 12 or numbers seperated by "/" for different breakpoints
+   * Height. Integer between 1 and 12, `"auto"` to size to the widget's content, or values separated by "/" for different breakpoints
    * @example "3/2/1"
+   * @example "auto"
    */
   h: number | string;
 }
