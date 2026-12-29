@@ -139,6 +139,20 @@ describe("EodashTools", () => {
     await expect.poll(() => iconPaths()).not.toContain(mdiViewDashboard);
   });
 
+  test("hides the settings dropdown when showLayoutSwitcher is false and showSettingsMenu is true", async () => {
+    await mountComponent(EodashTools, {
+      props: { showLayoutSwitcher: false, showSettingsMenu: true, autoOpenModal: false },
+      eodash: mockEodash({
+        templates: { expert: {}, lite: {} },
+      }),
+    });
+
+    expect(
+      document.querySelector('[data-testid="settings-menu-btn"]'),
+    ).toBeNull();
+    await expect.poll(() => iconPaths()).not.toContain(mdiViewDashboard);
+  });
+
   test("opens the item filter when the indicators button is clicked", async () => {
     const { screen } = await mountComponent(EodashTools, {
       props: { autoOpenModal: false },

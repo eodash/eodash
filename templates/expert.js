@@ -1,4 +1,3 @@
-import { mdiViewDashboard } from "@mdi/js";
 import { includesProcess, shouldShowChartWidget } from "@/store/actions";
 
 /** @type {import("@/types").Template} */
@@ -80,8 +79,6 @@ export default {
       widget: {
         name: "EodashTools",
         properties: {
-          layoutTarget: "lite",
-          layoutIcon: mdiViewDashboard,
           itemFilterConfig: {
             resultType: "cards",
             subTitleProperty: "subtitle",

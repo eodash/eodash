@@ -92,8 +92,6 @@
       </v-menu>
       <EodashLayoutSwitcher
         v-else-if="!props.showSettingsMenu && props.showLayoutSwitcher"
-        :target="layoutTarget"
-        :icon="layoutIcon"
       />
     </div>
     <PopUp
@@ -122,7 +120,6 @@ import {
   mdiMenuOpen,
   mdiRadioboxBlank,
   mdiRadioboxMarked,
-  mdiViewDashboard,
 } from "@mdi/js";
 import { computed, inject, onMounted, ref, watch } from "vue";
 import { useGetTemplates, useTransparentPanel } from "@/composables";
@@ -160,15 +157,6 @@ const props = defineProps({
   showSettingsMenu: {
     type: Boolean,
     default: true,
-  },
-  layoutTarget: {
-    type: String,
-    default: "lite",
-  },
-  // mdi/js icon
-  layoutIcon: {
-    type: String,
-    default: mdiViewDashboard,
   },
   indicatorBtnText: {
     type: String,

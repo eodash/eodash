@@ -1,5 +1,3 @@
-import { mdiViewDashboardVariant } from "@mdi/js";
-
 /** @type {import("@/types").Template} */
 export default {
   description: "Simplified map view",
@@ -60,8 +58,6 @@ export default {
       widget: {
         name: "EodashTools",
         properties: {
-          layoutTarget: "expert",
-          layoutIcon: mdiViewDashboardVariant,
           itemFilterConfig: {
             resultType: "cards",
             filtersTitle: "",

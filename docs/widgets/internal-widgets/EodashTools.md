@@ -19,7 +19,6 @@ Default toolbar with indicator selector and layout switcher:
       showIndicatorsBtn: true,
       showLayoutSwitcher: true,
       showSettingsMenu: true,
-      layoutTarget: "lite",
       autoOpenModal: true,
     },
   },
@@ -47,6 +46,12 @@ widget: {
   },
 }
 ```
+
+## Settings Menu & View Mode Switcher
+
+When `showSettingsMenu` is `true` (default) and multiple templates are configured, `EodashTools` renders a settings gear button that opens a "View mode" radio list for switching templates. Each template's `description` field (if set) is shown as a short subtitle below its name.
+
+Set `showSettingsMenu: false` to fall back to the standalone `EodashLayoutSwitcher` icon button, or `showLayoutSwitcher: false` to hide the switcher from both the settings menu and the toolbar.
 
 <!-- @widget-props -->
 

@@ -99,7 +99,7 @@ import {
   createOnMouseEnterResult,
   createOnMouseLeaveResult,
 } from "./methods/handlers";
-import { mdiViewDashboard } from "@mdi/js";
+import { mdiCogOutline } from "@mdi/js";
 import EodashLayoutSwitcher from "^/EodashLayoutSwitcher.vue";
 import { indicator, mapCompareEl, mapEl } from "@/store/states";
 import axios from "@/plugins/axios";
@@ -147,7 +147,7 @@ const props = defineProps({
   },
   layoutIcon: {
     type: String,
-    default: mdiViewDashboard,
+    default: mdiCogOutline,
   },
   filtersTitle: {
     type: String,
