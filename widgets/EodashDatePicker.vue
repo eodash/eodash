@@ -13,7 +13,7 @@
       <div class="d-flex flex-column-reverse">
         <div
           class="d-flex flex-row align-center justify-center"
-          :class="smAndDown ? 'px-1' : 'pb-1'"
+          :class="smAndDown ? 'px-2' : 'pb-1'"
         >
           <v-btn
             v-if="!hideArrows"
