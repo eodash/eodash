@@ -467,8 +467,8 @@ onBeforeUnmount(disconnectDatePickerObservers);
   line-height: 1;
   padding: 2px 4px;
   border-radius: 4px;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  opacity: 0.75;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.38);
+  color: rgba(var(--v-theme-on-surface), 0.75);
 }
 
 .mobile-tabs::-webkit-scrollbar {
