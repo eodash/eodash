@@ -103,7 +103,7 @@
         small
         button
         list-direction="left"
-        results-direction="down"
+        :results-direction="smAndDown ? 'up' : 'down'"
         tooltip="Search"
         tooltip-direction="left"
       ></eox-geosearch>
@@ -477,5 +477,21 @@ const showMosaicHint = computed(
   cursor: pointer;
   text-decoration: underline;
   pointer-events: auto;
+}
+
+@media (max-width: 959.98px) {
+  .feedback-container {
+    right: 44px;
+    bottom: 0;
+    min-width: 0;
+    width: min(350px, calc(100vw - 64px));
+    max-height: calc(100dvh - 180px);
+    overflow: auto;
+  }
+
+  .mosaic-hint {
+    top: 64px;
+    max-width: calc(100vw - 24px);
+  }
 }
 </style>

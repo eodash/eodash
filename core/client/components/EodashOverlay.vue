@@ -68,6 +68,13 @@ const base64Logo = btoa(eoxLogo);
     bottom: 8px;
     left: 162px;
     color: rgba(var(--v-theme-on-secondary), 1);
+
+    @media (max-width: 959.98px) {
+      bottom: 4px;
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: nowrap;
+    }
   }
   a {
     pointer-events: all;

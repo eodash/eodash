@@ -11,13 +11,17 @@
       @eox:activity="onChildActivity"
     >
       <div class="d-flex flex-column-reverse">
-        <div class="d-flex flex-row align-center justify-center pb-1">
+        <div
+          class="d-flex flex-row align-center justify-center"
+          :class="smAndDown ? 'px-3' : 'pb-1'"
+        >
           <v-btn
             v-if="!hideArrows"
             id="eodash-date-oldest"
             v-tooltip:bottom="'Set date to oldest available dataset'"
             icon
             size="small"
+            :density="smAndDown ? 'compact' : 'default'"
             variant="text"
             color="primary"
             @click="jumpDate(true, $event)"
@@ -25,7 +29,7 @@
             <v-icon :icon="[mdiPageFirst]" />
           </v-btn>
           <eox-timecontrol-date
-            v-if="!hideInputField || toggleCalendar"
+            v-if="!hideInputField || effectiveToggleCalendar"
             ref="dateRef"
             class="d-flex align-center"
             .navigation="!hideArrows"
@@ -38,6 +42,7 @@
             v-tooltip:bottom="'Set date to latest available dataset'"
             icon
             size="small"
+            :density="smAndDown ? 'compact' : 'default'"
             variant="text"
             color="primary"
             @click="jumpDate(false, $event)"
@@ -49,7 +54,7 @@
           ref="pickerRef"
           .showDots="true"
           .showItems="showItems"
-          .popup="toggleCalendar"
+          .popup="effectiveToggleCalendar"
           .showTime="showTime"
           .timeFormat="timeFormat"
           .itemTitleKey="itemTitleKey"
@@ -77,6 +82,7 @@ import { setDatetime } from "@/store/actions";
 import log from "loglevel";
 import { useTransparentPanel } from "@/composables";
 import { storeToRefs } from "pinia";
+import { useDisplay } from "vuetify";
 import { useEodashActivity } from "@/composables/useActivity";
 import { filterTimeControlActivity } from "@/composables/useSelectionActivity";
 
@@ -145,6 +151,11 @@ const props = defineProps({
     default: () => null,
   },
 });
+
+const { smAndDown } = useDisplay();
+const effectiveToggleCalendar = computed(
+  () => props.toggleCalendar || (smAndDown.value && !props.hideInputField),
+);
 
 const rootEl = useTemplateRef("rootRef");
 
@@ -242,6 +253,10 @@ const hideDatePicker = computed(() => {
 
 // eox only derives its items in `firstUpdated`, so a change needs a remount.
 const revision = ref(0);
+
+watch(effectiveToggleCalendar, () => {
+  revision.value++;
+});
 
 watch(
   [selectedStac, selectedCompareStac],
@@ -353,7 +368,7 @@ const popupEl = () =>
  * @param {MouseEvent} e
  */
 const showCalendar = (e) => {
-  if (!props.toggleCalendar || !isOverField(e)) {
+  if (!effectiveToggleCalendar.value || !isOverField(e)) {
     return;
   }
   calendar()?.show();
@@ -471,9 +486,15 @@ body > .vc {
 body > .vc {
   --surface-container-lowest: rgba(
     var(--v-theme-surface),
-    var(--v-surface-opacity, 0.8)
+    var(--v-surface-opacity, 0.88)
   );
   backdrop-filter: blur(10px);
   border-radius: 8px;
+}
+
+@media (max-width: 959.98px) {
+  body > .vc {
+    max-width: calc(100vw - 16px);
+  }
 }
 </style>
