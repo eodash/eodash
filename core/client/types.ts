@@ -304,6 +304,8 @@ export type BackgroundWidget =
  * @group Eodash
  */
 export interface Template {
+  /** Optional short description shown below the mode name in the view mode switcher */
+  description?: string;
   /** Gap between widgets */
   gap?: number;
   /** Loading widget */

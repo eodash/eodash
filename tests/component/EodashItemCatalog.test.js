@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { mdiViewDashboard } from "@mdi/js";
+import { mdiCogOutline } from "@mdi/js";
 import EodashItemCatalog from "^/EodashItemCatalog/index.vue";
 import { useSTAcStore } from "@/store/stac";
 import { indicator, mapCompareEl, mapEl } from "@/store/states";
@@ -90,7 +90,7 @@ const filterEl = () => document.querySelector("eox-itemfilter");
 /** Layout switcher icon is an SVG path (sort uses a font-class icon). @returns {boolean} */
 const hasLayoutSwitcher = () =>
   [...document.querySelectorAll(".v-icon svg path")].some(
-    (p) => p.getAttribute("d") === mdiViewDashboard,
+    (p) => p.getAttribute("d") === mdiCogOutline,
   );
 
 /** Store seeded with two collections so createFilterProperties has content. */

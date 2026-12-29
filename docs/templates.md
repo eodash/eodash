@@ -51,7 +51,7 @@ export default {
 
 ## Multiple templates
 
-Assign several templates to the `templates` map to offer more than one layout. The [`EodashLayoutSwitcher`](/widgets/internal-widgets/EodashLayoutSwitcher) lets the reader move between them:
+Assign several templates to the `templates` map to offer more than one layout. When multiple templates are configured, [`EodashTools`](/widgets/internal-widgets/EodashTools) displays them in its settings dropdown under **View mode** (or via the standalone [`EodashLayoutSwitcher`](/widgets/internal-widgets/EodashLayoutSwitcher) when `showSettingsMenu: false`):
 
 ```js
 import { lite, explore } from "@eodash/eodash/templates";
@@ -62,6 +62,15 @@ export default {
   brand: { name: "My Dashboard" },
   templates: { lite, explore },
 };
+```
+
+Each template can optionally include a `description` string to display a short label below its name in the **View mode** menu:
+
+```js
+templates: {
+  lite: { ...lite, description: "Simplified map view" },
+  explore: { ...explore, description: "Catalog search and discovery" },
+}
 ```
 
 A template is a plain object, so it can be adjusted before use - for example, to change a widget's properties or its placement on the grid. See the [Configuration](/configuration) guide for the shape of a template, and the [Widgets](/widgets/) guide for the widgets each one contains.
