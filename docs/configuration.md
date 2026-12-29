@@ -141,7 +141,7 @@ export default {
 };
 ```
 
-The [Widgets](/widgets/) guide covers the three kinds of widgets and how to configure each. The [Templates](/templates) page explains how to start from a maintained template rather than an empty grid.
+The [Widgets](/widgets/) guide covers the three kinds of widgets, the `layout` grid (including `h: "auto"` for content-sized widgets like `EodashTools`), and how to configure each. The [Templates](/templates) page explains how to start from a maintained template rather than an empty grid.
 
 ::: tip Choosing the Right Template
 - **Static STAC Catalog** (e.g. `catalog.json`): Use `template: lite` (default). Static catalogs have fixed indicator trees and do not require item search widgets.
